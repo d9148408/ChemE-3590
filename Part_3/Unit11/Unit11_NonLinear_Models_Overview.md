@@ -70,7 +70,7 @@ $$
 | **可解釋性** | 高（權重直觀） | 中至低 |
 | **計算效率** | 高 | 中至低 |
 | **過擬合風險** | 低 | 高（需正則化） |
-| **資料需求** | 較少 | 較多 |
+| **資料需求** | 較少 | 較多（GPR 等小樣本方法例外） |
 | **泛化能力** | 中等 | 需謹慎調參 |
 
 ### 1.4 非線性模型的分類
@@ -123,7 +123,7 @@ $$
 
 **缺點**：
 - 高次項容易過擬合
-- 特徵數量隨次數呈指數增長
+- 特徵數量隨次數呈組合式增長（多項式特徵爆炸）
 - 外推能力差
 
 **適用場景**：
@@ -184,11 +184,11 @@ $$
 **模型**：`sklearn.ensemble.GradientBoostingRegressor`
 
 **核心概念**：
-梯度提升是另一種集成學習方法，採用**逐步修正誤差 (Boosting)** 的策略：
+梯度提升是一種集成學習方法，採用**逐步修正誤差 (Boosting)** 的策略：
 
 1. 訓練第一棵樹預測目標值
-2. 訓練第二棵樹預測第一棵樹的殘差（誤差）
-3. 訓練第三棵樹預測前兩棵樹的殘差
+2. 訓練第二棵樹擬合第一棵樹的殘差（平方損失下即負梯度）
+3. 訓練第三棵樹擬合前兩棵樹的殘差
 4. 重複以上步驟...
 
 最終預測為所有樹的加權和：
@@ -233,6 +233,8 @@ $$
 - **XGBoost**：高效能實作，支援平行化和正則化
 - **LightGBM**：基於直方圖的快速演算法
 - **CatBoost**：自動處理類別特徵
+- **HistGradientBoostingRegressor**：sklearn 內建、支援直方圖與原生缺失值處理的快速版本
+- **Random Forest**：屬於 Bagging 策略，不在本單元範圍，詳見 Unit13 集成學習
 
 ---
 
@@ -273,10 +275,14 @@ $$
 $$
 
 $$
-\text{subject to} \quad |y_i - f(\mathbf{x}_i)| \leq \epsilon + \xi_i
+\begin{aligned}
+& y_i - f(\mathbf{x}_i) \leq \epsilon + \xi_i \\
+& f(\mathbf{x}_i) - y_i \leq \epsilon + \xi_i^* \\
+& \xi_i, \xi_i^* \geq 0
+\end{aligned}
 $$
 
-其中 $\xi_i$ 是鬆弛變數 (slack variables)， $C$ 是懲罰參數。
+其中 $\xi_i$ 與 $\xi_i^*$ 是兩個方向的鬆弛變數 (slack variables)， $C$ 是懲罰參數。
 
 **主要參數**：
 - `kernel`: 核函數類型（'linear', 'poly', 'rbf', 'sigmoid'）
@@ -348,7 +354,7 @@ $$
 
 1. **RBF 核 (Radial Basis Function)**：
    $$k(\mathbf{x}_i, \mathbf{x}_j) = \sigma^2 \exp\left(-\frac{\|\mathbf{x}_i - \mathbf{x}_j\|^2}{2l^2}\right)$$
-   
+
 2. **Matérn 核**：更靈活，可控制平滑度
 
 3. **有理二次核 (Rational Quadratic)**：RBF 核的多尺度版本
@@ -356,7 +362,7 @@ $$
 4. **週期核 (Periodic)**：適用於週期性資料
 
 **主要參數**：
-- `kernel`: 核函數（預設為 RBF 核）
+- `kernel`: 核函數（預設為 ConstantKernel × RBF 的乘積核）
 - `alpha`: 對角線上的雜訊水平（預設 1e-10）
 - `n_restarts_optimizer`: 核函數參數優化的重啟次數（預設 0）
 - `normalize_y`: 是否標準化目標值（預設 False）
@@ -364,7 +370,7 @@ $$
 **優點**：
 - 提供預測的**不確定性量化**
 - 適合小資料集
-- 自動特徵選擇（透過核函數參數）
+- 可透過 ARD（自動關聯性判定）核進行特徵重要性評估
 - 可融入先驗知識（透過核函數設計）
 - 插值性能優異
 
@@ -397,7 +403,7 @@ $$
 - **追求準確度**：梯度提升樹 > GPR
 - **需要可解釋**：決策樹 > 多項式回歸
 - **小資料集**：GPR > SVM > 決策樹
-- **大資料集**：梯度提升樹
+- **大資料集**：梯度提升樹（HistGradientBoosting / LightGBM）
 - **需要不確定性**：GPR（唯一選擇）
 - **即時預測**：多項式回歸 > 決策樹
 
@@ -495,8 +501,8 @@ X_imputed = imputer.fit_transform(X_categorical)
 ### 3.6 異常值處理
 
 **檢測方法**：
-- **IQR 法**：超出 $[Q1 - 1.5 \times IQR, Q3 + 1.5 \times IQR]$ 
-- **Z-score**：$|z| > 3$ 視為異常值
+- **IQR 法**：超出 $[Q1 - 1.5 \times IQR, Q3 + 1.5 \times IQR]$ 的範圍視為異常值
+- **Z-score**： $|z| > 3$ 視為異常值
 
 **處理策略**：
 1. 刪除異常值（謹慎使用）
@@ -547,7 +553,7 @@ from sklearn.metrics import mean_absolute_error
 mae = mean_absolute_error(y_true, y_pred)
 ```
 
-#### 4.1.3 決定係數 ( $R^2$  Score)
+#### 4.1.3 決定係數 ( $R^2$ Score)
 
 $$
 R^2 = 1 - \frac{\sum_{i=1}^{m} (y_i - \hat{y}_i)^2}{\sum_{i=1}^{m} (y_i - \bar{y})^2}
@@ -627,7 +633,7 @@ print(f"Best R² score: {grid_search.best_score_:.3f}")
 
 #### 4.3.2 隨機搜尋 (Random Search)
 
-對於參數空間大的模型（如 SVM、GPR），隨機搜尋更高效：
+對於參數空間大的模型（如 SVM、GPR），隨機搜尋更高效。以下以梯度提升樹為例說明寫法，SVM 與 GPR 只需替換模型類別與對應的參數分布：
 
 ```python
 from sklearn.model_selection import RandomizedSearchCV
@@ -663,7 +669,7 @@ from sklearn.model_selection import learning_curve
 import matplotlib.pyplot as plt
 
 train_sizes, train_scores, val_scores = learning_curve(
-    model, X, y, cv=5, 
+    model, X, y, cv=5,
     train_sizes=np.linspace(0.1, 1.0, 10),
     scoring='r2'
 )
@@ -725,7 +731,7 @@ plt.show()
 #### 5.1.3 品質預測與優化
 - **場景**：產品物性、感官品質、藥效預測
 - **特點**：多因素交互作用、局部最優
-- **推薦模型**：梯度提升樹（XGBoost）（高準確度）
+- **推薦模型**：梯度提升樹（XGBoost，高準確度）
 - **案例**：藥物溶解度預測、食品質地預測
 
 #### 5.1.4 故障診斷與異常檢測
@@ -829,19 +835,18 @@ plt.show()
 開始
   ↓
 是否需要不確定性量化？
-  ├─ 是 → 高斯過程回歸 (GPR)
+  ├─ 是 → 高斯過程回歸 (GPR，適用小資料量)
+  └─ 否 ↓
+是否需要高度可解釋性？
+  ├─ 是 → 決策樹（規則可視化）或 多項式回歸（係數直觀）
   └─ 否 ↓
 資料量級？
-  ├─ 小 (< 1,000) → SVM 或 GPR
-  ├─ 中 (1,000 - 100,000) → 梯度提升樹
-  └─ 大 (> 100,000) → 梯度提升樹 或 線性模型
+  ├─ 小 (< 1,000) → SVM（RBF 核）
+  └─ 中/大 (≥ 1,000) → 梯度提升樹
           ↓
-是否需要高度可解釋性？
-  ├─ 是 → 決策樹 或 多項式回歸
-  └─ 否 ↓
 是否追求最高準確度？
-  ├─ 是 → 梯度提升樹 (XGBoost / LightGBM)
-  └─ 否 → 梯度提升樹（平衡準確度與速度）
+  ├─ 是 → XGBoost / LightGBM + 超參數調整
+  └─ 否 → HistGradientBoostingRegressor / GradientBoostingRegressor（平衡準確度與速度）
 ```
 
 ### 6.2 模型組合策略
@@ -851,12 +856,13 @@ plt.show()
 結合多個模型的預測以提升性能：
 
 ```python
+# 假設已分別取得三個模型的預測：多項式回歸、梯度提升樹、SVM
 # 簡單平均
-y_pred_avg = (y_pred_rf + y_pred_gbm + y_pred_svm) / 3
+y_pred_avg = (y_pred_poly + y_pred_gbm + y_pred_svm) / 3
 
 # 加權平均（基於驗證集性能）
 w1, w2, w3 = 0.4, 0.4, 0.2
-y_pred_weighted = w1 * y_pred_rf + w2 * y_pred_gbm + w3 * y_pred_svm
+y_pred_weighted = w1 * y_pred_poly + w2 * y_pred_gbm + w3 * y_pred_svm
 ```
 
 #### 6.2.2 Stacking
@@ -864,7 +870,9 @@ y_pred_weighted = w1 * y_pred_rf + w2 * y_pred_gbm + w3 * y_pred_svm
 使用元學習器 (meta-learner) 組合基模型：
 
 ```python
-from sklearn.ensemble import StackingRegressor
+from sklearn.ensemble import GradientBoostingRegressor, StackingRegressor
+from sklearn.linear_model import Ridge
+from sklearn.svm import SVR
 from sklearn.tree import DecisionTreeRegressor
 
 estimators = [
@@ -921,12 +929,16 @@ y_pred = stacking.predict(X_test)
 
 1. **Unit11_Polynomial_Regression**：多項式回歸的詳細理論與實作
 2. **Unit11_Decision_Tree**：決策樹的分裂策略與視覺化
-3. **Unit11_Gradient_Boosting_Trees**：提升方法與超參數調整
-4. **Unit11_Support_Vector_Machine**：核技巧與參數選擇
-5. **Unit11_Gaussian_Process_Regression**：貝氏方法與不確定性量化
+3. **Unit11_Support_Vector_Machine**：核技巧與參數選擇
+4. **Unit11_Gaussian_Process_Regression**：貝氏方法與不確定性量化
+5. **Unit11_Gradient_Boosting_Trees**：提升方法與超參數調整
 6. **Unit11_NonLinear_Models_Homework**：綜合練習與模型比較
 
+（第 2 章的理論介紹依「參數擴展 → 樹狀模型 → 核方法與機率模型」分類編排，實際子單元順序則以本節及 [Unit11 README](README.md) 為準。）
+
 每個子主題都包含詳細的數學推導、程式碼實作和化工領域的應用案例，請按順序學習以獲得最佳效果。
+
+此外，Bagging 與隨機森林 (Random Forest) 等其他集成學習方法將在 **Unit13 集成學習** 中介紹，可與本單元的 Boosting 家族相互對照。
 
 ---
 
@@ -972,11 +984,11 @@ y_pred = stacking.predict(X_test)
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit11 Non-Linear Models Regression 非線性模型回歸
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-11-21
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

@@ -1,7 +1,7 @@
 # Unit 11: 梯度提升樹回歸 (Gradient Boosting Trees Regression)
 
 **課程名稱**：AI 在化工上之應用  
-**課程代碼**：CHE-AI-114  
+**課程代碼**：ChemE 3590  
 **授課教師**：莊曜禎 助理教授  
 **單元主題**：梯度提升樹回歸模型  
 **適用對象**：化學工程學系學生  
@@ -124,22 +124,24 @@ $$
 **梯度提升的核心思想**：在函數空間中進行梯度下降。
 
 **標準梯度下降**（參數空間）：
+
 $$
 \theta_{t+1} = \theta_t - \eta \frac{\partial L}{\partial \theta}
 $$
 
 **函數梯度下降**（函數空間）：
-$$
-F_{m}(x) = F_{m-1}(x) - \eta \frac{\partial L(y, F(x))}{\partial F(x)} \bigg|_{F=F_{m-1}}
-$$
-
-對於 MSE 損失，梯度為：
 
 $$
--\frac{\partial L}{\partial F} = -(y - F(x)) = y - F(x) = r_m
+F_{m}(x) = F_{m-1}(x) - \eta \left.\frac{\partial L(y, F(x))}{\partial F(x)}\right|_{F=F_{m-1}}
 $$
 
-這就是 **殘差 (Residual)**！因此，每棵新樹擬合的是殘差。
+對於 MSE 損失 $L(y, F(x)) = \frac{1}{2}(y - F(x))^2$ ，其梯度為 $\frac{\partial L}{\partial F} = -(y - F(x))$ ，因此負梯度為：
+
+$$
+-\frac{\partial L(y, F(x))}{\partial F(x)} = -\left[-(y - F(x))\right] = y - F(x) = r_m
+$$
+
+這正是 **殘差 (Residual)**！因此，在 MSE 損失下，每棵新樹擬合的目標即是前一輪預測的殘差。
 
 ### 2.2 梯度提升算法
 
@@ -147,7 +149,7 @@ $$
 - 訓練數據 $\{(x_i, y_i)\}_{i=1}^{n}$
 - 損失函數 $L(y, F(x))$
 - 樹的數量 $M$
-- 學習率 $\eta$（又稱 shrinkage）
+- 學習率 $\eta$ （又稱 shrinkage）
 
 **算法步驟**：
 
@@ -157,26 +159,30 @@ $$
 F_0(x) = \arg\min_{\gamma} \sum_{i=1}^{n} L(y_i, \gamma)
 $$
 
-對 MSE 損失，$F_0(x) = \bar{y}$（平均值）
+對 MSE 損失， $F_0(x) = \bar{y}$ （目標值的平均數）。
 
-2. **對於 $m = 1, 2, \ldots, M$**：
+2. **對於** $m = 1, 2, \ldots, M$ ：
 
    a. **計算負梯度**（偽殘差）：
+
    $$
    r_{im} = -\left[\frac{\partial L(y_i, F(x_i))}{\partial F(x_i)}\right]_{F=F_{m-1}}, \quad i=1,\ldots,n
    $$
-   
+
    b. **訓練弱學習器**（決策樹）擬合 $r_{im}$ ：
+
    $$
-   h_m(x) = \text{DecisionTree}(\{(x_i, r_{im})\})
+   h_m(x) = \mathrm{DecisionTree}(\{(x_i, r_{im})\})
    $$
-   
+
    c. **更新模型**：
+
    $$
    F_m(x) = F_{m-1}(x) + \eta \cdot h_m(x)
    $$
 
 3. **輸出**：
+
 $$
 F(x) = F_0(x) + \eta \sum_{m=1}^{M} h_m(x)
 $$
@@ -185,30 +191,32 @@ $$
 
 學習率 $\eta$ 控制每棵樹的貢獻：
 
-- **$\eta$ 太大**（如 0.5-1.0）：
+- **$\eta$ 太大**（如 0.5–1.0）：
   - 訓練快速
   - 容易過擬合
   - 性能可能不穩定
 
-- **$\eta$ 太小**（如 0.001-0.01）：
+- **$\eta$ 太小**（如 0.001–0.01）：
   - 訓練緩慢
   - 需要更多樹
   - 更好的泛化能力
 
-- **推薦範圍**：0.01-0.1
+- **推薦範圍**：0.01–0.1
 
 **重要權衡**：
+
 $$
-\text{較小的 } \eta + \text{較多的樹 } M = \text{更好的性能}
+\text{較小的 } \eta + \text{較多的樹 } M = \text{更好的泛化性能}
 $$
 
-但計算成本也增加！
+但計算成本也隨之增加！
 
 ### 2.4 正則化策略
 
 為了防止過擬合，梯度提升樹使用多種正則化方法：
 
 1. **Shrinkage（學習率）**：
+
    $$
    F_m(x) = F_{m-1}(x) + \eta \cdot h_m(x), \quad 0 < \eta \leq 1
    $$
@@ -467,10 +475,10 @@ plt.show()
 **目標**：比較梯度提升樹與隨機森林的性能差異。
 
 **資料特徵**：
-- **溫度 (Temperature)**：150-250°C
-- **壓力 (Pressure)**：1-5 bar
-- **催化劑用量 (Catalyst)**：0.5-2.0 g
-- **目標變數**：產率 (Yield)：58-92%
+- **溫度 (Temperature)**：150–250°C
+- **壓力 (Pressure)**：1.0–5.0 bar
+- **催化劑用量 (Catalyst)**：0.5–2.0 g
+- **目標變數**：產率 (Yield)：軟約束於 50–95%，實測樣本分佈 54.77%–93.31%（平均 75.60%、標準差 6.41%；理論無雜訊基準 $R^2 \approx 0.7792$ ，雜訊下限 $\mathrm{RMSE} \approx 3.01\%$ ）
 
 **資料規模**：1000 個實驗數據點（700 訓練，300 測試）
 
@@ -602,26 +610,32 @@ print(f"過擬合差距: {train_r2 - test_r2:.4f}")
 print("="*60)
 ```
 
-### 5.4 學習曲線分析
+### 5.4 學習曲線與早停機制分析
 
 ```python
-# 計算訓練過程中的誤差變化
-train_scores = []
-test_scores = []
+# 計算每一步（1 至 n_estimators 棵樹）的訓練與測試誤差變化
+train_scores, test_scores = [], []
+train_r2_list, test_r2_list = [], []
 
-for i, y_pred in enumerate(gb_model.staged_predict(X_train)):
+for y_pred in gb_model.staged_predict(X_train):
     train_scores.append(mean_squared_error(y_train, y_pred))
+    train_r2_list.append(r2_score(y_train, y_pred))
     
-for i, y_pred in enumerate(gb_model.staged_predict(X_test)):
+for y_pred in gb_model.staged_predict(X_test):
     test_scores.append(mean_squared_error(y_test, y_pred))
+    test_r2_list.append(r2_score(y_test, y_pred))
+
+n_trees_axis = np.arange(1, len(train_scores) + 1)
+best_tree_num = int(np.argmax(test_r2_list)) + 1
 
 # 繪製學習曲線
 fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
 # 左圖：MSE 隨樹數量的變化
 ax1 = axes[0]
-ax1.plot(train_scores, label='Train MSE', alpha=0.8, linewidth=2)
-ax1.plot(test_scores, label='Test MSE', alpha=0.8, linewidth=2)
+ax1.plot(n_trees_axis, train_scores, label='Train MSE', alpha=0.9, linewidth=2)
+ax1.plot(n_trees_axis, test_scores, label='Test MSE', alpha=0.9, linewidth=2)
+ax1.axvline(best_tree_num, color='green', linestyle='--', label=f'Best Test (Tree #{best_tree_num})')
 ax1.set_xlabel('Number of Trees', fontsize=12)
 ax1.set_ylabel('Mean Squared Error', fontsize=12)
 ax1.set_title('Learning Curve: MSE vs Number of Trees', fontsize=13, fontweight='bold')
@@ -629,12 +643,10 @@ ax1.legend(fontsize=10)
 ax1.grid(True, alpha=0.3)
 
 # 右圖：R² 隨樹數量的變化
-train_r2_list = [r2_score(y_train, pred) for pred in gb_model.staged_predict(X_train)]
-test_r2_list = [r2_score(y_test, pred) for pred in gb_model.staged_predict(X_test)]
-
 ax2 = axes[1]
-ax2.plot(train_r2_list, label='Train R²', alpha=0.8, linewidth=2)
-ax2.plot(test_r2_list, label='Test R²', alpha=0.8, linewidth=2)
+ax2.plot(n_trees_axis, train_r2_list, label='Train R²', alpha=0.9, linewidth=2)
+ax2.plot(n_trees_axis, test_r2_list, label='Test R²', alpha=0.9, linewidth=2)
+ax2.axvline(best_tree_num, color='green', linestyle='--', label=f'Best Test (Tree #{best_tree_num})')
 ax2.set_xlabel('Number of Trees', fontsize=12)
 ax2.set_ylabel('R² Score', fontsize=12)
 ax2.set_title('Learning Curve: R² vs Number of Trees', fontsize=13, fontweight='bold')
@@ -643,6 +655,16 @@ ax2.grid(True, alpha=0.3)
 
 plt.tight_layout()
 plt.show()
+
+# 早停機制（Early Stopping）示範
+gb_es = GradientBoostingRegressor(
+    n_estimators=300, learning_rate=0.05, max_depth=4,
+    min_samples_split=10, min_samples_leaf=15, subsample=0.8,
+    validation_fraction=0.1, n_iter_no_change=15, tol=1e-4,
+    random_state=RANDOM_STATE
+)
+gb_es.fit(X_train, y_train)
+print(f"早停實際樹數: {gb_es.n_estimators_} 棵 (Test R² = {gb_es.score(X_test, y_test):.4f})")
 ```
 
 ### 5.5 特徵重要性分析
@@ -703,17 +725,19 @@ plt.show()
 ```python
 from sklearn.inspection import PartialDependenceDisplay
 
-# 繪製部分依賴圖
-fig, ax = plt.subplots(figsize=(14, 4), ncols=3)
+# 繪製部分依賴圖（使用 method='brute' 呈現真實預測產率 % 尺度）
+pdp_feature_labels = ['Temperature (°C)', 'Pressure (bar)', 'Catalyst (g)']
+fig, axes = plt.subplots(figsize=(15, 4.5), ncols=3)
 PartialDependenceDisplay.from_estimator(
-    gb_model, 
-    X_train, 
+    best_gb,
+    X_train,
     features=[0, 1, 2],
-    feature_names=feature_names,
-    ax=ax,
+    feature_names=pdp_feature_labels,
+    method='brute',
+    ax=axes,
     grid_resolution=50
 )
-plt.suptitle('Partial Dependence Plots - Gradient Boosting', fontsize=14, fontweight='bold')
+plt.suptitle('Partial Dependence Plots - Gradient Boosting (Predicted Yield Scale)', fontsize=14, fontweight='bold')
 plt.tight_layout()
 plt.show()
 ```
@@ -727,11 +751,11 @@ plt.show()
 ```python
 from sklearn.model_selection import GridSearchCV
 
-# 定義參數網格
+# 定義參數網格（與 Notebook 實作一致，共 729 組 × 5-Fold = 3,645 次擬合）
 param_grid = {
-    'n_estimators': [50, 100, 150],
-    'learning_rate': [0.01, 0.05, 0.1],
-    'max_depth': [3, 4, 5, 6],
+    'n_estimators': [100, 150, 200],
+    'learning_rate': [0.05, 0.1, 0.15],
+    'max_depth': [4, 5, 6],
     'min_samples_split': [10, 20, 30],
     'min_samples_leaf': [5, 10, 15],
     'subsample': [0.8, 0.9, 1.0]
@@ -746,7 +770,7 @@ grid_search = GridSearchCV(
     param_grid=param_grid,
     cv=5,
     scoring='r2',
-    verbose=1,
+    verbose=0,
     n_jobs=-1
 )
 
@@ -756,9 +780,9 @@ grid_search.fit(X_train, y_train)
 # 最佳參數
 print("\n" + "="*60)
 print("最佳參數:")
-for param, value in grid_search.best_params_.items():
+for param, value in sorted(grid_search.best_params_.items()):
     print(f"  {param}: {value}")
-print(f"\n最佳交叉驗證 R²: {grid_search.best_score_:.4f}")
+print(f"\n最佳 5-Fold 交叉驗證 R²: {grid_search.best_score_:.4f}")
 print("="*60)
 
 # 最佳模型
@@ -795,172 +819,142 @@ print("="*60)
 
 ### 7.1 模型性能比較
 
-**實際執行結果**：
+**實際執行結果**（所有模型皆使用完全相同的 700 筆訓練集 / 300 筆測試集分割， `SEED = 42` ）：
 
-| 模型 | 訓練 R² | 測試 R² | RMSE | MAE | 訓練時間 |
-|------|---------|---------|------|-----|---------|
-| 決策樹 (單樹) | ~0.95 | ~0.65 | ~4.2% | ~3.4% | 0.05s |
-| 隨機森林 (300 trees) | 0.8671 | 0.7216 | 3.58% | 2.98% | 0.48s |
-| **梯度提升樹 (基礎配置，100 trees)** | **0.9150** | **0.7558** | **3.35%** | **2.76%** | **0.11s** |
-| **梯度提升樹 (最佳參數)** | **0.8411** | **0.7694** | **3.25%** | **2.68%** | **0.34s** |
+| 模型 | 訓練 $R^2$ | 測試 $R^2$ | 過擬合差距 | 測試 RMSE | 測試 MAE | 單次訓練時間 |
+|------|:---:|:---:|:---:|:---:|:---:|:---:|
+| 隨機森林 (300 trees, `max_depth=12`) | 0.8671 | 0.7216 | 0.1455 | 3.58% | 2.98% | 0.561s |
+| 梯度提升樹 (基礎配置，100 trees) | 0.9150 | 0.7558 | 0.1591 | 3.35% | 2.76% | 0.134s |
+| 梯度提升樹 (早停機制，實際 105 trees) | 0.8365 | 0.7687 | **0.0678** | 3.26% | **2.67%** | 0.192s |
+| **梯度提升樹 (最佳參數，100 trees)** | **0.8411** | **0.7694** | **0.0718** | **3.25%** | **2.68%** | **0.183s** |
+
+> **參考基準**：本模擬數據含標準差 $\sigma = 3.0\%$ 的高斯實驗量測雜訊，理論無雜訊基準為 $R^2 \approx 0.7792$ （雜訊下限 $\mathrm{RMSE} \approx 3.01\%$ ）。最佳梯度提升樹測試 $R^2 = 0.7694$ 、 $\mathrm{RMSE} = 3.25\%$ 已高度逼近物理可達上限！
 
 **關鍵發現**：
 
 1. **性能提升顯著**：
-   - 梯度提升樹（最佳參數）測試 R² = **0.7694**，比隨機森林的 0.7216 提升 **6.6%**
-   - RMSE 從 3.58% 降低至 **3.25%**，誤差減少約 9.2%
-   - MAE 從 2.98% 降低至 **2.68%**，改善約 10.1%
+   - 梯度提升樹（最佳參數）測試 $R^2 = 0.7694$ （5-Fold CV $R^2 = 0.7305$ ），相較隨機森林的 `0.7216` 相對提升 **+6.63%**。
+   - RMSE 從 `3.58%` 降低至 **3.25%**，誤差相對改善 **+8.99%**。
+   - MAE 從 `2.98%` 降低至 **2.68%**，誤差相對改善 **+9.99%**。
 
-2. **過擬合控制**：
-   - 基礎配置：過擬合差距 0.1591（較大，需調整）
-   - 最佳參數：過擬合差距 **0.0718**（良好，透過超參數調整成功控制）
+2. **過擬合控制大幅進步**：
+   - 基礎配置：過擬合差距 `0.1591`（中度過擬合，顯示 `lr=0.10, max_depth=5` 在 100 棵樹下偏複雜）。
+   - 最佳參數：透過降低學習率至 `0.05`、限制樹深至 `max_depth=4` 並提高葉節點最小樣本數至 `min_samples_leaf=15`，過擬合差距大幅收斂至 **0.0718**（輕微過擬合，可接受範圍）。
+   - 早停機制：僅憑 `n_iter_no_change=15` 在上限 300 棵樹中於 **第 105 棵樹**自動停止（節省 **65.0%** 迭代），測試 $R^2 = 0.7687$ 、過擬合差距更低至 **0.0678**，幾乎與完整 GridSearchCV 並駕齊驅。
 
-3. **訓練效率**：
-   - 梯度提升樹訓練時間（0.34s）比隨機森林（0.48s）還快
-   - 原因：使用淺樹（max_depth=5）且樹數量適中
+3. **訓練效率驚豔**：
+   - 梯度提升樹最佳參數單次訓練僅耗時 **0.183s**，比隨機森林（300 棵深樹，**0.561s**）快約 **3 倍**。
+   - 原因：本案例特徵數僅 3 個、樣本 700 筆，GBT 採用淺樹（ `max_depth=4` ）且僅需 100 棵樹，計算負擔遠小於 300 棵深達 12 層的隨機森林。
 
 4. **特徵重要性排序**：
-   - Temperature: **41.4%** （最重要）
-   - Pressure: **35.7%**
-   - Catalyst: **22.9%**
-   - 與隨機森林的排序一致，但重要性分布更集中
+   - Temperature：**41.4%**（ `0.4140` ，最重要）
+   - Pressure：**35.7%**（ `0.3568` ）
+   - Catalyst：**22.9%**（ `0.2292` ）
 
 ### 7.2 特徵相關性分析
 
 ![相關性矩陣](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/01_correlation_matrix.png)
 
 **分析結果**：
-- Temperature 與 Yield 相關性最高（與特徵重要性一致）
-- 特徵之間相關性低，說明每個特徵都提供獨立資訊
-- 無多重共線性問題
+- 各操作變數與產率（Yield）的 **Pearson 線性相關係數**依序為：`Pressure`（ $r = 0.546$ ）> `Catalyst`（ $r = 0.412$ ）> `Temperature`（ $r = 0.132$ ）。
+- **關鍵化工洞見（線性相關 vs 非線性重要性）**：`Temperature` 的線性相關係數僅 `0.132`（看似最低），但在後續梯度提升樹的特徵重要性卻以 **41.4%** 高居第一！主因溫度對產率呈現**倒 U 型二次非線性效應**（150–200°C 隨溫度升溫而增加、200–250°C 因熱降解與副反應而下降），正負斜率在全區間線性相關計算中互相抵消。這正凸顯樹模型捕捉非單調化工動力學關係的巨大優勢。
+- 特徵彼此間的相關係數皆極低（ $|r| \le 0.029$ ），代表實驗設計各操作變數近似獨立，無多重共線性問題。
 
-### 7.3 學習曲線分析
+### 7.3 學習曲線與早停機制分析
 
 ![學習曲線](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/02_learning_curves.png)
 
 **重要觀察**：
 
-1. **收斂性**：
-   - 測試 MSE 在約 50-60 棵樹時達到最佳
-   - R² 在 60-80 棵樹後趨於穩定
-   - 說明 100 棵樹足夠，無需更多
+1. **收斂軌跡與最佳停止點**：
+   - 基礎模型（ `learning_rate=0.10, max_depth=5` ）在前 30 棵樹內誤差迅速下降，測試集於 **第 52 棵樹** 達到最佳表現（Test $R^2 = 0.7645$ ，Test MSE = `10.81`）。
+   - 第 52 棵樹之後，訓練 MSE 仍持續下滑至接近 `3.4`，但測試 MSE 略微回升至 `11.21`（第 100 棵樹 Test $R^2 = 0.7558$ ），出現輕微過擬合趨勢。
 
-2. **過擬合檢測**：
-   - 訓練 MSE 持續下降
-   - 測試 MSE 在初期快速下降後穩定
-   - 訓練與測試曲線間隙適中，表示模型泛化能力良好
-
-3. **早停時機**：
-   - 若使用早停機制，最佳停止點約在 60-70 棵樹
-   - 可節省約 30% 訓練時間而性能幾乎不損失
+2. **早停機制實測驗證**：
+   - 將早停機制應用於較保守的樹結構（上限 `n_estimators=300, learning_rate=0.05, max_depth=4, min_samples_leaf=15, subsample=0.8, validation_fraction=0.1, n_iter_no_change=15` ），模型自動於 **第 105 棵樹** 停止，**節省 65.0% 不必要的迭代**，同時取得 Test $R^2 = 0.7687$ 、RMSE = `3.26%`、MAE = `2.67%`、過擬合差距僅 `0.0678` 的優異成果。
 
 ### 7.4 學習率影響分析
 
 ![學習率比較](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/03_learning_rate_comparison.png)
 
-**學習率實驗結果**（200 棵樹）：
+**學習率實驗結果**（固定 `n_estimators=200, max_depth=5, min_samples_split=10, min_samples_leaf=5, subsample=0.8` ）：
 
-| Learning Rate | Train R² | Test R² | 性能評估 |
-|---------------|----------|---------|----------|
-| 0.01 | 0.7995 | 0.7612 | 泛化最佳，但訓練慢 |
-| 0.05 | 0.8240 | 0.7678 | **平衡最佳** |
-| 0.10 | 0.8411 | 0.7694 | **測試性能最高** |
-| 0.30 | 0.8974 | 0.7408 | 過擬合明顯 |
+| Learning Rate | Train $R^2$ | Test $R^2$ | 過擬合差距 | 單次耗時 | 性能診斷 |
+|:---:|:---:|:---:|:---:|:---:|------|
+| `0.01` | 0.8247 | 0.7232 | 0.1016 | 0.410s | 步長過小，200 棵樹尚未完全收斂（欠擬合傾向） |
+| **`0.05`** | **0.9324** | **0.7429** | **0.1896** | **0.425s** | **200 棵樹條件下測試集表現最佳** |
+| `0.10` | 0.9652 | 0.7176 | 0.2476 | 0.413s | 樹數偏多加上步長偏大，已明顯過擬合 |
+| `0.30` | 0.9973 | 0.6688 | 0.3285 | 0.414s | 嚴重過擬合（幾乎記住所有雜訊，測試性能大幅惡化） |
 
 **結論**：
-- **learning_rate = 0.10** 在本案例中表現最佳
-- learning_rate = 0.05 也是很好的選擇（更穩定）
-- learning_rate = 0.30 過大，導致過擬合
-- 實務建議：從 0.1 開始，視過擬合程度調整至 0.05
+- 在 200 棵樹與 `max_depth=5` 條件下，**`learning_rate = 0.05`** 取得最高測試 $R^2$ （`0.7429`）；若將步長拉高至 `0.10` 或 `0.30`，訓練 $R^2$ 飆升至 `0.9652–0.9973`，但測試 $R^2$ 反而跌至 `0.7176` 與 `0.6688`。
+- `learning_rate = 0.01` 雖泛化差距最小（`0.1016`），但受限於 200 棵樹尚未收斂完成，需搭配更多樹數（如 500–1000 棵）。
+- 實務建議：搭配早停或網格搜尋，從 **`learning_rate = 0.05`** 起步並適度限制 `max_depth`（3–5）最為穩健。
 
 ### 7.5 特徵重要性深度分析
 
 ![特徵重要性](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/04_feature_importance.png)
 
-**與隨機森林比較**：
+**與隨機森林（同測試資料集實測）比較**：
 
-| 特徵 | 梯度提升樹 | 隨機森林 | 差異 |
-|------|-----------|---------|------|
-| Temperature | 41.4% | 38.2% | +3.2% |
-| Pressure | 35.7% | 33.5% | +2.2% |
-| Catalyst | 22.9% | 28.3% | -5.4% |
+| 特徵 | 梯度提升樹 (Best GBT) | 隨機森林 (RF) | 差異 (GBT − RF) |
+|------|:---:|:---:|:---:|
+| Temperature | **41.4%** (0.4140) | 36.1% (0.3612) | **+5.3%** |
+| Pressure | **35.7%** (0.3568) | **36.5%** (0.3654) | -0.9% |
+| Catalyst | **22.9%** (0.2292) | 27.3% (0.2734) | -4.4% |
 
 **關鍵發現**：
-- 梯度提升樹的特徵重要性更集中於前兩個特徵
-- Temperature 的重要性進一步提升
-- Catalyst 的重要性相對下降（梯度提升更聚焦主要特徵）
-- 這反映了 Boosting 的特性：後續樹專注於修正主要特徵的殘差
+- 隨機森林受限於每次節點分裂的隨機特徵抽樣（ `max_features='sqrt'` ）與獨立深樹平均，將 `Pressure`（36.5%）與 `Temperature`（36.1%）評為幾乎並重。
+- 梯度提升樹透過序列殘差修正，對「倒 U 型溫度響應＋高溫熱降解懲罰」所產生的局部誤差特別敏感，因此把 `Temperature` 的重要性明顯拉升至 **41.4%**（比 RF 高出 +5.3%），同時將 `Catalyst` 收斂至 `22.9%`，更準確反映物理反應器主控變數的層級關係。
 
 ### 7.6 預測精度分析
 
 ![預測 vs 實際](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/05_predictions_vs_actual.png)
 
-**散點圖分析**：
+**散點圖（Parity Plot）分析**：
 
-1. **訓練集表現**（R² = 0.8411）：
-   - 點分布緊密圍繞對角線
-   - 高產率區（> 80%）預測精準
-   - 低產率區（< 65%）略有偏差
+1. **訓練集表現**（ $R^2 = 0.8411$ ，RMSE = `2.49%`，MAE = `1.97%`）：
+   - 預測點緊密沿對角線 $y = x$ 分佈，未因過度擬合而死貼雜訊點（與 `lr=0.30` 的 $R^2 = 0.9973$ 形成鮮明對比）。
 
-2. **測試集表現**（R² = 0.7694）：
-   - 泛化能力優秀
-   - 預測範圍覆蓋廣（60-90%）
-   - 無明顯的系統性偏差
-   - 極端值預測表現良好
-
-3. **與隨機森林對比**：
-   - 梯度提升樹的散點更集中
-   - 高產率區域預測更準確
-   - 測試集 R² 提升 6.6%
+2. **測試集表現**（ $R^2 = 0.7694$ ，RMSE = `3.25%`，MAE = `2.68%`）：
+   - 測試誤差 RMSE = `3.25%` 僅比模擬實驗固有量測雜訊下限（ $\sigma \approx 3.01\%$ ）高出 `0.24%`，顯示模型幾乎已學盡可解釋的物理訊號。
+   - 預測涵蓋 `60–88%` 廣泛產率區間且無系統性偏移；在極端低產率（< 60%）與極端高產率（> 90%）邊緣處呈現輕微向均值回歸現象，符合淺樹集成搭配 `min_samples_leaf=15` 的平滑特性。
 
 ### 7.7 部分依賴圖分析
 
 ![部分依賴圖](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/06_partial_dependence.png)
 
-**特徵對產率的邊際效應**：
+**特徵對預測產率的邊際效應**（使用 `method='brute'` 顯示真實預測產率 `%` 尺度）：
 
 1. **Temperature 效應**：
-   - 最佳溫度範圍：190-200°C
-   - 過低（< 170°C）：產率顯著下降
-   - 過高（> 220°C）：產率開始下降（熱降解）
-   - 呈現倒 U 型曲線
+   - 呈現清晰的**倒 U 型曲線**：155°C 時平均預測產率僅約 `69.5%`，隨升溫快速爬升至 **190–210°C** 的高產平台（約 `79.2–79.5%`），超過 220°C 後因熱降解懲罰顯著下滑至 `72.4%`。
 
 2. **Pressure 效應**：
-   - 壓力越高，產率越高（單調遞增）
-   - 最佳操作壓力：> 4.5 bar
-   - 低壓（< 2 bar）產率損失大
-   - 高壓（> 4 bar）提升趨緩
+   - 呈**單調遞增**趨勢：低壓區（1.2–2.2 bar）平均產率僅 `70.3–73.0%`（受低壓懲罰影響），加壓至 2.6 bar 以上跨過門檻後穩步攀升，在 4.8 bar 附近達約 `80.4%`。
 
 3. **Catalyst 效應**：
-   - 催化劑用量與產率正相關
-   - 1.2-1.8 g 為最佳範圍
-   - 低於 1.0 g 產率明顯下降
-   - 高於 1.8 g 提升有限（邊際效益遞減）
+   - 隨催化劑用量增加呈現**邊際效益遞減的對數式上升**：從 0.6 g（約 `71.1%`）增加至 1.5 g（約 `77.8%`）提升顯著，高於 1.6 g 後增速明顯趨緩（符合 $8\ln(1 + 2 C_{\mathrm{norm}})$ 的催化劑飽和物理機制）。
 
 ### 7.8 最佳操作條件搜尋
 
 ![3D 產率曲面](./outputs/P3_Unit11_Gradient_Boosting_Trees/figs/07_yield_surface_3d.png)
 
-**優化結果**（固定 Catalyst = 1.5 g）：
+**優化結果**（2D 網格搜尋，固定 `Catalyst = 1.50 g` ）：
 
 ```
-最佳操作條件（梯度提升樹）：
-- 溫度：194.90°C
-- 壓力：4.92 bar
-- 催化劑：1.50 g
+最佳操作條件（梯度提升樹 - 固定 Catalyst = 1.50 g）：
+- 最佳溫度：194.90°C
+- 最佳壓力：4.92 bar
+- 催化劑用量：1.50 g
 - 預測最大產率：87.07%
+
+[3D 全域參考（同時放開催化劑 0.5–2.0 g）]：
+- T = 194.90°C, P = 4.92 bar, Cat = 1.90 g → 預測最大產率 = 88.15%
 ```
 
-**與隨機森林比較**：
-- 隨機森林預測最大產率：86.8%
-- 梯度提升樹預測：87.07%
-- 提升：0.27%（雖然提升幅度小，但更可靠）
-
-**3D 曲面特徵**：
-- 產率峰值明確（中高溫 + 高壓）
-- 表面平滑，無異常波動
-- 低溫低壓區產率顯著下降
-- 高溫區產率下降（符合化學反應熱力學）
+**3D 曲面與化工操作意涵**：
+- 產率曲面清楚呈現「中高溫（~195°C）＋高壓（~4.9 bar）」的山脊峰頂，低溫低壓區產率驟降至 ~64%，而過高溫（> 230°C）則出現熱降解滑落。
+- 比較固定 `Catalyst = 1.50 g`（87.07%）與全域 `1.90 g`（88.15%）：催化劑多投入 **+26.7%**，產率僅微增 **+1.08%**；在實務工廠成本評估下，維持 `1.50 g` 往往更具經濟效益！
 
 ### 7.9 模型性能對比視覺化
 
@@ -968,57 +962,60 @@ print("="*60)
 
 **視覺化比較結果**：
 
-1. **R² 比較**：
-   - 訓練集：RF (0.867) vs GBT (0.841)
-   - 測試集：RF (0.722) vs **GBT (0.769)**
-   - **梯度提升樹測試性能更優**
+1. **$R^2$ 比較**：
+   - 測試集表現：**GBT Best (0.7694)** ≈ **GBT EarlyStop (0.7687)** > GBT Base (0.7558) > Random Forest (0.7216)。
+   - 透過 GridSearchCV 或早停正則化，GBT 不僅測試精度領先 RF 達 **+6.63%**，更把 Train–Test 過擬合差距從基礎配置的 `0.1591` 與 RF 的 `0.1455` 壓低至 **0.0678–0.0718**。
 
-2. **誤差比較**：
-   - RMSE：RF (3.58%) vs **GBT (3.25%)**
-   - MAE：RF (2.98%) vs **GBT (2.68%)**
-   - **梯度提升樹兩項誤差指標均優於隨機森林**
+2. **誤差指標比較**：
+   - RMSE：RF (`3.58%`) → GBT Base (`3.35%`) → GBT EarlyStop (`3.26%`) → **GBT Best (`3.25%`)**。
+   - MAE：RF (`2.98%`) → GBT Base (`2.76%`) → **GBT EarlyStop (`2.67%`)** ≈ **GBT Best (`2.68%`)**。
 
-3. **過擬合分析**：
-   - RF 的 Train-Test 差距：0.145（14.5%）
-   - GBT 的 Train-Test 差距：0.072（7.2%）
-   - **梯度提升樹泛化能力更好**
+### 7.10 超參數調整結果與輸出產物總覽
 
-### 7.10 超參數調整結果
-
-**GridSearchCV 最佳參數**：
+**GridSearchCV 最佳參數**（729 組 × 5-Fold CV = 3,645 次擬合，最佳 CV $R^2 = 0.7305$ ）：
 
 ```python
 {
-    'n_estimators': 100,
-    'learning_rate': 0.10,
-    'max_depth': 5,
+    'learning_rate': 0.05,
+    'max_depth': 4,
+    'min_samples_leaf': 15,
     'min_samples_split': 10,
-    'min_samples_leaf': 5,
-    'subsample': 0.9
+    'n_estimators': 100,
+    'subsample': 0.8
 }
 ```
 
-**參數選擇分析**：
+**參數選擇解析**：
 
-1. **n_estimators = 100**：
-   - 學習曲線顯示 60-80 棵樹已足夠
-   - 100 棵樹提供安全邊際
-   - 更多樹無顯著提升
+1. **`learning_rate = 0.05` + `n_estimators = 100`**：
+   - 較溫和的步長（0.05）搭配 100 棵樹（ $K = \eta \cdot M = 5$ ）有效避免高學習率對量測雜訊的過度擬合，並與早停實驗（105 棵樹）高度吻合。
 
-2. **learning_rate = 0.10**：
-   - 在 0.01-0.3 範圍內測試最佳
-   - 平衡訓練速度與性能
-   - 配合 100 棵樹達到最佳效果
+2. **`max_depth = 4`**：
+   - 比隨機森林的 12 層大幅淺化，單棵樹最多僅切出 $2^4 = 16$ 個葉區域，足以捕捉溫度、壓力、催化劑間的三元交互作用，同時杜絕單樹過擬合。
 
-3. **max_depth = 5**：
-   - 比隨機森林的 12 層淺很多
-   - 防止單棵樹過度擬合
-   - 符合梯度提升樹「淺樹」原則
+3. **`min_samples_leaf = 15` + `min_samples_split = 10`**：
+   - 強力的葉節點樣本下限（每片葉子至少 15 筆實驗數據）在含 $\sigma = 3\%$ 量測雜訊的化工數據中至關重要，能有效平滑雜訊並抑制極端預測。
 
-4. **subsample = 0.9**：
-   - 引入隨機性（Stochastic GB）
-   - 降低過擬合風險
-   - 提升泛化能力
+4. **`subsample = 0.8`**：
+   - 啟用隨機梯度提升（Stochastic Gradient Boosting），每輪隨機抽樣 80% 數據建立殘差樹，結合 Bagging 降變異與 Boosting 降偏差的雙重優勢。
+
+**本單元 Notebook 實作輸出產物總覽**（路徑：`./outputs/P3_Unit11_Gradient_Boosting_Trees/`）：
+
+| 類別 | 檔案名稱 | 內容說明 |
+|------|----------|----------|
+| **視覺化圖表** | `figs/01_correlation_matrix.png` | 操作變數與產率 Pearson 線性相關性熱圖 |
+| **視覺化圖表** | `figs/02_learning_curves.png` | 基礎模型 MSE 與 $R^2$ 學習曲線（標示最佳測試第 52 棵樹） |
+| **視覺化圖表** | `figs/03_learning_rate_comparison.png` | 四種學習率（0.01 / 0.05 / 0.10 / 0.30）於 200 棵樹下之性能對照 |
+| **視覺化圖表** | `figs/04_feature_importance.png` | 最佳 GBT 模型特徵重要性長條圖（Temperature 41.4% 居冠） |
+| **視覺化圖表** | `figs/05_predictions_vs_actual.png` | 訓練集與測試集 Parity Plot（含 RMSE / MAE 註記） |
+| **視覺化圖表** | `figs/06_partial_dependence.png` | 三操作變數真實產率尺度部分依賴圖（PDP） |
+| **視覺化圖表** | `figs/07_yield_surface_3d.png` | 固定催化劑 1.5 g 之 3D 產率曲面與最佳操作點 |
+| **視覺化圖表** | `figs/08_model_comparison.png` | 隨機森林與三種 GBT 配置（基礎／早停／最佳）全面性能比較 |
+| **數據報表** | `learning_rate_comparison.csv` | 不同學習率實驗 Train/Test $R^2$ 、過擬合差距與耗時紀錄 |
+| **數據報表** | `feature_importance.csv` | 最佳模型特徵重要性數值表 |
+| **數據報表** | `model_comparison.csv` | 隨機森林與 GBT 各配置指標對照表 |
+| **數據報表** | `model_summary.csv` | 單元實作完整實驗總結報表 |
+| **模型檔案** | `models/best_gb_model.pkl` | 經 `joblib` 序列化保存之最佳梯度提升樹模型（170.7 KB） |
 
 ---
 
@@ -1044,27 +1041,25 @@ print("="*60)
 **基於實際執行結果**：
 
 **準確度**：
-- 梯度提升樹 Test R² = **0.7694**
-- 隨機森林 Test R² = 0.7216
-- **提升幅度：6.6%**（符合預期的 2-5% 以上）
-- RMSE 改善：9.2%（從 3.58% 降至 3.25%）
-- MAE 改善：10.1%（從 2.98% 降至 2.68%）
+- 梯度提升樹（最佳參數）Test $R^2 = \mathbf{0.7694}$
+- 隨機森林 Test $R^2 = 0.7216$
+- **相對提升幅度：+6.63%**（顯著超越一般預期的 2–5%）
+- RMSE 改善：**+8.99%**（從 3.58% 降至 3.25%）
+- MAE 改善：**+9.99%**（從 2.98% 降至 2.68%）
 
 **訓練時間**：
-- 隨機森林（300 trees）：0.48s
-- 梯度提升樹（100 trees）：0.34s
-- **出乎意料：梯度提升樹更快！**
-- 原因：GBT 使用淺樹（depth=5）且樹數量較少
-- 實務結論：在本案例中，GBT 在速度和準確度上均優於 RF
+- 隨機森林（300 trees, `max_depth=12`）：`0.561s`
+- 梯度提升樹（最佳參數，100 trees, `max_depth=4`）：**`0.183s`**
+- **實測結果：在本案例規模下，梯度提升樹比隨機森林快約 3 倍！**
+- 原因：GBT 採用淺樹（ `max_depth=4` ）且僅需 100 棵樹；在大規模高維資料（數十萬筆以上）時 RF 的多核心並行優勢才會浮現，但在中小規模化工實驗數據上，淺樹 GBT 在速度與準確度皆勝出。
 
-**記憶體使用**：
-- 隨機森林：300 棵深樹（depth=12），模型較大
-- 梯度提升樹：100 棵淺樹（depth=5），模型較小
-- **梯度提升樹模型約為隨機森林的 50-60% 大小**
+**記憶體與部署體積**：
+- 隨機森林：300 棵深樹（ `max_depth=12` ），模型體積龐大
+- 梯度提升樹：100 棵淺樹（ `max_depth=4` ）， `best_gb_model.pkl` 僅 **170.7 KB**，極適合部署至廠區邊緣裝置或軟感測器
 
 **過擬合控制**：
-- 隨機森林 Train-Test 差距：0.145（14.5%）
-- 梯度提升樹 Train-Test 差距：0.072（7.2%）
+- 隨機森林 Train–Test 差距：`0.1455`（14.5%）
+- 梯度提升樹（最佳參數）Train–Test 差距：**`0.0718`**（7.2%）；早停模型更低至 **`0.0678`**（6.8%）
 - **梯度提升樹泛化能力顯著更優**
 
 ### 8.3 何時選擇梯度提升樹？
@@ -1221,22 +1216,13 @@ print(f"實際訓練: {gb.n_estimators_} 棵樹")
 - 防止過擬合
 - 節省訓練時間
 
-### 9.4 化工應用檢查清單
+### 9.4 化工實務五大黃金守則與常見陷阱
 
-建立梯度提升樹模型時，檢查以下項目：
-
-- [ ] 資料分割（訓練/測試/驗證）完成
-- [ ] 選擇合適的學習率（0.05-0.1）
-- [ ] 設定適當的樹數量（100-200）
-- [ ] 限制樹的深度（3-6 層）
-- [ ] 考慮子採樣（subsample=0.8）
-- [ ] 啟用早停機制（n_iter_no_change）
-- [ ] 繪製學習曲線（檢查收斂）
-- [ ] 分析特徵重要性
-- [ ] 繪製部分依賴圖
-- [ ] 比較隨機森林性能
-- [ ] 檢查過擬合程度
-- [ ] 記錄最佳參數與性能
+1. **守則一｜淺樹為王（`max_depth = 3–5`）**：Boosting 依賴序列修正殘差，單棵樹過深會立即死背實驗量測雜訊（如本案例最佳 `max_depth = 4` ，遠淺於 RF 的 `12` ）。
+2. **守則二｜小步長配早停（Shrinkage + Early Stopping）**：從 `learning_rate = 0.05` 起步並啟用 `n_iter_no_change = 15` ，既可避免高學習率過擬合，又能省下逾 60% 計算迭代。
+3. **守則三｜葉節點樣本門檻抗雜訊**：化工感測器常有 2–5% 隨機誤差，設定 `min_samples_leaf = 10–20` 與 `subsample = 0.8` 是穩住泛化差距的關鍵防線。
+4. **守則四｜切勿單憑線性相關篩選變數**：如本案例 `Temperature` 線性相關僅 `0.132` 卻是重要性第一（`41.4%`），務必結合 PDP 與特徵重要性判讀非單調動力學關係。
+5. **守則五｜嚴守操作域邊界，切忌樹模型外推**：梯度提升樹本質仍為分段常數葉節點加權和，超出訓練溫度／壓力範圍只會停留在邊界常數，絕不可直接用於區間外推預測！
 
 ---
 
@@ -1247,54 +1233,47 @@ print(f"實際訓練: {gb.n_estimators_} 棵樹")
 **基於本單元實驗的核心發現**：
 
 1. **序列學習的力量**：
-   - 後續樹專注修正前面的錯誤，自適應學習
-   - 本案例中，60-80 棵樹即達到最佳性能
-   - 學習曲線顯示收斂快速且穩定
+   - 後續樹專注修正前面的殘差，精準逼近複合非線性產率曲面。
+   - 基礎模型於第 52 棵樹達峰值（Test $R^2 = 0.7645$ ），而早停模型於 **第 105 棵樹**自動收斂（節省 65.0% 迭代，Test $R^2 = 0.7687$ ）。
 
-2. **學習率是關鍵**：
-   - 本案例最佳 learning_rate = 0.10
-   - 配合 100 棵樹達到最佳效果
-   - 較小學習率（0.05）提供更好的穩定性
+2. **學習率與樹數量的協同**：
+   - 本案例 GridSearchCV 最佳配置為 **`learning_rate = 0.05`** 搭配 **`n_estimators = 100`**。
+   - 學習率對比實驗證實：在 200 棵樹條件下， `learning_rate = 0.05` 測試 $R^2$ 最高（`0.7429`），拉高至 `0.30` 則嚴重過擬合（Train `0.9973` vs Test `0.6688`）。
 
-3. **淺樹效果更好**：
-   - 本案例最佳 max_depth = 5（RF 使用 12）
-   - 淺樹防止單棵樹過度擬合
-   - 模型大小僅為 RF 的 50-60%
+3. **淺樹與葉節點正則化效果顯著**：
+   - 本案例最佳 **`max_depth = 4`**、**`min_samples_leaf = 15`**、**`subsample = 0.8`**（相較 RF 的 `max_depth = 12`）。
+   - 模型體積僅 **170.7 KB**，兼具高精準度與輕量部署優勢。
 
-4. **準確度最高**：
-   - 測試 R² = 0.7694（RF = 0.7216）
-   - **提升 6.6%**，超越典型的 2-5%
-   - RMSE 改善 9.2%，MAE 改善 10.1%
+4. **準確度高度逼近理論上限**：
+   - 測試 $R^2 = \mathbf{0.7694}$ （RF = `0.7216`，相對提升 **+6.63%**），極接近資料雜訊理論上限（ $R^2 \approx 0.7792$ ）。
+   - RMSE 改善 **+8.99%**（3.58% → 3.25%），MAE 改善 **+9.99%**（2.98% → 2.68%）。
 
 5. **泛化能力優異**：
-   - Train-Test 差距僅 0.072（RF = 0.145）
-   - 過擬合控制效果顯著
-   - 超參數調整成功（從 0.159 降至 0.072）
+   - Train–Test 差距從基礎配置的 `0.1591` 與 RF 的 `0.1455`，成功收斂至 **`0.0718`**（早停模型更低至 **`0.0678`**）。
 
-6. **效率出乎意料**：
-   - 訓練時間 0.34s（RF = 0.48s）
-   - **在本案例中，GBT 比 RF 更快**
-   - 原因：淺樹 + 適中樹數量
+6. **訓練效率領先**：
+   - 單次訓練時間僅 **`0.183s`**（RF = `0.561s`），在中小規模化工實驗數據上同時達成「更準、更穩、更快、更小」。
 
 ### 10.2 化工應用建議
 
 **基於本單元催化反應器案例的實戰建議**：
 
-| 建議 | 說明 | 本案例驗證 |
-|------|------|----------|
-| **起始配置** | n_estimators=100, learning_rate=0.1, max_depth=5 | ✅ 實驗證實為最佳配置 |
-| **調參重點** | 學習率 > 樹數量 > 樹深度 > 其他參數 | ✅ learning_rate 對性能影響最大 |
-| **早停機制** | 設定 n_iter_no_change=10-20 | ✅ 學習曲線顯示 60-80 棵樹最佳 |
-| **學習曲線** | 繪製並檢查，確保收斂且無過擬合 | ✅ MSE 在 50-60 棵樹時收斂 |
-| **與 RF 比較** | 兩者都訓練，選擇性能較佳者 | ✅ GBT 性能提升 6.6%，且更快 |
-| **部署考量** | **本案例：GBT 在準確度和速度上均優於 RF** | ✅ GBT 為首選方案 |
+| 建議 | 說明 | 本案例實測驗證 |
+|------|------|----------------|
+| **起始配置** | `n_estimators=100, learning_rate=0.05, max_depth=4` | ✅ GridSearchCV 證實為最佳主架構 |
+| **正則化組合** | `min_samples_leaf=15, subsample=0.8` | ✅ 將過擬合差距由 `0.1591` 降至 `0.0718` |
+| **早停機制** | 設定 `n_iter_no_change=15, validation_fraction=0.1` | ✅ 於 105 棵樹自動停止，節省 65.0% 迭代且 Test $R^2 = 0.7687$ |
+| **學習曲線** | 繪製 `staged_predict` 檢查收斂與過擬合轉折點 | ✅ 基礎模型精準定位第 52 棵樹為測試峰值 |
+| **與 RF 比較** | 同分割公平基準測試，比較精度、差距與速度 | ✅ GBT 測試 $R^2$ 提升 +6.63%、RMSE 改善 +8.99%、快約 3 倍 |
+| **部署考量** | 保存最佳模型並搭配操作域邊界檢查 | ✅ `best_gb_model.pkl` 僅 170.7 KB，首選離線與軟感測部署 |
 
 **實戰性能指標**：
-- 測試 R²：0.7694（優於 RF 的 0.7216）
-- RMSE：3.25%（優於 RF 的 3.58%）
-- 訓練時間：0.34s（快於 RF 的 0.48s）
-- 過擬合差距：0.072（顯著優於 RF 的 0.145）
-- **結論：梯度提升樹是本案例的最佳選擇**
+- 測試 $R^2$ ：**0.7694**（優於 RF 的 0.7216，相對提升 +6.63%）
+- 測試 RMSE：**3.25%**（優於 RF 的 3.58%，相對改善 +8.99%）
+- 測試 MAE：**2.68%**（優於 RF 的 2.98%，相對改善 +9.99%）
+- 單次訓練時間：**0.183s**（快於 RF 的 0.561s）
+- 過擬合差距：**0.0718**（顯著優於 RF 的 0.1455）
+- **結論：梯度提升樹是本催化反應器案例的全面最佳模型**
 
 ### 10.3 學習路徑
 
@@ -1386,11 +1365,11 @@ print(f"實際訓練: {gb.n_estimators_} 棵樹")
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit11 Gradient Boosting Trees 梯度提升樹
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-11-22
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

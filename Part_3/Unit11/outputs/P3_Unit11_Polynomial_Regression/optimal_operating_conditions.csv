@@ -1,3 +1,4 @@
 Parameter,Value
-Optimal Temperature (°C),193.2865731462926
-Maximum Yield (%),92.02184909657399
+Optimal Temperature - Grid Search (°C),196.2925851703407
+Optimal Temperature - Analytical (°C),196.31439200319866
+Maximum Predicted Yield (%),91.84939180350764

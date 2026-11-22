@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>互動式教學：隨機梯度下降回歸 (SGD Regression) 原理與線上追蹤實驗室 | ChemE 3590</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+    body {
+      font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: #1e293b;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 6px;
+      cursor: pointer;
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      background: #0F3460;
+      cursor: pointer;
+      margin-top: -6px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #3686C9;
+    }
+
+    .step-tab {
+      transition: all 0.18s ease;
+    }
+    .step-tab-active {
+      background: #0F3460 !important;
+      color: #ffffff !important;
+      border-color: #0F3460 !important;
+      box-shadow: 0 4px 10px rgba(15, 52, 96, 0.25);
+    }
+
+    .stage-section {
+      display: none;
+    }
+    .stage-section.active {
+      display: block;
+    }
+    body.show-all-stages .stage-section {
+      display: block !important;
+      margin-bottom: 2rem;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .bp-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 14px;
+      box-shadow: 0 4px 14px rgba(15, 52, 96, 0.06);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Blueprint Header -->
+  <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white shadow-lg border-b-4 border-[#F2994A]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+        <div class="space-y-2 max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/25 text-xs font-mono-code tracking-wide">
+            <span class="w-2 h-2 rounded-full bg-[#F2994A]"></span>
+            ChemE 3590 · AI 在化工上之應用 ｜ Unit 10 互動式原理實驗室
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-black tracking-tight">
+            隨機梯度下降回歸 (SGD Regression) 互動實驗室
+          </h1>
+          <p class="text-sky-100 text-sm sm:text-base leading-relaxed">
+            透過 6 個互動步驟，親手注入感測器異常值測試 Huber 梯度截斷、觀察未標準化梯度爆炸與四種學習率步進軌跡、操作 100 天催化劑老化在線追蹤，並使用與 Notebook 100% 同步的 50,000 筆反應器軟感測器進行即時模擬！
+          </p>
+        </div>
+        <!-- 3 Concept Cards -->
+        <div class="grid grid-cols-3 gap-2.5 lg:w-[440px] shrink-0">
+          <div class="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-3">
+            <div class="text-[11px] font-mono-code text-amber-300 font-bold">SCALING RULE</div>
+            <div class="text-lg font-black mt-0.5">4,435×</div>
+            <div class="text-[11px] text-sky-100 mt-0.5 leading-snug">未標準化直接梯度爆炸</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-3">
+            <div class="text-[11px] font-mono-code text-emerald-300 font-bold">HUBER ROBUST</div>
+            <div class="text-lg font-black mt-0.5">1.501%</div>
+            <div class="text-[11px] text-sky-100 mt-0.5 leading-snug">5% 故障穩守雜訊下界</div>
+          </div>
+          <div class="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-3">
+            <div class="text-[11px] font-mono-code text-sky-200 font-bold">ONLINE DRIFT</div>
+            <div class="text-lg font-black mt-0.5">0.954</div>
+            <div class="text-[11px] text-sky-100 mt-0.5 leading-snug">Day 100 在線追蹤 R²</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Sticky Step Navigation -->
+  <nav class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5" id="stageNavBtns">
+        <button onclick="switchStage(0)" id="navBtn0" class="step-tab step-tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-300 bg-white text-slate-700">Step 0｜異常值攻防</button>
+        <button onclick="switchStage(1)" id="navBtn1" class="step-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-300 bg-white text-slate-700">Step 1｜Huber 梯度截斷</button>
+        <button onclick="switchStage(2)" id="navBtn2" class="step-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-300 bg-white text-slate-700">Step 2｜等高線步進動畫</button>
+        <button onclick="switchStage(3)" id="navBtn3" class="step-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-300 bg-white text-slate-700">Step 3｜L1 稀疏與老化漂移</button>
+        <button onclick="switchStage(4)" id="navBtn4" class="step-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-300 bg-white text-slate-700">Step 4｜反應器實戰模擬器</button>
+        <button onclick="switchStage(5)" id="navBtn5" class="step-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold border border-slate-300 bg-white text-slate-700">Step 5｜測驗與五大守則</button>
+      </div>
+      <button id="toggleAllBtn" onclick="toggleShowAllStages()" class="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#3686C9] text-[#0F3460] bg-sky-50 hover:bg-sky-100 transition">
+        📖 展開全部單元
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ==================== STAGE 0 ==================== -->
+    <section id="stage0" class="stage-section active">
+      <div class="bp-card p-6 border-t-4 border-t-[#0F3460]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
+          <div>
+            <span class="text-xs font-mono-code font-bold text-[#3686C9] uppercase tracking-wider">STEP 0 // INTUITION &amp; OUTLIER DEFENSE</span>
+            <h2 class="text-xl sm:text-2xl font-black text-[#0F3460]">直覺入門：親手注入感測器異常值，對決 Squared vs. Huber SGD</h2>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="s0InjectFaults()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition">+ 注入 5 筆結垢驟降壞點</button>
+            <button onclick="s0Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-800 hover:bg-slate-300 transition">↺ 重設基準樣本</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left Canvas -->
+          <div class="lg:col-span-8 space-y-3">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs text-slate-600">
+                <span class="font-bold text-[#0F3460]">👆 直接點擊畫布新增實驗點（模擬反應溫度 vs. 產率 %）</span>
+                <div class="flex items-center gap-3">
+                  <label class="inline-flex items-center gap-1 cursor-pointer">
+                    <input type="radio" name="s0ClickMode" value="outlier" checked class="accent-rose-600" />
+                    <span class="font-bold text-rose-700">點選新增：異常壞點</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1 cursor-pointer">
+                    <input type="radio" name="s0ClickMode" value="normal" class="accent-blue-600" />
+                    <span class="font-bold text-blue-700">點選新增：正常樣本</span>
+                  </label>
+                </div>
+              </div>
+              <canvas id="canvasStage0" width="760" height="400" class="w-full h-auto bg-white rounded-lg border border-slate-200 cursor-crosshair"></canvas>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div class="bg-white border border-slate-200 rounded-xl p-3">
+                <div class="text-[11px] font-mono-code text-slate-500">總樣本 / 異常數</div>
+                <div id="s0StatCount" class="text-lg font-black text-[#0F3460]">45 / 3</div>
+              </div>
+              <div class="bg-rose-50 border border-rose-200 rounded-xl p-3">
+                <div class="text-[11px] font-mono-code text-rose-700">Squared Clean RMSE</div>
+                <div id="s0StatSqRmse" class="text-lg font-black text-rose-700">2.45%</div>
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                <div class="text-[11px] font-mono-code text-emerald-700">Huber Clean RMSE</div>
+                <div id="s0StatHuRmse" class="text-lg font-black text-emerald-700">1.52%</div>
+              </div>
+              <div class="bg-sky-50 border border-sky-200 rounded-xl p-3">
+                <div class="text-[11px] font-mono-code text-[#0F3460]">真實斜率 = 0.22 %/°C</div>
+                <div id="s0StatSlopes" class="text-xs font-mono-code font-bold text-[#0F3460] mt-1">Sq: 0.19 | Hu: 0.22</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Controls -->
+          <div class="lg:col-span-4 space-y-4">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+              <h3 class="font-black text-[#0F3460] text-sm uppercase tracking-wide">互動控制面板</h3>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Huber 截斷門檻 $\epsilon$</span>
+                  <span id="s0EpsVal" class="font-mono-code text-emerald-700">1.35</span>
+                </div>
+                <input type="range" id="s0EpsSlider" min="0.5" max="6.0" step="0.05" value="1.35" oninput="s0Update()" />
+                <div class="flex justify-between text-[11px] text-slate-500 mt-0.5">
+                  <span>0.5 (極度抗噪)</span><span>1.35 (推薦)</span><span>6.0 (趨近平方)</span>
+                </div>
+              </div>
+              <div class="space-y-2 text-xs font-semibold text-slate-700 pt-2 border-t border-slate-200">
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="s0ShowTrue" checked onchange="s0Update()" class="accent-[#0F3460]" />
+                  <span>顯示真實物理線 ($y = 21 + 0.22 T$)</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="s0ShowResiduals" checked onchange="s0Update()" class="accent-rose-600" />
+                  <span>顯示異常點對 Squared 的巨大拉力線</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="s0ShowTube" checked onchange="s0Update()" class="accent-emerald-600" />
+                  <span>顯示 Huber 正常二次區間 ($\pm \epsilon$ 帶)</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="bg-amber-50 border-l-4 border-[#F2994A] rounded-r-xl p-4 text-xs sm:text-sm leading-relaxed text-slate-700">
+              <div class="font-black text-amber-900 mb-1">💡 觀察重點</div>
+              試著在圖表<strong>下方區域</strong>（模擬感測器結垢驟降）連點 3–5 下：你會立刻看見紅色的 <strong>Squared Error SGD</strong> 整條線被向下拖歪，而綠色的 <strong>Huber SGD</strong> 卻緊緊貼著黑色真實物理線紋絲不動！
+            </div>
+
+            <div class="flex justify-end">
+              <button onclick="switchStage(1)" class="px-4 py-2 rounded-lg bg-[#0F3460] text-white text-sm font-bold hover:bg-[#164E87] transition">
+                前往 Step 1：拆解數學公式 →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 1 ==================== -->
+    <section id="stage1" class="stage-section">
+      <div class="bp-card p-6 border-t-4 border-t-[#3686C9]">
+        <div class="mb-5">
+          <span class="text-xs font-mono-code font-bold text-[#3686C9] uppercase tracking-wider">STEP 1 // CORE MATH INTUITION</span>
+          <h2 class="text-xl sm:text-2xl font-black text-[#0F3460]">核心數學直覺：損失函數 $L(r)$ 與單步梯度截斷即時計算器</h2>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 space-y-3">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <canvas id="canvasStage1" width="700" height="440" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
+              <h3 class="font-black text-[#0F3460] text-sm">操控單一樣本殘差與超參數</h3>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>當前樣本殘差 $r = y_i - \hat{y}_i$ (%)</span>
+                  <span id="s1RVal" class="font-mono-code text-rose-700 font-black">-12.00 %</span>
+                </div>
+                <input type="range" id="s1RSlider" min="-25" max="25" step="0.5" value="-12" oninput="s1Update()" />
+                <div class="flex justify-between text-[11px] text-slate-500"><span>-25% (嚴重驟降)</span><span>0%</span><span>+25% (尖峰)</span></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>Huber 截斷門檻 $\epsilon$</span>
+                  <span id="s1EpsVal" class="font-mono-code text-emerald-700 font-black">1.35</span>
+                </div>
+                <input type="range" id="s1EpsSlider" min="0.5" max="5.0" step="0.05" value="1.35" oninput="s1Update()" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>學習率 $\eta$（設標準化特徵 $x_i = 1.0$ ）</span>
+                  <span id="s1EtaVal" class="font-mono-code text-[#0F3460] font-black">0.050</span>
+                </div>
+                <input type="range" id="s1EtaSlider" min="0.005" max="0.10" step="0.005" value="0.05" oninput="s1Update()" />
+              </div>
+            </div>
+
+            <!-- Live Substitution Formula Board -->
+            <div class="bg-white border-2 border-[#0F3460]/20 rounded-xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-mono-code font-bold text-[#0F3460]">LIVE FORMULA SUBSTITUTION</span>
+                <span id="s1RegimeBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">線性截斷防護區 (|r| &gt; ε)</span>
+              </div>
+              <div class="text-xs bg-slate-50 rounded-lg p-2.5 border border-slate-200">
+                $$L_{\mathrm{Huber}}(r) = \begin{cases} \frac{1}{2} r^2, & |r| \le \epsilon \\ \epsilon |r| - \frac{1}{2}\epsilon^2, & |r| > \epsilon \end{cases}$$
+              </div>
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <div class="bg-rose-50 border border-rose-200 rounded-lg p-2.5">
+                  <div class="font-bold text-rose-800">Squared Error</div>
+                  <div class="font-mono-code mt-1">損失 $L$ = <strong id="s1SqLoss">72.00</strong></div>
+                  <div class="font-mono-code">梯度 $|g|$ = <strong id="s1SqGrad">12.00</strong></div>
+                  <div class="font-mono-code">權重衝擊 $|\Delta w|$ = <strong id="s1SqStep" class="text-rose-700">0.600</strong></div>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
+                  <div class="font-bold text-emerald-800">Huber Loss</div>
+                  <div class="font-mono-code mt-1">損失 $L$ = <strong id="s1HuLoss">15.29</strong></div>
+                  <div class="font-mono-code">梯度 $|g|$ = <strong id="s1HuGrad">1.35</strong></div>
+                  <div class="font-mono-code">權重衝擊 $|\Delta w|$ = <strong id="s1HuStep" class="text-emerald-700">0.068</strong></div>
+                </div>
+              </div>
+              <div id="s1SummaryBox" class="text-xs font-bold text-[#0F3460] bg-sky-50 border border-sky-200 rounded-lg p-2.5">
+                在此異常殘差下，Huber 將單步權重破壞力壓抑了 8.89 倍！
+              </div>
+            </div>
+
+            <div class="flex justify-between">
+              <button onclick="switchStage(0)" class="px-3 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">← 上一步</button>
+              <button onclick="switchStage(2)" class="px-4 py-2 rounded-lg bg-[#0F3460] text-white text-sm font-bold hover:bg-[#164E87]">前往 Step 2：2D 步進動畫 →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 2 ==================== -->
+    <section id="stage2" class="stage-section">
+      <div class="bp-card p-6 border-t-4 border-t-[#F2994A]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
+          <div>
+            <span class="text-xs font-mono-code font-bold text-[#D97A26] uppercase tracking-wider">STEP 2 // OPTIMIZATION DYNAMICS</span>
+            <h2 class="text-xl sm:text-2xl font-black text-[#0F3460]">演算法步進演繹：特徵尺度效應與四大學習率軌跡動畫</h2>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="s2StepOnce()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#3686C9] text-white hover:bg-[#276ba3]">▶ 單步前進</button>
+            <button id="s2PlayBtn" onclick="s2TogglePlay()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">⏯ 自動播放</button>
+            <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-800 hover:bg-slate-300">↺ 重設起點</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-8 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <div class="text-xs font-bold text-[#0F3460] mb-1.5 px-1">2D 參數空間損失等高線 $(\beta_1, \beta_2)$</div>
+                <canvas id="canvasStage2Contour" width="420" height="360" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <div class="text-xs font-bold text-[#0F3460] mb-1.5 px-1">迭代次數 vs. 損失函數 $J(\boldsymbol{\beta})$ 收斂軌跡</div>
+                <canvas id="canvasStage2Loss" width="420" height="360" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div class="bg-white border border-slate-200 rounded-xl p-2.5">
+                <div class="text-[11px] font-mono-code text-slate-500">目前步數 Step</div>
+                <div id="s2StatStep" class="text-lg font-black text-[#0F3460]">0 / 60</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-2.5">
+                <div class="text-[11px] font-mono-code text-slate-500">當前有效學習率 η(t)</div>
+                <div id="s2StatEta" class="text-lg font-black text-[#3686C9]">0.1200</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-2.5">
+                <div class="text-[11px] font-mono-code text-slate-500">當前損失 J(β)</div>
+                <div id="s2StatLoss" class="text-lg font-black text-emerald-700">12.50</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-2.5">
+                <div class="text-[11px] font-mono-code text-slate-500">收斂診斷狀態</div>
+                <div id="s2StatStatus" class="text-sm font-black text-emerald-700 mt-1">就緒</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 space-y-4">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
+              <h3 class="font-black text-[#0F3460] text-sm">地形與調度器設定</h3>
+              <div>
+                <div class="text-xs font-bold mb-1.5">特徵標準化狀態（等高線條件數 $\kappa$ ）</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="s2ScaleYes" onclick="s2SetScaled(true)" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white border border-[#0F3460]">✓ 標準化 (κ ≈ 1.5)</button>
+                  <button id="s2ScaleNo" onclick="s2SetScaled(false)" class="px-2.5 py-2 rounded-lg text-xs font-bold bg-white text-rose-700 border border-rose-300">✕ 未標準化 (狹長峽谷 κ=14)</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">優化器與學習率策略</label>
+                <select id="s2Schedule" onchange="s2Reset()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold bg-white">
+                  <option value="adaptive" selected>SGD · adaptive（停滯自動 ÷5 階梯降速）</option>
+                  <option value="invscaling">SGD · invscaling（預設平滑衰減）</option>
+                  <option value="constant">SGD · constant（固定步長，後期微震盪）</option>
+                  <option value="bgd">BGD · 批量梯度下降（平滑無隨機雜訊）</option>
+                </select>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                  <span>初始學習率 $\eta_0$</span>
+                  <span id="s2Eta0Val" class="font-mono-code text-[#0F3460]">0.12</span>
+                </div>
+                <input type="range" id="s2Eta0Slider" min="0.02" max="0.28" step="0.01" value="0.12" oninput="s2Reset()" />
+                <div class="flex justify-between text-[11px] text-slate-500"><span>0.02 (緩慢)</span><span>0.12 (適中)</span><span>0.28 (未標準化必爆)</span></div>
+              </div>
+            </div>
+
+            <div class="bg-sky-50 border-l-4 border-[#3686C9] rounded-r-xl p-4 text-xs leading-relaxed text-slate-700 space-y-1.5">
+              <div class="font-black text-[#0F3460]">🔬 動手驗證梯度爆炸！</div>
+              <p>切換到「<strong>✕ 未標準化 (狹長峽谷)</strong>」並將 $\eta_0$ 調至 <strong>0.18</strong> 以上，按自動播放：你會看到參數在陡峭的 $\beta_2$ 方向劇烈來回彈跳直至<strong>噴出畫面爆炸</strong>；切回「<strong>✓ 標準化</strong>」則立刻平穩收斂至中心最優解 $\boldsymbol{\beta}^*$！</p>
+            </div>
+
+            <div class="flex justify-between">
+              <button onclick="switchStage(1)" class="px-3 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">← 上一步</button>
+              <button onclick="switchStage(3)" class="px-4 py-2 rounded-lg bg-[#0F3460] text-white text-sm font-bold hover:bg-[#164E87]">前往 Step 3：稀疏與老化實驗 →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 3 ==================== -->
+    <section id="stage3" class="stage-section">
+      <div class="bp-card p-6 border-t-4 border-t-emerald-600">
+        <div class="mb-5">
+          <span class="text-xs font-mono-code font-bold text-emerald-700 uppercase tracking-wider">STEP 3 // REGULARIZATION &amp; CONCEPT DRIFT LAB</span>
+          <h2 class="text-xl sm:text-2xl font-black text-[#0F3460]">超參數、L1 稀疏篩選與 100 天催化劑老化概念漂移實驗室</h2>
+          <p class="text-xs sm:text-sm text-slate-600 mt-1">本區所有數據與曲線 <strong>100% 同步自 <code>Unit10_SGD_Regression.ipynb</code> 實測輸出</strong>。</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Left Lab: L1 Regularization & Sparsity -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-black text-[#0F3460] text-base">實驗 A｜SGD-Huber L1 正則化特徵篩選</h3>
+              <span id="s3NonzeroBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono-code font-bold bg-emerald-100 text-emerald-800">保留 6 / 10 特徵</span>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <span>正則化強度 $\alpha$（Notebook 實測路徑掃描）</span>
+                <span id="s3AlphaVal" class="font-mono-code text-[#0F3460]">α = 0.1500</span>
+              </div>
+              <input type="range" id="s3AlphaSlider" min="0" max="10" step="1" value="6" oninput="s3UpdateL1()" />
+              <div class="flex justify-between text-[10px] font-mono-code text-slate-500">
+                <span>1e-4</span><span>1e-3</span><span>0.01</span><span>0.05</span><span class="text-emerald-700 font-bold">0.15★</span><span>0.50</span><span>1.0</span>
+              </div>
+            </div>
+            <canvas id="canvasStage3L1" width="540" height="310" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-white border border-slate-200 rounded-lg p-2.5">
+              <div><span class="text-slate-500">Clean Test RMSE：</span><strong id="s3L1Rmse" class="font-mono-code text-[#0F3460]">1.6453%</strong></div>
+              <div><span class="text-slate-500">Clean Test R²：</span><strong id="s3L1R2" class="font-mono-code text-emerald-700">0.9714</strong></div>
+              <button onclick="s3JumpOptimalAlpha()" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold hover:bg-emerald-700">一鍵套用 α = 0.15</button>
+            </div>
+          </div>
+
+          <!-- Right Lab: 100-Day Catalyst Aging Concept Drift -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-black text-[#0F3460] text-base">實驗 B｜100 天催化劑老化概念漂移追蹤</h3>
+              <button id="s3DriftPlayBtn" onclick="s3ToggleDriftPlay()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#0F3460] text-white hover:bg-[#164E87]">▶ 播放 100 天老化</button>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <span>反應器連續運轉天數（活性每日衰減 0.25%）</span>
+                <span id="s3DayVal" class="font-mono-code text-rose-700">Day 100（剩餘活性 75.0%）</span>
+              </div>
+              <input type="range" id="s3DaySlider" min="0" max="10" step="1" value="10" oninput="s3UpdateDrift()" />
+              <div class="flex justify-between text-[10px] font-mono-code text-slate-500">
+                <span>Day 0</span><span>Day 20</span><span>Day 40</span><span>Day 60</span><span>Day 80</span><span>Day 100</span>
+              </div>
+            </div>
+            <canvas id="canvasStage3Drift" width="540" height="310" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
+                <div class="font-bold text-rose-800">靜態凍結模型 (Day 0)</div>
+                <div id="s3StaticMetrics" class="font-mono-code text-rose-700 font-bold mt-0.5">RMSE: 16.47% | R²: -4.352</div>
+              </div>
+              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                <div class="font-bold text-emerald-800">在線 SGD (partial_fit)</div>
+                <div id="s3OnlineMetrics" class="font-mono-code text-emerald-700 font-bold mt-0.5">RMSE: 1.53% | R²: 0.954</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Synced 9-Model Benchmark Summary Table -->
+        <div class="mt-6 bg-white border border-slate-200 rounded-xl p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="font-black text-[#0F3460] text-sm">Notebook 實測九大線性模型綜合對照表（50,000 筆 × 10 特徵，含 5% 感測器異常值）</h3>
+            <span class="text-[11px] font-mono-code text-slate-500">Source: results_model_comparison.csv</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="bg-[#0F3460] text-white">
+                  <th class="px-3 py-2 rounded-tl-lg">模型名稱</th>
+                  <th class="px-3 py-2 text-right">Clean Test R²</th>
+                  <th class="px-3 py-2 text-right">Clean RMSE (%)</th>
+                  <th class="px-3 py-2 text-right">係數 L2 誤差</th>
+                  <th class="px-3 py-2 text-center">非零特徵數</th>
+                  <th class="px-3 py-2 text-right rounded-tr-lg">訓練時間 (s)</th>
+                </tr>
+              </thead>
+              <tbody id="s3ModelTableBody" class="divide-y divide-slate-200 font-mono-code"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="flex justify-between mt-5">
+          <button onclick="switchStage(2)" class="px-3 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">← 上一步</button>
+          <button onclick="switchStage(4)" class="px-4 py-2 rounded-lg bg-[#0F3460] text-white text-sm font-bold hover:bg-[#164E87]">前往 Step 4：化工反應器實戰模擬器 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 4 ==================== -->
+    <section id="stage4" class="stage-section">
+      <div class="bp-card p-6 border-t-4 border-t-[#0F3460]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+          <div>
+            <span class="text-xs font-mono-code font-bold text-[#3686C9] uppercase tracking-wider">STEP 4 // CHEMICAL REACTOR SOFT-SENSOR SIMULATOR</span>
+            <h2 class="text-xl sm:text-2xl font-black text-[#0F3460]">化工實戰案例模擬器：50,000 筆連續反應器產率軟感測器</h2>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="s4Preset('nominal')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 border border-slate-300 text-slate-800 hover:bg-slate-200">基準工況 (65%)</button>
+            <button onclick="s4Preset('high')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-100 border border-emerald-300 text-emerald-900 hover:bg-emerald-200">高產率優化</button>
+            <button onclick="s4Preset('low')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-100 border border-sky-300 text-sky-900 hover:bg-sky-200">溫和低載工況</button>
+            <button onclick="s4Preset('extrap')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-100 border border-rose-300 text-rose-900 hover:bg-rose-200">⚠️ 超界外推警示</button>
+          </div>
+        </div>
+
+        <!-- Extrapolation Alert Banner -->
+        <div id="s4ExtrapAlert" class="hidden mb-4 p-3.5 rounded-xl bg-rose-50 border-2 border-rose-500 text-rose-900 text-xs sm:text-sm font-bold flex items-start gap-2.5">
+          <span class="text-lg leading-none">🚨</span>
+          <div id="s4ExtrapText">偵測到操作參數超出訓練設計操作域！線性模型外推存在物理失真與安全風險，請謹慎核對工況。</div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left: Process Sliders -->
+          <div class="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+              <span class="text-xs font-black text-[#0F3460] uppercase">6 大關鍵操縱變數（含外推紅線）</span>
+              <select id="s4ModelSelect" onchange="s4Update()" class="text-xs font-bold rounded-lg border border-slate-300 px-2 py-1 bg-white text-[#0F3460]">
+                <option value="huber_l2" selected>SGD-Huber-L2 (Clean R²=0.9762)</option>
+                <option value="huber_l1">SGD-Huber-L1 稀疏版 (6/10 特徵)</option>
+              </select>
+            </div>
+            <div id="s4SlidersContainer" class="space-y-3"></div>
+            <div class="text-[11px] text-slate-500 pt-2 border-t border-slate-200">
+              註：其餘 4 個雜訊變數（pH、引發劑、冷卻水、進料組成）固定於標稱值；在稀疏 L1 版中其權重精確為 <code>0.000</code>。
+            </div>
+          </div>
+
+          <!-- Right: Live KPI + 2D Contour Heatmap + Contribution Chart -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="grid grid-cols-3 gap-3 text-center">
+              <div class="bg-[#0F3460] text-white rounded-xl p-3.5 shadow">
+                <div class="text-[11px] font-mono-code text-sky-200">MODEL PREDICTED YIELD</div>
+                <div id="s4PredYield" class="text-3xl font-black mt-0.5">64.97%</div>
+                <div id="s4PredSub" class="text-[11px] text-emerald-300 font-bold mt-0.5">安全操作域內</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div class="text-[11px] font-mono-code text-slate-500">THEORETICAL TRUE YIELD</div>
+                <div id="s4TrueYield" class="text-2xl font-black text-slate-800 mt-1">65.00%</div>
+                <div id="s4DiffYield" class="text-[11px] font-mono-code text-emerald-700 font-bold mt-0.5">誤差: -0.03%</div>
+              </div>
+              <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+                <div class="text-[11px] font-mono-code text-slate-500">95% PREDICTION BAND</div>
+                <div id="s4BandYield" class="text-xl font-black text-[#3686C9] mt-1.5">±2.94%</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">基於 Clean RMSE 1.50%</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <div class="text-xs font-bold text-[#0F3460] mb-1 px-1">2D 切面熱圖：溫度 × 停留時間</div>
+                <canvas id="canvasStage4Map" width="360" height="270" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <div class="text-xs font-bold text-[#0F3460] mb-1 px-1">各變數相對基準 (64.97%) 貢獻拆解</div>
+                <canvas id="canvasStage4Contrib" width="360" height="270" class="w-full h-auto bg-white rounded-lg border border-slate-200"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-between mt-5">
+          <button onclick="switchStage(3)" class="px-3 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">← 上一步</button>
+          <button onclick="switchStage(5)" class="px-4 py-2 rounded-lg bg-[#0F3460] text-white text-sm font-bold hover:bg-[#164E87]">前往 Step 5：隨堂測驗與五大守則 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STAGE 5 ==================== -->
+    <section id="stage5" class="stage-section">
+      <div class="bp-card p-6 border-t-4 border-t-[#F2994A]">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div>
+            <span class="text-xs font-mono-code font-bold text-[#D97A26] uppercase tracking-wider">STEP 5 // SELF-CHECK QUIZ &amp; 5 GOLDEN RULES</span>
+            <h2 class="text-xl sm:text-2xl font-black text-[#0F3460]">互動隨堂測驗與化工工程師五大黃金守則</h2>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="px-3 py-1.5 rounded-lg bg-[#0F3460] text-white text-xs font-mono-code font-bold">
+              目前得分：<span id="quizScore">0</span> / 6
+            </div>
+            <button onclick="resetQuiz()" class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">↺ 重新作答</button>
+          </div>
+        </div>
+
+        <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
+
+        <!-- 5 Golden Rules Summary -->
+        <div class="bg-gradient-to-br from-[#0F3460] to-[#1E6091] text-white rounded-2xl p-5 shadow-md">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-black">🏆 化工領域 SGD 回歸五大黃金守則速查卡</h3>
+            <span class="text-xs font-mono-code bg-white/15 px-2.5 py-1 rounded">ChemE-3590 CHEAT SHEET</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs leading-relaxed">
+            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+              <div class="font-black text-amber-300 mb-1">1. 標準化是生死線</div>
+              跨尺度特徵必綁 <code>StandardScaler</code> 入 Pipeline，否則直接梯度爆炸（實測 R² = −6.86×10²³）。
+            </div>
+            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+              <div class="font-black text-emerald-300 mb-1">2. Huber + Adaptive</div>
+              工業感測器壞點用 <code>loss='huber', epsilon=1.35, eta0=0.05, learning_rate='adaptive'</code> 消除偏誤。
+            </div>
+            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+              <div class="font-black text-sky-200 mb-1">3. 物理係數必還原</div>
+              物理解讀前除以 σ<sub>j</sub>：β<sub>j</sub> = β̃<sub>j</sub> / σ<sub>j</sub>，勿把標準化權重當每 1°C 變化。
+            </div>
+            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+              <div class="font-black text-amber-300 mb-1">4. 老化用 constant</div>
+              催化劑老化等概念漂移須用 <code>partial_fit()</code> 搭配小常數步長（如 0.005）保持適應力。
+            </div>
+            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+              <div class="font-black text-emerald-300 mb-1">5. 理性選型不盲從</div>
+              低維離線選 Ridge/HuberRegressor；高維 (p ≥ 1,500)、串流、魯棒稀疏與漂移必選 SGD！
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-start mt-5">
+          <button onclick="switchStage(4)" class="px-3 py-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">← 回到實戰模擬器</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Standard Footer -->
+  <footer class="bg-white border-t border-slate-200 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-600">
+      <div class="font-bold text-[#0F3460]">ChemE 3590 · AI 在化工上之應用 ｜ Unit 10 隨機梯度下降回歸 (SGD Regression)</div>
+      <div>逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </div>
+  </footer>
+
+<script>
+window.UNIT10_DATA = {"feature_names": ["Temperature_C", "Pressure_bar", "Catalyst_wt%", "Residence_Time_min", "Feed_Rate_L/hr", "pH", "Stirring_Speed_rpm", "Initiator_conc_M", "Coolant_Flow_L/min", "Feed_Composition"], "model_info": {"model_type": "SGDRegressor", "loss": "huber", "epsilon": 1.35, "penalty": "l2", "alpha": 0.0001, "learning_rate": "adaptive", "eta0": 0.05, "n_samples_train": 40000, "n_samples_test": 10000, "all_train_r2": 0.6963789428363776, "all_test_r2": 0.7170699510538909, "all_test_rmse": 6.057505113537534, "all_test_mae": 2.413842034235761, "clean_train_r2": 0.9754890292491631, "clean_test_r2": 0.9762189546371073, "clean_train_rmse": 1.5084755603124813, "clean_test_rmse": 1.5007749510000439, "clean_test_mae": 1.2058218680013342, "n_features": 10, "feature_names": ["Temperature_C", "Pressure_bar", "Catalyst_wt%", "Residence_Time_min", "Feed_Rate_L/hr", "pH", "Stirring_Speed_rpm", "Initiator_conc_M", "Coolant_Flow_L/min", "Feed_Composition"], "scaler_mean": [199.93958495855358, 29.98568123574435, 1.0554699922107587, 35.01197968522727, 124.90930187112228, 6.999969761348749, 299.8013712260268, 0.0548535882578199, 12.513701603978857, 0.8254419636480407], "scaler_scale": [28.82320937238919, 11.521358156890578, 0.5486408504089396, 14.40024222728614, 43.426230789875376, 1.1515308956372285, 115.2226039141036, 0.02603886384724388, 4.328426699722958, 0.07211945659435191], "coefficients_std": [6.331671716193942, 2.8654238306448447, 3.288665286564397, 4.041374492782213, -3.462009370138449, 0.004284997948378379, 1.7324396592044, 0.0037151720234142216, 0.014955604411616516, 0.007495053386006335], "intercept_std": 64.97391554655742, "coefficients_raw": [0.21967268233006984, 0.24870538625961566, 5.994204194079113, 0.2806462855968116, -0.07972161772201515, 0.0037211315515830496, 0.015035588507406958, 0.1426779618807162, 0.003455205655342102, 0.10392553882045356], "intercept_raw": 2.7297509187536235, "sparse_l1_coefficients_std": [6.057254568612433, 2.5946048867179896, 3.016847708475436, 3.770362330788872, -3.199928204131034, 0.0, 1.4652947724274135, 0.0, 0.0, 0.0], "sparse_l1_intercept_std": 64.96870608768725, "n_iterations": 74}, "model_comparison": [{"Model": "SGD-Huber-L2", "Clean_Test_R2": 0.9762189546371073, "Clean_RMSE": 1.5007749510000439, "Coef_L2_Err": 0.029718366303370117, "Nonzero_Feats": 10, "Train_Time_s": 0.34084730001632124}, {"Model": "HuberRegressor", "Clean_Test_R2": 0.9762180123406432, "Clean_RMSE": 1.5008046839428062, "Coef_L2_Err": 0.028767911471296054, "Nonzero_Feats": 10, "Train_Time_s": 0.11960650002583861}, {"Model": "OLS", "Clean_Test_R2": 0.9724222977513332, "Clean_RMSE": 1.6161406011988653, "Coef_L2_Err": 0.09296320001523216, "Nonzero_Feats": 10, "Train_Time_s": 0.012374100042507052}, {"Model": "Ridge (L2)", "Clean_Test_R2": 0.9724221171694689, "Clean_RMSE": 1.6161458925244863, "Coef_L2_Err": 0.09308267804981654, "Nonzero_Feats": 10, "Train_Time_s": 0.006570499972440302}, {"Model": "SGD-Squared-L2", "Clean_Test_R2": 0.9724128724629968, "Clean_RMSE": 1.6164167534635638, "Coef_L2_Err": 0.09230913253504534, "Nonzero_Feats": 10, "Train_Time_s": 0.16491780005162582}, {"Model": "SGD-Huber-L1", "Clean_Test_R2": 0.9714174872632251, "Clean_RMSE": 1.6453197260945942, "Coef_L2_Err": 0.6713351778959673, "Nonzero_Feats": 6, "Train_Time_s": 0.4234881000011228}, {"Model": "Lasso (L1)", "Clean_Test_R2": 0.9705778453069841, "Clean_RMSE": 1.669311322181001, "Coef_L2_Err": 0.43492488054842665, "Nonzero_Feats": 6, "Train_Time_s": 0.007137599983252585}, {"Model": "Elastic Net", "Clean_Test_R2": 0.9674021708805749, "Clean_RMSE": 1.7570917561566828, "Coef_L2_Err": 0.7005845158052774, "Nonzero_Feats": 6, "Train_Time_s": 0.010374000004958361}, {"Model": "SGD-Huber-ENet", "Clean_Test_R2": 0.9583788544216056, "Clean_RMSE": 1.9854415968474008, "Coef_L2_Err": 1.291126525740305, "Nonzero_Feats": 6, "Train_Time_s": 0.36096189997624606}], "drift": [{"day": 0, "activity": 100.0, "static_r2": 0.9747425137398623, "online_r2": 0.9747425137398623, "static_rmse": 1.546260938438518, "online_rmse": 1.546260938438518}, {"day": 10, "activity": 97.5, "static_r2": 0.9386222577383417, "online_r2": 0.9690659908673168, "static_rmse": 2.2962671893870144, "online_rmse": 1.6301781600973788}, {"day": 20, "activity": 95.0, "static_r2": 0.8460315988458992, "online_r2": 0.9751141090620937, "static_rmse": 3.685379587121145, "online_rmse": 1.4816411209812401}, {"day": 30, "activity": 92.5, "static_r2": 0.6830806895388136, "online_r2": 0.9737041065075905, "static_rmse": 5.0328389018809, "online_rmse": 1.449715038216523}, {"day": 40, "activity": 90.0, "static_r2": 0.39021494970521364, "online_r2": 0.9692298909425184, "static_rmse": 6.7168289858380135, "online_rmse": 1.508830388615338}, {"day": 50, "activity": 87.5, "static_r2": 0.02608691810003183, "online_r2": 0.967219558210401, "static_rmse": 8.45443482425994, "online_rmse": 1.5510717282876003}, {"day": 60, "activity": 85.0, "static_r2": -0.529819229722585, "online_r2": 0.9624637332929379, "static_rmse": 10.04245633010033, "online_rmse": 1.5730605225192067}, {"day": 70, "activity": 82.5, "static_r2": -1.1547071012614754, "online_r2": 0.9640345148014694, "static_rmse": 11.545238612532321, "online_rmse": 1.4915978664850573}, {"day": 80, "activity": 80.0, "static_r2": -1.9069560121160385, "online_r2": 0.9572590171167655, "static_rmse": 13.203684054113356, "online_rmse": 1.6010251206766997}, {"day": 90, "activity": 77.5, "static_r2": -2.901599521822516, "online_r2": 0.9593148763816562, "static_rmse": 14.770260908411695, "online_rmse": 1.5082892725792802}, {"day": 100, "activity": 75.0, "static_r2": -4.3516208333607524, "online_r2": 0.953962538704495, "static_rmse": 16.468627229310655, "online_rmse": 1.5274620003261965}], "l1_path": [{"alpha": 0.0001, "coefs": [6.3327, 2.8658, 3.2882, 4.0418, -3.4624, 0.0034, 1.7317, 0.0039, 0.0149, 0.0079], "nonzero": 10, "clean_r2": 0.9762, "clean_rmse": 1.5008}, {"alpha": 0.001, "coefs": [6.3308, 2.8637, 3.2871, 4.0406, -3.4615, 0.0, 1.7309, 0.0, 0.014, 0.0062], "nonzero": 8, "clean_r2": 0.9762, "clean_rmse": 1.5008}, {"alpha": 0.005, "coefs": [6.3244, 2.8576, 3.2802, 4.0337, -3.4542, 0.0, 1.7245, 0.0, 0.0074, 0.0], "nonzero": 7, "clean_r2": 0.9762, "clean_rmse": 1.501}, {"alpha": 0.01, "coefs": [6.3158, 2.8489, 3.2711, 4.0249, -3.4467, 0.0, 1.7155, 0.0, 0.0, 0.0], "nonzero": 6, "clean_r2": 0.9762, "clean_rmse": 1.5015}, {"alpha": 0.03, "coefs": [6.2805, 2.8148, 3.2377, 3.9906, -3.4127, 0.0, 1.6824, 0.0, 0.0, 0.0], "nonzero": 6, "clean_r2": 0.976, "clean_rmse": 1.5066}, {"alpha": 0.08, "coefs": [6.1929, 2.7275, 3.1503, 3.9031, -3.3288, 0.0, 1.5963, 0.0, 0.0, 0.0], "nonzero": 6, "clean_r2": 0.9749, "clean_rmse": 1.5404}, {"alpha": 0.15, "coefs": [6.0573, 2.5946, 3.0168, 3.7704, -3.1999, 0.0, 1.4653, 0.0, 0.0, 0.0], "nonzero": 6, "clean_r2": 0.9714, "clean_rmse": 1.6453}, {"alpha": 0.25, "coefs": [5.8056, 2.3445, 2.7619, 3.5222, -2.9583, 0.0, 1.2141, 0.0, 0.0, 0.0], "nonzero": 6, "clean_r2": 0.9586, "clean_rmse": 1.9795}, {"alpha": 0.4, "coefs": [4.4428, 0.9501, 1.3675, 2.1249, -1.6091, 0.0, 0.0, 0.0, 0.0, 0.0], "nonzero": 5, "clean_r2": 0.7496, "clean_rmse": 4.8698}, {"alpha": 0.65, "coefs": [0.8935, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nonzero": 1, "clean_r2": 0.1129, "clean_rmse": 9.1661}, {"alpha": 1.0, "coefs": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nonzero": 0, "clean_r2": -0.0003, "clean_rmse": 9.7335}]};
+</script>
+<script>
+// ==================== GLOBAL NAVIGATION & KATEX ====================
+let currentStage = 0;
+let showAllMode = false;
+
+function switchStage(idx) {
+  currentStage = idx;
+  if (showAllMode) {
+    showAllMode = false;
+    document.body.classList.remove('show-all-stages');
+    document.getElementById('toggleAllBtn').textContent = '📖 展開全部單元';
+  }
+  for (let i = 0; i < 6; i++) {
+    const sec = document.getElementById('stage' + i);
+    const btn = document.getElementById('navBtn' + i);
+    if (sec) sec.classList.toggle('active', i === idx);
+    if (btn) btn.classList.toggle('step-tab-active', i === idx);
+  }
+  redrawStage(idx);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function toggleShowAllStages() {
+  showAllMode = !showAllMode;
+  document.body.classList.toggle('show-all-stages', showAllMode);
+  document.getElementById('toggleAllBtn').textContent = showAllMode ? '📑 切換單步模式' : '📖 展開全部單元';
+  if (showAllMode) {
+    for (let i = 0; i < 6; i++) redrawStage(i);
+  } else {
+    switchStage(currentStage);
+  }
+}
+
+function redrawStage(idx) {
+  if (idx === 0) s0Update();
+  if (idx === 1) s1Update();
+  if (idx === 2) s2Draw();
+  if (idx === 3) { s3UpdateL1(); s3UpdateDrift(); }
+  if (idx === 4) s4Update();
+}
+
+// Helper: Draw readable rounded pill label on Canvas (prevents overlap clutter)
+function drawPillLabel(ctx, text, x, y, opts = {}) {
+  const padX = opts.padX || 7;
+  const padY = opts.padY || 4;
+  const font = opts.font || 'bold 11.5px "JetBrains Mono", "Noto Sans TC", sans-serif';
+  ctx.save();
+  ctx.font = font;
+  const w = ctx.measureText(text).width + padX * 2;
+  const h = (opts.height || 20);
+  let rx = x;
+  let ry = y - h / 2;
+  if (opts.align === 'center') rx = x - w / 2;
+  if (opts.align === 'right') rx = x - w;
+  ctx.fillStyle = opts.bg || 'rgba(255,255,255,0.92)';
+  ctx.strokeStyle = opts.border || '#cbd5e1';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(rx, ry, w, h, 5);
+  else ctx.rect(rx, ry, w, h);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = opts.color || '#0F3460';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, rx + padX, ry + h / 2 + 0.5);
+  ctx.restore();
+}
+
+// ==================== STAGE 0: OUTLIER DEFENSE CANVAS ====================
+let s0Points = [];
+
+function s0InitPoints() {
+  // Deterministic pseudo-random normal points around y = 21 + 0.22 * T
+  s0Points = [];
+  let seed = 42;
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  }
+  function randn() {
+    const u1 = Math.max(1e-6, rand());
+    const u2 = rand();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  for (let i = 0; i < 42; i++) {
+    const t = 152 + (i / 41) * 96 + (rand() - 0.5) * 1.5;
+    const y = 21.0 + 0.22 * t + randn() * 1.5;
+    s0Points.push({ x: t, y: y, isOutlier: false });
+  }
+  // 3 default sensor-fouling drop outliers
+  s0Points.push({ x: 182, y: 31.5, isOutlier: true });
+  s0Points.push({ x: 218, y: 39.0, isOutlier: true });
+  s0Points.push({ x: 236, y: 42.5, isOutlier: true });
+}
+
+function s0FitSGD(points, lossType, eps) {
+  // Standardize x internally just like sklearn Pipeline(StandardScaler, SGDRegressor)
+  const n = points.length;
+  let mx = 0;
+  for (const p of points) mx += p.x;
+  mx /= n;
+  let vx = 0;
+  for (const p of points) vx += (p.x - mx) ** 2;
+  const sx = Math.sqrt(vx / n) || 1.0;
+
+  let w = 0.0;
+  let b = 65.0;
+  const epochs = 180;
+  for (let ep = 0; ep < epochs; ep++) {
+    const lr = (lossType === 'huber' ? 0.08 : 0.03) / Math.pow(1 + ep * 0.15, 0.5);
+    for (let i = 0; i < n; i++) {
+      // deterministic shuffle index per epoch
+      const idx = (i * 17 + ep * 7) % n;
+      const z = (points[idx].x - mx) / sx;
+      const y = points[idx].y;
+      const pred = w * z + b;
+      const r = y - pred;
+      let g = r;
+      if (lossType === 'huber') {
+        if (r > eps) g = eps;
+        else if (r < -eps) g = -eps;
+      }
+      w += lr * (g * z - 1e-4 * w);
+      b += lr * g;
+    }
+  }
+  const slope = w / sx;
+  const intercept = b - slope * mx;
+  return { slope, intercept };
+}
+
+function s0InjectFaults() {
+  const presets = [
+    { x: 195, y: 33.0 }, { x: 208, y: 36.5 }, { x: 226, y: 38.0 },
+    { x: 242, y: 41.0 }, { x: 168, y: 29.0 }
+  ];
+  const jitter = (s0Points.length % 7) - 3;
+  for (const pt of presets) {
+    s0Points.push({ x: Math.min(248, Math.max(152, pt.x + jitter)), y: Math.max(20, pt.y + jitter * 0.7), isOutlier: true });
+  }
+  s0Update();
+}
+
+function s0Reset() {
+  s0InitPoints();
+  document.getElementById('s0EpsSlider').value = '1.35';
+  s0Update();
+}
+
+function s0Update() {
+  const eps = parseFloat(document.getElementById('s0EpsSlider').value);
+  document.getElementById('s0EpsVal').textContent = eps.toFixed(2);
+
+  const sq = s0FitSGD(s0Points, 'squared', eps);
+  const hu = s0FitSGD(s0Points, 'huber', eps);
+
+  // Clean RMSE evaluated against normal samples' true signal
+  const normals = s0Points.filter(p => !p.isOutlier);
+  let sqErr = 0, huErr = 0;
+  for (const p of normals) {
+    const yTrue = 21.0 + 0.22 * p.x;
+    sqErr += (yTrue - (sq.intercept + sq.slope * p.x)) ** 2;
+    huErr += (yTrue - (hu.intercept + hu.slope * p.x)) ** 2;
+  }
+  const sqRmse = Math.sqrt(sqErr / Math.max(1, normals.length));
+  const huRmse = Math.sqrt(huErr / Math.max(1, normals.length));
+
+  const outCount = s0Points.filter(p => p.isOutlier).length;
+  document.getElementById('s0StatCount').textContent = `${s0Points.length} / ${outCount}`;
+  document.getElementById('s0StatSqRmse').textContent = `${sqRmse.toFixed(2)}%`;
+  document.getElementById('s0StatHuRmse').textContent = `${huRmse.toFixed(2)}%`;
+  document.getElementById('s0StatSlopes').textContent = `Sq: ${sq.slope.toFixed(3)} | Hu: ${hu.slope.toFixed(3)}`;
+
+  const canvas = document.getElementById('canvasStage0');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const pad = { l: 58, r: 22, t: 24, b: 46 };
+  const xMin = 145, xMax = 255, yMin = 15, yMax = 90;
+  const tx = x => pad.l + ((x - xMin) / (xMax - xMin)) * (W - pad.l - pad.r);
+  const ty = y => H - pad.b - ((y - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+
+  ctx.clearRect(0, 0, W, H);
+  // Grid
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1;
+  for (let x = 150; x <= 250; x += 20) {
+    ctx.beginPath(); ctx.moveTo(tx(x), pad.t); ctx.lineTo(tx(x), H - pad.b); ctx.stroke();
+    ctx.fillStyle = '#475569'; ctx.font = '11px "JetBrains Mono",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(x + '°C', tx(x), H - pad.b + 18);
+  }
+  for (let y = 20; y <= 85; y += 15) {
+    ctx.beginPath(); ctx.moveTo(pad.l, ty(y)); ctx.lineTo(W - pad.r, ty(y)); ctx.stroke();
+    ctx.fillStyle = '#475569'; ctx.font = '11px "JetBrains Mono",sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(y + '%', pad.l - 8, ty(y) + 4);
+  }
+  // Axes
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H - pad.b); ctx.lineTo(W - pad.r, H - pad.b); ctx.stroke();
+  ctx.fillStyle = '#0F3460'; ctx.font = 'bold 12px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('反應溫度 Temperature (°C)', (pad.l + W - pad.r) / 2, H - 10);
+  ctx.save(); ctx.translate(16, (pad.t + H - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText('產品產率 Yield (%)', 0, 0); ctx.restore();
+
+  // Huber +-eps band
+  if (document.getElementById('s0ShowTube').checked) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(39, 174, 96, 0.13)';
+    ctx.beginPath();
+    ctx.moveTo(tx(148), ty(hu.intercept + hu.slope * 148 + eps));
+    ctx.lineTo(tx(252), ty(hu.intercept + hu.slope * 252 + eps));
+    ctx.lineTo(tx(252), ty(hu.intercept + hu.slope * 252 - eps));
+    ctx.lineTo(tx(148), ty(hu.intercept + hu.slope * 148 - eps));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Outlier pull lines to Squared fit
+  if (document.getElementById('s0ShowResiduals').checked) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(229, 62, 62, 0.45)';
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.5;
+    for (const p of s0Points) {
+      if (!p.isOutlier) continue;
+      const yPredSq = sq.intercept + sq.slope * p.x;
+      ctx.beginPath(); ctx.moveTo(tx(p.x), ty(p.y)); ctx.lineTo(tx(p.x), ty(yPredSq)); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // True line
+  if (document.getElementById('s0ShowTrue').checked) {
+    ctx.save();
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(tx(148), ty(21 + 0.22 * 148)); ctx.lineTo(tx(252), ty(21 + 0.22 * 252)); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Squared SGD line
+  ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(tx(148), ty(sq.intercept + sq.slope * 148)); ctx.lineTo(tx(252), ty(sq.intercept + sq.slope * 252)); ctx.stroke();
+
+  // Huber SGD line
+  ctx.strokeStyle = '#059669'; ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.moveTo(tx(148), ty(hu.intercept + hu.slope * 148)); ctx.lineTo(tx(252), ty(hu.intercept + hu.slope * 252)); ctx.stroke();
+
+  // Data points
+  for (const p of s0Points) {
+    if (p.isOutlier) {
+      ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4;
+      const cx = tx(p.x), cy = ty(p.y), r = 5.5;
+      ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(43, 108, 176, 0.78)';
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(tx(p.x), ty(p.y), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  // Pill legend at top-left (always clear)
+  drawPillLabel(ctx, '━━ Huber SGD (抗噪)', pad.l + 10, pad.t + 16, { color: '#047857', border: '#6ee7b7' });
+  drawPillLabel(ctx, '━━ Squared SGD (受拉偏)', pad.l + 160, pad.t + 16, { color: '#be123c', border: '#fda4af' });
+  drawPillLabel(ctx, '┅┅ 真實物理線', pad.l + 332, pad.t + 16, { color: '#1e293b', border: '#94a3b8' });
+}
+
+// Click handler for Stage 0 canvas
+document.getElementById('canvasStage0').addEventListener('click', function (ev) {
+  const rect = this.getBoundingClientRect();
+  const scaleX = this.width / rect.width;
+  const scaleY = this.height / rect.height;
+  const px = (ev.clientX - rect.left) * scaleX;
+  const py = (ev.clientY - rect.top) * scaleY;
+  const pad = { l: 58, r: 22, t: 24, b: 46 };
+  const xMin = 145, xMax = 255, yMin = 15, yMax = 90;
+  if (px < pad.l || px > this.width - pad.r || py < pad.t || py > this.height - pad.b) return;
+  const x = xMin + ((px - pad.l) / (this.width - pad.l - pad.r)) * (xMax - xMin);
+  const y = yMax - ((py - pad.t) / (this.height - pad.t - pad.b)) * (yMax - yMin);
+  const mode = document.querySelector('input[name="s0ClickMode"]:checked').value;
+  s0Points.push({ x, y, isOutlier: mode === 'outlier' });
+  s0Update();
+});
+
+// ==================== STAGE 1: LOSS & GRADIENT CLIPPING ====================
+function s1Update() {
+  const r = parseFloat(document.getElementById('s1RSlider').value);
+  const eps = parseFloat(document.getElementById('s1EpsSlider').value);
+  const eta = parseFloat(document.getElementById('s1EtaSlider').value);
+
+  document.getElementById('s1RVal').textContent = (r >= 0 ? '+' : '') + r.toFixed(2) + ' %';
+  document.getElementById('s1EpsVal').textContent = eps.toFixed(2);
+  document.getElementById('s1EtaVal').textContent = eta.toFixed(3);
+
+  const absR = Math.abs(r);
+  const sqLoss = 0.5 * r * r;
+  const sqGrad = Math.abs(r);
+  const sqStep = eta * sqGrad;
+
+  const huLoss = absR <= eps ? 0.5 * r * r : eps * absR - 0.5 * eps * eps;
+  const huGrad = absR <= eps ? absR : eps;
+  const huStep = eta * huGrad;
+
+  document.getElementById('s1SqLoss').textContent = sqLoss.toFixed(2);
+  document.getElementById('s1SqGrad').textContent = sqGrad.toFixed(2);
+  document.getElementById('s1SqStep').textContent = sqStep.toFixed(3);
+  document.getElementById('s1HuLoss').textContent = huLoss.toFixed(2);
+  document.getElementById('s1HuGrad').textContent = huGrad.toFixed(2);
+  document.getElementById('s1HuStep').textContent = huStep.toFixed(3);
+
+  const badge = document.getElementById('s1RegimeBadge');
+  const sumBox = document.getElementById('s1SummaryBox');
+  if (absR <= eps) {
+    badge.textContent = '二次平滑精準區 (|r| ≤ ε)';
+    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800';
+    sumBox.textContent = `殘差位於正常雜訊範圍 (|r| = ${absR.toFixed(2)} ≤ ${eps.toFixed(2)})，Huber 與 Squared 梯度完全相同，維持最高收斂精度！`;
+  } else {
+    badge.textContent = '線性截斷防護區 (|r| > ε)';
+    badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
+    const ratio = sqStep / Math.max(1e-9, huStep);
+    sumBox.textContent = `偵測到異常大殘差！Huber 將梯度鎖死於 ±${eps.toFixed(2)}，單步權重破壞力比 Squared 壓抑了 ${ratio.toFixed(2)} 倍！`;
+  }
+
+  // Draw dual panel Canvas (Top: Loss L(r), Bottom: Gradient dL/dr)
+  const canvas = document.getElementById('canvasStage1');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const rMin = -25, rMax = 25;
+  const padL = 58, padR = 24;
+  const tx = val => padL + ((val - rMin) / (rMax - rMin)) * (W - padL - padR);
+
+  // ---- TOP PANEL: Loss L(r) ----
+  const tTop = 28, tBot = 200;
+  const lMax = 160;
+  const tyL = val => tBot - (Math.min(val, lMax) / lMax) * (tBot - tTop);
+
+  // Shaded quadratic zone
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+  ctx.fillRect(tx(-eps), tTop, tx(eps) - tx(-eps), tBot - tTop);
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(padL, tBot); ctx.lineTo(W - padR, tBot); ctx.moveTo(tx(0), tTop); ctx.lineTo(tx(0), tBot); ctx.stroke();
+
+  // Curves
+  ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (let x = rMin; x <= rMax; x += 0.4) {
+    const v = 0.5 * x * x;
+    if (x === rMin) ctx.moveTo(tx(x), tyL(v)); else ctx.lineTo(tx(x), tyL(v));
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#059669'; ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  for (let x = rMin; x <= rMax; x += 0.4) {
+    const ax = Math.abs(x);
+    const v = ax <= eps ? 0.5 * ax * ax : eps * ax - 0.5 * eps * eps;
+    if (x === rMin) ctx.moveTo(tx(x), tyL(v)); else ctx.lineTo(tx(x), tyL(v));
+  }
+  ctx.stroke();
+
+  // Current r vertical line & dots
+  ctx.save(); ctx.strokeStyle = '#0F3460'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(tx(r), tTop); ctx.lineTo(tx(r), tBot); ctx.stroke(); ctx.restore();
+
+  ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(tx(r), tyL(sqLoss), 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#059669'; ctx.beginPath(); ctx.arc(tx(r), tyL(huLoss), 6, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#0F3460'; ctx.font = 'bold 12.5px "Noto Sans TC",sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('上圖：損失函數 L(r)（截頂顯示 ≤ 160）', padL, 17);
+  drawPillLabel(ctx, 'Squared L(r)', W - padR - 4, tTop + 16, { align: 'right', color: '#be123c', border: '#fda4af' });
+  drawPillLabel(ctx, 'Huber L(r)', W - padR - 4, tTop + 40, { align: 'right', color: '#047857', border: '#6ee7b7' });
+
+  // ---- BOTTOM PANEL: Gradient dL/dr ----
+  const bTop = 248, bBot = 412;
+  const gLim = 26;
+  const tyG = val => (bTop + bBot) / 2 - (val / gLim) * ((bBot - bTop) / 2);
+
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+  ctx.fillRect(tx(-eps), bTop, tx(eps) - tx(-eps), bBot - bTop);
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(padL, tyG(0)); ctx.lineTo(W - padR, tyG(0)); ctx.moveTo(tx(0), bTop); ctx.lineTo(tx(0), bBot); ctx.stroke();
+
+  // Squared gradient: y = r
+  ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(tx(rMin), tyG(rMin)); ctx.lineTo(tx(rMax), tyG(rMax)); ctx.stroke();
+
+  // Huber gradient: clipped at +-eps
+  ctx.strokeStyle = '#059669'; ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(tx(rMin), tyG(-eps)); ctx.lineTo(tx(-eps), tyG(-eps));
+  ctx.lineTo(tx(eps), tyG(eps)); ctx.lineTo(tx(rMax), tyG(eps));
+  ctx.stroke();
+
+  // Current r marker
+  const huSigned = Math.max(-eps, Math.min(eps, r));
+  ctx.save(); ctx.strokeStyle = '#0F3460'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(tx(r), bTop); ctx.lineTo(tx(r), bBot); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(tx(r), tyG(r), 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#059669'; ctx.beginPath(); ctx.arc(tx(r), tyG(huSigned), 6, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = '#0F3460'; ctx.font = 'bold 12.5px "Noto Sans TC",sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('下圖：梯度 g(r) = ∂L/∂r（決定權重單步修正力道）', padL, 236);
+  drawPillLabel(ctx, `Huber 截斷上限 +${eps.toFixed(2)}`, W - padR - 4, tyG(eps) - 18, { align: 'right', color: '#047857', border: '#6ee7b7' });
+  drawPillLabel(ctx, `r = ${r.toFixed(1)}`, tx(r), bBot - 10, { align: 'center', color: '#0F3460', border: '#94a3b8' });
+}
+
+// ==================== STAGE 2: 2D CONTOUR STEPPER ====================
+let s2Scaled = true;
+let s2Path = [];
+let s2Losses = [];
+let s2Timer = null;
+let s2StepIdx = 0;
+let s2CurEta = 0.12;
+let s2BestLoss = Infinity;
+let s2NoImprove = 0;
+let s2Exploded = false;
+
+function s2QuadCoeffs() {
+  // J(b1, b2) = 0.5 * (a1 * b1^2 + a2 * b2^2), optimum at (0, 0)
+  return s2Scaled ? { a1: 1.0, a2: 1.6 } : { a1: 0.7, a2: 10.5 };
+}
+
+function s2LossFn(b1, b2) {
+  const { a1, a2 } = s2QuadCoeffs();
+  return 0.5 * (a1 * b1 * b1 + a2 * b2 * b2);
+}
+
+function s2SetScaled(flag) {
+  s2Scaled = flag;
+  document.getElementById('s2ScaleYes').className = flag
+    ? 'px-2.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white border border-[#0F3460]'
+    : 'px-2.5 py-2 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+  document.getElementById('s2ScaleNo').className = !flag
+    ? 'px-2.5 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white border border-rose-600'
+    : 'px-2.5 py-2 rounded-lg text-xs font-bold bg-white text-rose-700 border border-rose-300';
+  s2Reset();
+}
+
+function s2Reset() {
+  if (s2Timer) { clearInterval(s2Timer); s2Timer = null; }
+  document.getElementById('s2PlayBtn').textContent = '⏯ 自動播放';
+  const eta0 = parseFloat(document.getElementById('s2Eta0Slider').value);
+  document.getElementById('s2Eta0Val').textContent = eta0.toFixed(2);
+  s2StepIdx = 0;
+  s2CurEta = eta0;
+  s2Exploded = false;
+  const start = [-3.6, 2.5];
+  s2Path = [start];
+  const l0 = s2LossFn(start[0], start[1]);
+  s2Losses = [l0];
+  s2BestLoss = l0;
+  s2NoImprove = 0;
+  s2Draw();
+}
+
+function s2StepOnce() {
+  if (s2StepIdx >= 60 || s2Exploded) {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2PlayBtn').textContent = '⏯ 自動播放'; }
+    return;
+  }
+  const sched = document.getElementById('s2Schedule').value;
+  const eta0 = parseFloat(document.getElementById('s2Eta0Slider').value);
+  const { a1, a2 } = s2QuadCoeffs();
+  const [b1, b2] = s2Path[s2Path.length - 1];
+
+  s2StepIdx++;
+  // Effective LR
+  if (sched === 'invscaling') {
+    s2CurEta = eta0 / Math.pow(s2StepIdx, 0.35);
+  } else if (sched === 'constant' || sched === 'bgd') {
+    s2CurEta = eta0;
+  }
+  // Deterministic stochastic gradient noise (zero for BGD)
+  const noiseScale = sched === 'bgd' ? 0.0 : 0.75;
+  const n1 = noiseScale * Math.sin(s2StepIdx * 2.31 + 0.5);
+  const n2 = noiseScale * Math.cos(s2StepIdx * 3.17 - 0.3);
+
+  const g1 = a1 * b1 + n1;
+  const g2 = a2 * b2 + n2;
+  const nb1 = b1 - s2CurEta * g1;
+  const nb2 = b2 - s2CurEta * g2;
+  const nl = s2LossFn(nb1, nb2);
+
+  if (sched === 'adaptive') {
+    if (nl < s2BestLoss - 1e-3) {
+      s2BestLoss = nl;
+      s2NoImprove = 0;
+    } else {
+      s2NoImprove++;
+      if (s2NoImprove >= 4) {
+        s2CurEta = Math.max(0.002, s2CurEta / 5.0);
+        s2NoImprove = 0;
+      }
+    }
+  }
+
+  s2Path.push([nb1, nb2]);
+  s2Losses.push(nl);
+  if (!isFinite(nl) || nl > 500 || Math.abs(nb1) > 12 || Math.abs(nb2) > 12) {
+    s2Exploded = true;
+  }
+  s2Draw();
+}
+
+function s2TogglePlay() {
+  if (s2Timer) {
+    clearInterval(s2Timer);
+    s2Timer = null;
+    document.getElementById('s2PlayBtn').textContent = '⏯ 自動播放';
+  } else {
+    if (s2StepIdx >= 60 || s2Exploded) s2Reset();
+    document.getElementById('s2PlayBtn').textContent = '⏸ 暫停播放';
+    s2Timer = setInterval(s2StepOnce, 120);
+  }
+}
+
+function s2Draw() {
+  const curLoss = s2Losses[s2Losses.length - 1];
+  document.getElementById('s2StatStep').textContent = `${s2StepIdx} / 60`;
+  document.getElementById('s2StatEta').textContent = s2CurEta.toFixed(4);
+  document.getElementById('s2StatLoss').textContent = s2Exploded ? '∞ (發散!)' : curLoss.toFixed(3);
+
+  const stEl = document.getElementById('s2StatStatus');
+  if (s2Exploded) {
+    stEl.textContent = '💥 梯度爆炸發散！';
+    stEl.className = 'text-sm font-black text-rose-700 mt-1';
+  } else if (curLoss < 0.15) {
+    stEl.textContent = '✓ 已精準收斂';
+    stEl.className = 'text-sm font-black text-emerald-700 mt-1';
+  } else if (s2StepIdx === 0) {
+    stEl.textContent = '就緒（點擊播放）';
+    stEl.className = 'text-sm font-black text-slate-600 mt-1';
+  } else {
+    stEl.textContent = '迭代下降中…';
+    stEl.className = 'text-sm font-black text-[#3686C9] mt-1';
+  }
+
+  // ---- Left Canvas: 2D Contours ----
+  const c1 = document.getElementById('canvasStage2Contour');
+  const ctx = c1.getContext('2d');
+  const W = c1.width, H = c1.height;
+  ctx.clearRect(0, 0, W, H);
+  const lim = 4.6;
+  const tx = v => ((v + lim) / (2 * lim)) * W;
+  const ty = v => H - ((v + lim) / (2 * lim)) * H;
+
+  // Axes
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(0, ty(0)); ctx.lineTo(W, ty(0)); ctx.moveTo(tx(0), 0); ctx.lineTo(tx(0), H); ctx.stroke();
+
+  // Ellipses
+  const { a1, a2 } = s2QuadCoeffs();
+  const levels = [0.4, 1.5, 4.0, 9.0, 18.0, 32.0];
+  for (const lv of levels) {
+    const rx = Math.sqrt((2 * lv) / a1) * (W / (2 * lim));
+    const ry = Math.sqrt((2 * lv) / a2) * (H / (2 * lim));
+    ctx.strokeStyle = lv <= 1.5 ? '#3686C9' : '#94a3b8';
+    ctx.lineWidth = lv <= 1.5 ? 1.8 : 1.1;
+    ctx.beginPath(); ctx.ellipse(tx(0), ty(0), rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Optimum star
+  ctx.fillStyle = '#059669';
+  ctx.beginPath(); ctx.arc(tx(0), ty(0), 6, 0, Math.PI * 2); ctx.fill();
+  drawPillLabel(ctx, 'β* (0,0)', tx(0) + 10, ty(0) - 12, { color: '#047857', border: '#6ee7b7' });
+
+  // Trajectory
+  ctx.strokeStyle = s2Exploded ? '#e11d48' : '#F2994A';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (let i = 0; i < s2Path.length; i++) {
+    const px = tx(s2Path[i][0]), py = ty(s2Path[i][1]);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Start & Current markers
+  const p0 = s2Path[0], pc = s2Path[s2Path.length - 1];
+  ctx.fillStyle = '#0F3460'; ctx.beginPath(); ctx.arc(tx(p0[0]), ty(p0[1]), 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = s2Exploded ? '#e11d48' : '#0F3460';
+  ctx.beginPath(); ctx.arc(Math.max(8, Math.min(W - 8, tx(pc[0]))), Math.max(8, Math.min(H - 8, ty(pc[1]))), 6.5, 0, Math.PI * 2); ctx.fill();
+
+  drawPillLabel(ctx, s2Scaled ? '標準化圓碗地形' : '未標準化狹長峽谷!', 10, 18, {
+    color: s2Scaled ? '#0F3460' : '#be123c',
+    border: s2Scaled ? '#93c5fd' : '#fda4af'
+  });
+
+  // ---- Right Canvas: Loss Curve ----
+  const c2 = document.getElementById('canvasStage2Loss');
+  const ctx2 = c2.getContext('2d');
+  const W2 = c2.width, H2 = c2.height;
+  ctx2.clearRect(0, 0, W2, H2);
+  const p = { l: 48, r: 16, t: 22, b: 36 };
+  const maxL = Math.max(15, Math.min(80, Math.max(...s2Losses.map(v => isFinite(v) ? v : 80)) * 1.1));
+  const sx = k => p.l + (k / 60) * (W2 - p.l - p.r);
+  const sy = v => H2 - p.b - (Math.min(v, maxL) / maxL) * (H2 - p.t - p.b);
+
+  ctx2.strokeStyle = '#e2e8f0'; ctx2.lineWidth = 1;
+  for (let k = 0; k <= 60; k += 15) {
+    ctx2.beginPath(); ctx2.moveTo(sx(k), p.t); ctx2.lineTo(sx(k), H2 - p.b); ctx2.stroke();
+    ctx2.fillStyle = '#475569'; ctx2.font = '10.5px "JetBrains Mono",sans-serif'; ctx2.textAlign = 'center';
+    ctx2.fillText(String(k), sx(k), H2 - p.b + 15);
+  }
+  ctx2.strokeStyle = '#334155'; ctx2.lineWidth = 1.4;
+  ctx2.beginPath(); ctx2.moveTo(p.l, p.t); ctx2.lineTo(p.l, H2 - p.b); ctx2.lineTo(W2 - p.r, H2 - p.b); ctx2.stroke();
+  ctx2.fillStyle = '#0F3460'; ctx2.font = 'bold 11px "Noto Sans TC",sans-serif'; ctx2.textAlign = 'center';
+  ctx2.fillText('Iteration Step', (p.l + W2 - p.r) / 2, H2 - 7);
+
+  ctx2.strokeStyle = s2Exploded ? '#e11d48' : '#0F3460';
+  ctx2.lineWidth = 2.8;
+  ctx2.beginPath();
+  for (let i = 0; i < s2Losses.length; i++) {
+    const val = isFinite(s2Losses[i]) ? s2Losses[i] : maxL;
+    if (i === 0) ctx2.moveTo(sx(i), sy(val)); else ctx2.lineTo(sx(i), sy(val));
+  }
+  ctx2.stroke();
+  if (s2Exploded) {
+    drawPillLabel(ctx2, '💥 損失衝破上限發散！', W2 / 2, H2 / 2, { align: 'center', color: '#be123c', border: '#e11d48', bg: '#fff1f2' });
+  }
+}
+
+// ==================== STAGE 3: L1 SPARSITY & CATALYST DRIFT ====================
+let s3DriftTimer = null;
+
+function s3JumpOptimalAlpha() {
+  const idx = window.UNIT10_DATA.l1_path.findIndex(d => Math.abs(d.alpha - 0.15) < 0.02);
+  document.getElementById('s3AlphaSlider').value = idx >= 0 ? idx : 6;
+  s3UpdateL1();
+}
+
+function s3UpdateL1() {
+  const data = window.UNIT10_DATA;
+  const idx = parseInt(document.getElementById('s3AlphaSlider').value, 10);
+  const entry = data.l1_path[Math.min(idx, data.l1_path.length - 1)];
+
+  document.getElementById('s3AlphaVal').textContent = `α = ${entry.alpha.toFixed(4)}`;
+  document.getElementById('s3NonzeroBadge').textContent = `保留 ${entry.nonzero} / 10 特徵`;
+  document.getElementById('s3L1Rmse').textContent = `${entry.clean_rmse.toFixed(4)}%`;
+  document.getElementById('s3L1R2').textContent = `${entry.clean_r2.toFixed(4)}`;
+
+  const canvas = document.getElementById('canvasStage3L1');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { l: 138, r: 58, t: 18, b: 30 };
+  const cMin = -4.2, cMax = 7.0;
+  const tx = v => pad.l + ((v - cMin) / (cMax - cMin)) * (W - pad.l - pad.r);
+  const rowH = (H - pad.t - pad.b) / 10;
+
+  // Zero axis
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(tx(0), pad.t); ctx.lineTo(tx(0), H - pad.b); ctx.stroke();
+
+  const names = data.feature_names;
+  const noiseSet = new Set([5, 7, 8, 9]);
+  for (let j = 0; j < 10; j++) {
+    const cy = pad.t + j * rowH + rowH / 2;
+    if (noiseSet.has(j)) {
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(pad.l, pad.t + j * rowH + 1, W - pad.l - pad.r, rowH - 2);
+    }
+    const val = entry.coefs[j];
+    const isZero = Math.abs(val) < 1e-3;
+    const x0 = tx(0), x1 = tx(val);
+    ctx.fillStyle = isZero ? '#cbd5e1' : (val >= 0 ? '#059669' : '#e11d48');
+    ctx.fillRect(Math.min(x0, x1), cy - rowH * 0.32, Math.max(2, Math.abs(x1 - x0)), rowH * 0.64);
+
+    // Feature label
+    ctx.fillStyle = noiseSet.has(j) ? '#64748b' : '#0F3460';
+    ctx.font = (noiseSet.has(j) ? '11px' : 'bold 11px') + ' "JetBrains Mono",sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(names[j], pad.l - 8, cy);
+
+    // Value label
+    ctx.fillStyle = isZero ? '#047857' : '#1e293b';
+    ctx.font = 'bold 10.5px "JetBrains Mono",sans-serif';
+    ctx.textAlign = 'left';
+    const labelTxt = isZero ? '0.000 (剔除)' : (val >= 0 ? '+' : '') + val.toFixed(2);
+    ctx.fillText(labelTxt, Math.max(x0, x1) + 5, cy);
+  }
+  ctx.fillStyle = '#475569'; ctx.font = 'bold 11px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('標準化回歸係數 β̃ (灰底為 4 個無關雜訊變數)', (pad.l + W - pad.r) / 2, H - 10);
+}
+
+function s3UpdateDrift() {
+  const drift = window.UNIT10_DATA.drift;
+  const idx = parseInt(document.getElementById('s3DaySlider').value, 10);
+  const cur = drift[Math.min(idx, drift.length - 1)];
+
+  document.getElementById('s3DayVal').textContent = `Day ${cur.day}（剩餘活性 ${cur.activity.toFixed(1)}%）`;
+  document.getElementById('s3StaticMetrics').textContent = `RMSE: ${cur.static_rmse.toFixed(2)}% | R²: ${cur.static_r2.toFixed(3)}`;
+  document.getElementById('s3OnlineMetrics').textContent = `RMSE: ${cur.online_rmse.toFixed(2)}% | R²: ${cur.online_r2.toFixed(3)}`;
+
+  const canvas = document.getElementById('canvasStage3Drift');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const pad = { l: 48, r: 22, t: 22, b: 36 };
+  const tx = d => pad.l + (d / 100) * (W - pad.l - pad.r);
+  const ty = v => H - pad.b - (v / 19) * (H - pad.t - pad.b);
+
+  // Grid
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+  for (let y = 0; y <= 18; y += 3) {
+    ctx.beginPath(); ctx.moveTo(pad.l, ty(y)); ctx.lineTo(W - pad.r, ty(y)); ctx.stroke();
+    ctx.fillStyle = '#475569'; ctx.font = '10.5px "JetBrains Mono",sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(y + '%', pad.l - 6, ty(y) + 4);
+  }
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H - pad.b); ctx.lineTo(W - pad.r, H - pad.b); ctx.stroke();
+
+  // Fill avoided error region up to current day
+  ctx.fillStyle = 'rgba(225, 29, 72, 0.12)';
+  ctx.beginPath();
+  for (let i = 0; i <= idx; i++) {
+    const px = tx(drift[i].day), py = ty(drift[i].static_rmse);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  for (let i = idx; i >= 0; i--) ctx.lineTo(tx(drift[i].day), ty(drift[i].online_rmse));
+  ctx.closePath(); ctx.fill();
+
+  // Static curve
+  ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  for (let i = 0; i <= idx; i++) {
+    if (i === 0) ctx.moveTo(tx(drift[i].day), ty(drift[i].static_rmse));
+    else ctx.lineTo(tx(drift[i].day), ty(drift[i].static_rmse));
+  }
+  ctx.stroke();
+
+  // Online SGD curve
+  ctx.strokeStyle = '#059669'; ctx.lineWidth = 3.0;
+  ctx.beginPath();
+  for (let i = 0; i <= idx; i++) {
+    if (i === 0) ctx.moveTo(tx(drift[i].day), ty(drift[i].online_rmse));
+    else ctx.lineTo(tx(drift[i].day), ty(drift[i].online_rmse));
+  }
+  ctx.stroke();
+
+  // Current day dots
+  ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(tx(cur.day), ty(cur.static_rmse), 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#059669'; ctx.beginPath(); ctx.arc(tx(cur.day), ty(cur.online_rmse), 5.5, 0, Math.PI * 2); ctx.fill();
+
+  drawPillLabel(ctx, '━━ 靜態凍結模型 (RMSE 飆升)', pad.l + 8, pad.t + 14, { color: '#be123c', border: '#fda4af' });
+  drawPillLabel(ctx, '━━ 在線 SGD (partial_fit 穩守)', pad.l + 8, pad.t + 38, { color: '#047857', border: '#6ee7b7' });
+
+  ctx.fillStyle = '#475569'; ctx.font = 'bold 11px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('連續運轉天數 (Day 0 → Day 100)', (pad.l + W - pad.r) / 2, H - 10);
+}
+
+function s3ToggleDriftPlay() {
+  if (s3DriftTimer) {
+    clearInterval(s3DriftTimer); s3DriftTimer = null;
+    document.getElementById('s3DriftPlayBtn').textContent = '▶ 播放 100 天老化';
+    return;
+  }
+  const sl = document.getElementById('s3DaySlider');
+  sl.value = '0'; s3UpdateDrift();
+  document.getElementById('s3DriftPlayBtn').textContent = '⏸ 暫停';
+  s3DriftTimer = setInterval(() => {
+    let v = parseInt(sl.value, 10);
+    if (v >= 10) {
+      clearInterval(s3DriftTimer); s3DriftTimer = null;
+      document.getElementById('s3DriftPlayBtn').textContent = '▶ 播放 100 天老化';
+      return;
+    }
+    sl.value = String(v + 1);
+    s3UpdateDrift();
+  }, 420);
+}
+
+function s3RenderModelTable() {
+  const tbody = document.getElementById('s3ModelTableBody');
+  tbody.innerHTML = '';
+  for (const row of window.UNIT10_DATA.model_comparison) {
+    const isTop = row.Model === 'SGD-Huber-L2';
+    const isSparse = row.Model === 'SGD-Huber-L1';
+    const tr = document.createElement('tr');
+    tr.className = isTop ? 'bg-emerald-50 font-bold text-emerald-900' : (isSparse ? 'bg-amber-50 font-bold text-amber-900' : 'hover:bg-slate-50');
+    tr.innerHTML = `
+      <td class="px-3 py-2 font-sans font-bold">${row.Model}${isTop ? ' ★' : ''}</td>
+      <td class="px-3 py-2 text-right">${row.Clean_Test_R2.toFixed(4)}</td>
+      <td class="px-3 py-2 text-right">${row.Clean_RMSE.toFixed(4)}%</td>
+      <td class="px-3 py-2 text-right">${row.Coef_L2_Err.toFixed(4)}</td>
+      <td class="px-3 py-2 text-center">${row.Nonzero_Feats} / 10</td>
+      <td class="px-3 py-2 text-right">${row.Train_Time_s.toFixed(4)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+// ==================== STAGE 4: REACTOR SOFT-SENSOR SIMULATOR ====================
+const S4_VARS = [
+  { idx: 0, key: 'Temperature_C',      label: '反應溫度 Temperature (°C)',       unit: '°C',   dMin: 150, dMax: 250, sMin: 120, sMax: 280, step: 1,    nom: 200 },
+  { idx: 1, key: 'Pressure_bar',       label: '反應壓力 Pressure (bar)',         unit: 'bar',  dMin: 10,  dMax: 50,  sMin: 5,   sMax: 65,  step: 0.5,  nom: 30 },
+  { idx: 2, key: 'Catalyst_wt%',       label: '催化劑濃度 Catalyst (wt%)',       unit: 'wt%',  dMin: 0.1, dMax: 2.0, sMin: 0.0, sMax: 2.6, step: 0.05, nom: 1.05 },
+  { idx: 3, key: 'Residence_Time_min', label: '停留時間 Residence Time (min)',   unit: 'min',  dMin: 10,  dMax: 60,  sMin: 5,   sMax: 80,  step: 1,    nom: 35 },
+  { idx: 4, key: 'Feed_Rate_L/hr',     label: '進料流量 Feed Rate (L/hr)',       unit: 'L/hr', dMin: 50,  dMax: 200, sMin: 20,  sMax: 240, step: 1,    nom: 125 },
+  { idx: 6, key: 'Stirring_Speed_rpm', label: '攪拌轉速 Stirring Speed (rpm)',   unit: 'rpm',  dMin: 100, dMax: 500, sMin: 50,  sMax: 600, step: 5,    nom: 300 },
+];
+
+function s4BuildSliders() {
+  const wrap = document.getElementById('s4SlidersContainer');
+  wrap.innerHTML = '';
+  for (const v of S4_VARS) {
+    const div = document.createElement('div');
+    div.innerHTML = `
+      <div class="flex justify-between text-xs font-bold mb-0.5">
+        <span class="text-slate-700">${v.label}</span>
+        <span id="s4Val_${v.idx}" class="font-mono-code text-[#0F3460]">${v.nom} ${v.unit}</span>
+      </div>
+      <input type="range" id="s4Sl_${v.idx}" min="${v.sMin}" max="${v.sMax}" step="${v.step}" value="${v.nom}" oninput="s4Update()" />
+      <div class="flex justify-between text-[10px] font-mono-code text-slate-500">
+        <span>${v.sMin}</span>
+        <span class="text-emerald-700">設計域 [${v.dMin}–${v.dMax}]</span>
+        <span>${v.sMax}</span>
+      </div>
+    `;
+    wrap.appendChild(div);
+  }
+}
+
+function s4Preset(mode) {
+  const presets = {
+    nominal: { 0: 200, 1: 30, 2: 1.05, 3: 35, 4: 125, 6: 300 },
+    high:    { 0: 240, 1: 45, 2: 1.85, 3: 55, 4: 70,  6: 460 },
+    low:     { 0: 165, 1: 18, 2: 0.50, 3: 18, 4: 175, 6: 180 },
+    extrap:  { 0: 275, 1: 60, 2: 2.50, 3: 72, 4: 35,  6: 560 },
+  };
+  const cfg = presets[mode];
+  for (const k in cfg) {
+    const el = document.getElementById('s4Sl_' + k);
+    if (el) el.value = String(cfg[k]);
+  }
+  s4Update();
+}
+
+function s4Predict(xFull, modelKey) {
+  const mi = window.UNIT10_DATA.model_info;
+  const coefs = modelKey === 'huber_l1' ? mi.sparse_l1_coefficients_std : mi.coefficients_std;
+  const intercept = modelKey === 'huber_l1' ? mi.sparse_l1_intercept_std : mi.intercept_std;
+  let yPred = intercept;
+  const contribs = [];
+  for (let j = 0; j < 10; j++) {
+    const z = (xFull[j] - mi.scaler_mean[j]) / mi.scaler_scale[j];
+    const c = coefs[j] * z;
+    yPred += c;
+    contribs.push(c);
+  }
+  return { yPred, contribs, intercept };
+}
+
+function s4Update() {
+  const xFull = [200, 30, 1.05, 35, 125, 7.0, 300, 0.055, 12.5, 0.825];
+  const violations = [];
+  for (const v of S4_VARS) {
+    const val = parseFloat(document.getElementById('s4Sl_' + v.idx).value);
+    xFull[v.idx] = val;
+    const out = val < v.dMin || val > v.dMax;
+    const lbl = document.getElementById('s4Val_' + v.idx);
+    lbl.textContent = `${val} ${v.unit}` + (out ? ' ⚠️' : '');
+    lbl.className = out ? 'font-mono-code text-rose-700 font-black' : 'font-mono-code text-[#0F3460]';
+    if (out) violations.push(`${v.key}=${val} (設計域 ${v.dMin}–${v.dMax})`);
+  }
+
+  const modelKey = document.getElementById('s4ModelSelect').value;
+  const { yPred, contribs } = s4Predict(xFull, modelKey);
+  const trueCoefs = [0.22, 0.25, 6.00, 0.28, -0.08, 0.0, 0.015, 0.0, 0.0, 0.0];
+  let yTrue = 2.90;
+  for (let j = 0; j < 10; j++) yTrue += trueCoefs[j] * xFull[j];
+
+  const alertBox = document.getElementById('s4ExtrapAlert');
+  const predSub = document.getElementById('s4PredSub');
+  if (violations.length > 0) {
+    alertBox.classList.remove('hidden');
+    document.getElementById('s4ExtrapText').textContent =
+      `偵測到 ${violations.length} 項變數超出訓練設計操作域：${violations.join('、')}。線性模型外推存在物理失真（如預測超過 100% 產率上限）風險！`;
+    predSub.textContent = '⚠️ 外推風險區';
+    predSub.className = 'text-[11px] text-amber-300 font-bold mt-0.5';
+  } else {
+    alertBox.classList.add('hidden');
+    predSub.textContent = '✓ 安全設計操作域內';
+    predSub.className = 'text-[11px] text-emerald-300 font-bold mt-0.5';
+  }
+
+  document.getElementById('s4PredYield').textContent = `${yPred.toFixed(2)}%`;
+  document.getElementById('s4TrueYield').textContent = `${yTrue.toFixed(2)}%`;
+  const diff = yPred - yTrue;
+  document.getElementById('s4DiffYield').textContent = `與真實模型差: ${diff >= 0 ? '+' : ''}${diff.toFixed(2)}%`;
+  const band = modelKey === 'huber_l1' ? 1.96 * 1.6453 : 1.96 * 1.5008;
+  document.getElementById('s4BandYield').textContent = `±${band.toFixed(2)}%`;
+
+  s4DrawHeatmap(xFull, modelKey);
+  s4DrawContribs(contribs);
+}
+
+function s4DrawHeatmap(xFull, modelKey) {
+  const canvas = document.getElementById('canvasStage4Map');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const pad = { l: 46, r: 16, t: 16, b: 36 };
+  const gw = W - pad.l - pad.r, gh = H - pad.t - pad.b;
+
+  const tMin = 150, tMax = 250, rtMin = 10, rtMax = 60;
+  const cols = 32, rows = 24;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const T = tMin + ((i + 0.5) / cols) * (tMax - tMin);
+      const RT = rtMax - ((j + 0.5) / rows) * (rtMax - rtMin);
+      const tmp = xFull.slice();
+      tmp[0] = T; tmp[3] = RT;
+      const yp = s4Predict(tmp, modelKey).yPred;
+      const norm = Math.max(0, Math.min(1, (yp - 35) / 60));
+      // Blueprint teal-to-navy-to-amber colormap
+      const r = Math.round(25 + norm * 215);
+      const g = Math.round(70 + Math.sin(norm * Math.PI) * 145);
+      const b = Math.round(165 - norm * 125);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(pad.l + (i / cols) * gw, pad.t + (j / rows) * gh, gw / cols + 1, gh / rows + 1);
+    }
+  }
+
+  // Border & ticks
+  ctx.strokeStyle = '#0F3460'; ctx.lineWidth = 1.4;
+  ctx.strokeRect(pad.l, pad.t, gw, gh);
+  ctx.fillStyle = '#334155'; ctx.font = '10px "JetBrains Mono",sans-serif'; ctx.textAlign = 'center';
+  for (const tv of [150, 175, 200, 225, 250]) {
+    const px = pad.l + ((tv - tMin) / (tMax - tMin)) * gw;
+    ctx.fillText(tv + '°C', px, H - pad.b + 14);
+  }
+  ctx.textAlign = 'right';
+  for (const rtv of [10, 35, 60]) {
+    const py = pad.t + ((rtMax - rtv) / (rtMax - rtMin)) * gh;
+    ctx.fillText(rtv + 'm', pad.l - 5, py + 3);
+  }
+  ctx.fillStyle = '#0F3460'; ctx.font = 'bold 10.5px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('反應溫度 (°C) × 停留時間 (min)', pad.l + gw / 2, H - 7);
+
+  // Crosshair for current operating point
+  const cx = pad.l + Math.max(0, Math.min(1, (xFull[0] - tMin) / (tMax - tMin))) * gw;
+  const cy = pad.t + Math.max(0, Math.min(1, (rtMax - xFull[3]) / (rtMax - rtMin))) * gh;
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(cx - 9, cy); ctx.lineTo(cx + 9, cy); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx, cy + 9); ctx.stroke();
+  ctx.fillStyle = '#0F3460'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+function s4DrawContribs(contribs) {
+  const canvas = document.getElementById('canvasStage4Contrib');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const pad = { l: 96, r: 44, t: 16, b: 28 };
+  const items = S4_VARS.map(v => ({ label: v.key.replace('_min','').replace('_L/hr','').replace('_rpm',''), val: contribs[v.idx] }));
+  const maxAbs = Math.max(8, ...items.map(it => Math.abs(it.val))) * 1.15;
+  const tx = v => pad.l + ((v + maxAbs) / (2 * maxAbs)) * (W - pad.l - pad.r);
+  const rowH = (H - pad.t - pad.b) / items.length;
+
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(tx(0), pad.t); ctx.lineTo(tx(0), H - pad.b); ctx.stroke();
+
+  items.forEach((it, i) => {
+    const cy = pad.t + i * rowH + rowH / 2;
+    const x0 = tx(0), x1 = tx(it.val);
+    ctx.fillStyle = it.val >= 0 ? '#059669' : '#e11d48';
+    ctx.fillRect(Math.min(x0, x1), cy - rowH * 0.3, Math.max(2, Math.abs(x1 - x0)), rowH * 0.6);
+
+    ctx.fillStyle = '#0F3460'; ctx.font = 'bold 10.5px "JetBrains Mono",sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(it.label, pad.l - 6, cy);
+
+    ctx.fillStyle = it.val >= 0 ? '#047857' : '#be123c';
+    ctx.font = 'bold 10.5px "JetBrains Mono",sans-serif';
+    ctx.textAlign = it.val >= 0 ? 'left' : 'right';
+    ctx.fillText((it.val >= 0 ? '+' : '') + it.val.toFixed(1) + '%', it.val >= 0 ? x1 + 4 : x1 - 4, cy);
+  });
+  ctx.fillStyle = '#475569'; ctx.font = 'bold 10.5px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('對預測產率之即時貢獻 (%)', pad.l + (W - pad.l - pad.r) / 2, H - 8);
+}
+
+// ==================== STAGE 5: INTERACTIVE QUIZ ====================
+const QUIZ_ITEMS = [
+  {
+    q: '1. 在本單元 50,000 筆化工反應器資料中（特徵尺度跨度 4,435×），若未經 StandardScaler 直接訓練 SGDRegressor 會發生什麼？',
+    opts: ['精度只比標準化略降 1%–2%', '大尺度方向引發嚴重梯度爆炸，Test R² 崩潰至 −6.86×10²³', '自動改用解析解並正常收斂', '僅訓練時間增加 2 倍'],
+    ans: 1,
+    exp: '未標準化使損失等高線呈極度狹長峽谷，固定步長在轉速 (σ=115) 方向瞬間越過收斂半徑引發指數發散。'
+  },
+  {
+    q: '2. 面對 5%–20% 工業感測器驟降／尖峰異常值，為何 Huber 損失能讓 Clean RMSE 穩守 1.50%–1.52% 下界？',
+    opts: ['直接刪除超過 100% 的樣本', '當殘差 |r| > ε 時轉為線性懲罰，梯度被截斷鎖死在 ±ε', '自動把學習率設為 0', '強制所有回歸係數為正數'],
+    ans: 1,
+    exp: 'Huber 損失在小殘差區維持二次平滑，在大殘差區改採線性斜率 ±ε，杜絕極端壞點拉偏截距與權重。'
+  },
+  {
+    q: '3. 在 scikit-learn 1.7 中，關於 SGDRegressor 的 API 預設值與正確寫法，下列何者正確？',
+    opts: ['預設 learning_rate="optimal"，無正則化寫 penalty="none"', '預設 learning_rate="invscaling"，無正則化須寫 penalty=None', 'adaptive 策略在停滯時將學習率減半 (÷2)', 'early_stopping=True 時使用 model.best_loss_ 取得分數'],
+    ans: 1,
+    exp: 'SGDRegressor 預設 learning_rate="invscaling"；sklearn 1.2+ 移除字串 "none" 改用 None；adaptive 停滯時將學習率除以 5。'
+  },
+  {
+    q: '4. 標準化後 SGD 學得 Temperature_C 係數為 +6.33（訓練集標準差 σ_T = 28.82°C），其正確物理意義為何？',
+    opts: ['溫度每升高 1°C，產率提高 6.33%', '溫度每升高 28.82°C (1 個標準差)，產率提高 6.33%（約 +0.22 %/°C）', '溫度對產率沒有顯著影響', '溫度上限不可超過 63.3°C'],
+    ans: 1,
+    exp: '標準化係數代表每變動 1 個標準差的效應，換算回原始物理單位須除以 σ_j：6.33 / 28.82 ≈ +0.22 %/°C。'
+  },
+  {
+    q: '5. 使用 partial_fit() 持續追蹤 100 天催化劑老化概念漂移時，哪一種學習率策略最能保持長期適應力？',
+    opts: ['learning_rate="constant" 搭配小常數步長（如 eta0=0.005）', 'learning_rate="optimal" 讓步長快速衰減至 0', '不進行任何 partial_fit 維持 Day 0 靜態模型', '把 max_iter 設為 1 並關閉標準化'],
+    ans: 0,
+    exp: '衰減型學習率在後期步長趨近於 0 會對老化漂移失去反應力；小常數學習率讓模型持續忘記舊活性並貼合新工況（實測 Day 100 穩守 R²=0.954）。'
+  },
+  {
+    q: '6. 關於 SGDRegressor 與傳統 Ridge (SVD) 的計算速度比較，下列哪項工程觀點最客觀正確？',
+    opts: ['任何資料量下 SGD 永遠比 Ridge 快 10 倍以上', 'SGD 訓練時間與特徵數 p 無關', '低維可全載 RAM 時 Ridge(LAPACK) 較快；但高維 (p ≥ 1,500)、海量串流與在線更新時 SGD 顯著勝出', 'Ridge 支援 partial_fit 而 SGD 不支援'],
+    ans: 2,
+    exp: 'SGD 複雜度為 O(np·iter)。低維 p=10 時多核 LAPACK 的 Ridge 僅 0.007s；但 p 達 2,000 時 Ridge(SVD) 的 O(np²) 飆至 2.03s，遭 SGD (1.61s) 正式反超！'
+  }
+];
+
+let quizAnswers = {};
+
+function renderQuiz() {
+  const wrap = document.getElementById('quizContainer');
+  wrap.innerHTML = '';
+  QUIZ_ITEMS.forEach((item, qi) => {
+    const card = document.createElement('div');
+    card.className = 'bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5';
+    let optsHtml = item.opts.map((opt, oi) => {
+      const chosen = quizAnswers[qi];
+      let cls = 'bg-white border-slate-300 text-slate-700 hover:border-[#3686C9]';
+      if (chosen !== undefined) {
+        if (oi === item.ans) cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-bold';
+        else if (oi === chosen) cls = 'bg-rose-50 border-rose-500 text-rose-900 font-bold';
+      }
+      return `<button onclick="answerQuiz(${qi},${oi})" class="w-full text-left px-3 py-2 rounded-lg border text-xs transition ${cls}">${String.fromCharCode(65 + oi)}. ${opt}</button>`;
+    }).join('');
+    let expHtml = '';
+    if (quizAnswers[qi] !== undefined) {
+      const ok = quizAnswers[qi] === item.ans;
+      expHtml = `<div class="text-xs p-2.5 rounded-lg ${ok ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'}">
+        <strong>${ok ? '✓ 答對！' : '✕ 再想想：'}</strong>${item.exp}
+      </div>`;
+    }
+    card.innerHTML = `<div class="text-xs sm:text-sm font-black text-[#0F3460] leading-snug">${item.q}</div><div class="space-y-1.5">${optsHtml}</div>${expHtml}`;
+    wrap.appendChild(card);
+  });
+  let score = 0;
+  QUIZ_ITEMS.forEach((item, qi) => { if (quizAnswers[qi] === item.ans) score++; });
+  document.getElementById('quizScore').textContent = String(score);
+}
+
+function answerQuiz(qi, oi) {
+  quizAnswers[qi] = oi;
+  renderQuiz();
+}
+
+function resetQuiz() {
+  quizAnswers = {};
+  renderQuiz();
+}
+
+// ==================== INITIALIZATION ====================
+window.addEventListener('DOMContentLoaded', () => {
+  s0InitPoints();
+  s0Update();
+  s1Update();
+  s2Reset();
+  for (let k = 0; k < 15; k++) s2StepOnce();
+  s3RenderModelTable();
+  s3UpdateL1();
+  s3UpdateDrift();
+  s4BuildSliders();
+  s4Preset('high');
+  renderQuiz();
+
+  if (typeof renderMathInElement === 'function') {
+    renderMathInElement(document.body, {
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '$', right: '$', display: false }
+      ],
+      throwOnError: false
+    });
+  }
+});
+
+</script>
+</body>
+</html>

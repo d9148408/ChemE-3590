@@ -1,0 +1,2577 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：決策樹回歸 (Decision Tree Regression) 原理與化工實戰 | ChemE 3590</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- KaTeX for Math Rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #0f3460;
+            cursor: pointer;
+            margin-top: -6px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.16);
+            background: #2563eb;
+        }
+
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important;
+            box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38);
+            border-color: transparent !important;
+        }
+
+        .step-tab-active .tab-num {
+            background: rgba(255, 255, 255, 0.22) !important;
+            color: #ffffff !important;
+        }
+
+        .canvas-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05);
+        }
+
+        .quiz-opt-btn {
+            transition: all 0.15s ease;
+        }
+
+        .tree-svg-box {
+            background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .path-step-card {
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .path-step-card:hover {
+            transform: translateX(2px);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen py-6 px-3 md:px-8">
+
+    <div class="max-w-7xl mx-auto">
+
+        <!-- ==================== 頂部課程標題橫幅 ==================== -->
+        <header
+            class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <div>
+                    <div
+                        class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                        <span>ChemE 3590 · AI 在化工上之應用</span>
+                        <span>｜</span>
+                        <span>Unit 11 互動式原理實驗室</span>
+                    </div>
+                    <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                        🌳 決策樹回歸 (Decision Tree Regression) 逐步互動教學
+                    </h1>
+                    <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                        決策樹回歸就像化工廠 DCS 中的<strong>階層式分流控制閥</strong>：無須預先假設公式形狀，也<strong>不必做特徵標準化</strong>，透過一連串 <strong>IF-THEN 決策規則</strong>把操作空間切割成明確區域！透過以下 <strong>6 個循序漸進的互動實驗</strong>，親手切出黃金第一刀、觀看 2D 空間與二元樹同步生長、實測預剪枝與 CCP 後剪枝，最後親自操作<strong>催化反應器 95% 頂級產率視窗模擬器</strong>！
+                    </p>
+                </div>
+
+                <!-- 核心對照小卡 -->
+                <div
+                    class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[460px] shrink-0 backdrop-blur-sm">
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 決策樹複雜度核心權衡</div>
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                        <div class="bg-amber-950/60 p-2.5 rounded-lg border border-amber-400/50">
+                            <div class="font-bold text-amber-300 mb-1">🌱 樹太淺 (欠擬合)</div>
+                            <p class="text-amber-100/90 leading-snug">如 <code>depth=1~2</code> 或過嚴剪枝，階梯太粗，<strong>高偏差</strong>抓不住門檻。</p>
+                        </div>
+                        <div class="bg-emerald-950/65 p-2.5 rounded-lg border border-emerald-400/60">
+                            <div class="font-bold text-emerald-300 mb-1">🎯 最佳剪枝</div>
+                            <p class="text-emerald-100/95 leading-snug">CV 調參或 <strong>CCP 後剪枝</strong>，白箱規則精簡、<strong>測試精度最高</strong>！</p>
+                        </div>
+                        <div class="bg-rose-950/65 p-2.5 rounded-lg border border-rose-400/55">
+                            <div class="font-bold text-rose-300 mb-1">🌳 樹太深 (過擬合)</div>
+                            <p class="text-rose-100/95 leading-snug">每葉剩 1 點死背雜訊，Train $R^2=1$ 但<strong>結構破碎高變異</strong>！</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ==================== 6 階段互動導覽列 ==================== -->
+        <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+            <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+                <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                    <button onclick="switchStage(0)" id="tabBtn0"
+                        class="step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left transition-all">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                        <div>
+                            <div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">階梯逼近與樹深</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(1)" id="tabBtn1"
+                        class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left transition-all">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 1 · 找刀魔術</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">MSE 準則與切點</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(2)" id="tabBtn2"
+                        class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left transition-all">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 2 · 樹的生長</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">2D 切塊與樹圖聯動</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(3)" id="tabBtn3"
+                        class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left transition-all">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 3 · 剪枝調參</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">預剪枝 vs. CCP 後剪枝</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(4)" id="tabBtn4"
+                        class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left transition-all">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">反應器視窗與外推</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(5)" id="tabBtn5"
+                        class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left transition-all">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念檢測</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">互動測驗與守則</div>
+                        </div>
+                    </button>
+                </div>
+
+                <div
+                    class="flex items-center justify-end gap-2 border-t xl:border-t-0 xl:border-l border-slate-200 pt-2 xl:pt-0 xl:pl-3 shrink-0">
+                    <button onclick="toggleViewAll()" id="btnViewAll"
+                        class="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                        📖 展開全部單元
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- ==================== STEP 0: 直覺入門 — 階梯函數逼近與樹深 ==================== -->
+        <section id="stage0" class="mb-8">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div
+                    class="bg-gradient-to-r from-sky-50 via-blue-50 to-emerald-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-[#0F3460] text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 0 · 直覺入門</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">決策樹如何做回歸？親手調整樹深 <code>max_depth</code> 看懂「階梯逼近」與抗噪！</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 操作方式：<strong>拖曳樹深滑桿</strong>、<strong>點擊畫布新增點</strong>，或切換 <strong>MSE / MAE</strong> 與勾選<strong>外推區</strong>！
+                    </div>
+                </div>
+
+                <div class="p-6">
+                    <!-- 三大直覺卡片 -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                        <div class="bg-sky-50/80 border border-sky-200 rounded-xl p-3.5 text-xs leading-relaxed">
+                            <div class="font-extrabold text-sky-900 text-sm mb-1">① 分段常數（階梯函數 $f(x) = \sum c_m \mathbb{1}(x \in R_m)$ ）</div>
+                            <p class="text-slate-700">
+                                決策樹不畫平滑曲線，而是把溫度軸切成好幾段區間 $R_m$ ，每段直接輸出該區內樣本的<strong>平均值（或中位數）</strong>，形成一目了然的階梯線！
+                            </p>
+                        </div>
+                        <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3.5 text-xs leading-relaxed">
+                            <div class="font-extrabold text-emerald-900 text-sm mb-1">② MSE 均值 vs. MAE 中位數（異常值實測）</div>
+                            <p class="text-slate-700">
+                                點按「💥 加 1 筆突波點」並把準則從 <strong>MSE</strong> 切換成 <strong>MAE</strong>！你會立刻發現：中位數對感測器極端突波幾乎免疫！
+                            </p>
+                        </div>
+                        <div class="bg-rose-50/80 border border-rose-200 rounded-xl p-3.5 text-xs leading-relaxed">
+                            <div class="font-extrabold text-rose-900 text-sm mb-1">③ 無法外推的天生紅線（勾選「外推區」見證）</div>
+                            <p class="text-slate-700">
+                                超過 250 °C 或低於 150 °C 時，決策樹只會<strong>水平延續最邊緣葉節點的常數值</strong>，完全不知道外頭會急劇降溫或失活！
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- 控制列 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 items-center">
+                        <div class="lg:col-span-4">
+                            <div class="flex justify-between text-xs font-extrabold text-slate-700 mb-1">
+                                <span>最大樹深度 <code>max_depth</code></span>
+                                <span id="s0DepthBadge" class="font-mono-code bg-[#0F3460] text-white px-2.5 py-0.5 rounded">depth = 2</span>
+                            </div>
+                            <input type="range" id="s0DepthSlider" min="1" max="8" step="1" value="2" oninput="renderStep0()">
+                            <div class="flex justify-between text-[10px] font-mono-code text-slate-400 mt-0.5">
+                                <span>1 (2段)</span><span>2 (4段)</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8 (極細)</span>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-3">
+                            <div class="text-xs font-extrabold text-slate-700 mb-1">分裂準則 &amp; 化工場景</div>
+                            <div class="flex gap-1.5">
+                                <button onclick="s0SetCrit('mse')" id="s0CritMse" class="flex-1 px-2 py-1.5 rounded-lg bg-[#0F3460] text-white text-xs font-bold">MSE 均值</button>
+                                <button onclick="s0SetCrit('mae')" id="s0CritMae" class="flex-1 px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">MAE 中位</button>
+                                <button onclick="s0TogglePreset()" id="s0PresetBtn" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-xs font-bold" title="切換資料曲線">場景: 高溫失活</button>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-5 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap gap-1.5">
+                                <button onclick="s0AddOutlier()" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition">
+                                    💥 加 1 筆突波點
+                                </button>
+                                <button onclick="s0Undo()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition">
+                                    ↩️ 復原
+                                </button>
+                                <button onclick="s0Reset()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition">
+                                    🔄 重設
+                                </button>
+                            </div>
+                            <div class="flex flex-wrap gap-2.5 text-xs font-bold">
+                                <label class="inline-flex items-center gap-1 text-emerald-700 cursor-pointer">
+                                    <input type="checkbox" id="s0ShowTrue" checked onchange="renderStep0()" class="rounded w-3.5 h-3.5">
+                                    <span>真實曲線</span>
+                                </label>
+                                <label class="inline-flex items-center gap-1 text-sky-700 cursor-pointer">
+                                    <input type="checkbox" id="s0ShowSplits" checked onchange="renderStep0()" class="rounded w-3.5 h-3.5">
+                                    <span>切分虛線</span>
+                                </label>
+                                <label class="inline-flex items-center gap-1 text-slate-600 cursor-pointer">
+                                    <input type="checkbox" id="s0ShowRes" onchange="renderStep0()" class="rounded w-3.5 h-3.5">
+                                    <span>殘差線</span>
+                                </label>
+                                <label class="inline-flex items-center gap-1 text-rose-700 cursor-pointer">
+                                    <input type="checkbox" id="s0ShowExtrap" onchange="renderStep0()" class="rounded w-3.5 h-3.5">
+                                    <span>⚠️ 外推區</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 主視覺區 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <div class="lg:col-span-7 canvas-card p-4 flex flex-col">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">🌡️ 反應溫度 (°C) vs. 產率 (%) — 點擊畫布任意處新增訓練點！</h3>
+                                <span id="s0StateBadge" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">🟢 樹形適中</span>
+                            </div>
+                            <canvas id="s0Canvas" width="700" height="400" class="w-full h-auto cursor-crosshair rounded-lg bg-slate-50/50 border border-slate-100"></canvas>
+                            <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                                <div class="flex items-center gap-3">
+                                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-blue-600 border border-slate-900 inline-block"></span>訓練樣本</span>
+                                    <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-rose-500 border border-slate-900 inline-block"></span>測試樣本</span>
+                                    <span class="inline-flex items-center gap-1"><span class="w-4 h-1 bg-orange-500 inline-block rounded"></span>決策樹階梯預測</span>
+                                </div>
+                                <span class="text-slate-500">💡 綠虛線 = 真實理論關係 · 藍虛線 = 節點切點</span>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-5 flex flex-col gap-3.5">
+                            <!-- KPI 卡 -->
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-center">
+                                    <div class="text-[10px] font-bold text-blue-700 uppercase">訓練集 Train</div>
+                                    <div id="s0TrainR2" class="font-mono-code text-xl font-black text-[#0F3460]">--</div>
+                                    <div id="s0TrainRMSE" class="text-[11px] font-bold text-blue-700">RMSE: --</div>
+                                </div>
+                                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center">
+                                    <div class="text-[10px] font-bold text-emerald-700 uppercase">測試集 Test</div>
+                                    <div id="s0TestR2" class="font-mono-code text-xl font-black text-emerald-800">--</div>
+                                    <div id="s0TestRMSE" class="text-[11px] font-bold text-emerald-700">RMSE: --</div>
+                                </div>
+                                <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-center">
+                                    <div class="text-[10px] font-bold text-amber-800 uppercase">葉節點數</div>
+                                    <div id="s0Leaves" class="font-mono-code text-xl font-black text-amber-700">--</div>
+                                    <div id="s0ActualDepth" class="text-[11px] font-bold text-amber-800">實深: --</div>
+                                </div>
+                            </div>
+
+                            <!-- 同步即時 SVG 決策樹 -->
+                            <div class="canvas-card p-3.5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h3 class="text-sm font-extrabold text-[#0F3460]">🌲 同步生長之二元決策樹結構（前 3 層預覽）</h3>
+                                    <span class="font-mono-code text-[10px] bg-slate-900 text-emerald-300 px-2 py-0.5 rounded font-bold">LIVE CART</span>
+                                </div>
+                                <div id="s0TreeSvgWrap" class="tree-svg-box flex-1 min-h-[215px] flex items-center justify-center p-1"></div>
+                                <div id="s0InsightBox" class="mt-2.5 text-xs bg-amber-50 border border-amber-200 text-amber-950 rounded-lg p-3 leading-relaxed"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-end">
+                        <button onclick="switchStage(1)"
+                            class="px-5 py-2.5 rounded-xl bg-[#0F3460] hover:bg-blue-800 text-white text-sm font-bold shadow transition">
+                            下一步：Step 1 · 樹怎麼決定「從哪裡切第一刀」？ ➔
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 1: 找刀魔術 — MSE 分裂準則與雜質減少量 ==================== -->
+        <section id="stage1" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div
+                    class="bg-gradient-to-r from-amber-50 via-orange-50 to-sky-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-amber-600 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 1 · 找刀魔術（核心數學）</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">親手左右滑動切點 $s$ ：見證 CART 如何找出「雜質降最多」的黃金第一刀！</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 操作方式：<strong>拖曳切點溫度 $s$</strong> 或按<strong>「自動掃描全部切點」</strong>，觀察左右子區 MSE 與右圖 $\Delta I(s)$ 峰值！
+                    </div>
+                </div>
+
+                <div class="p-6">
+                    <!-- 公式列 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+                        <div class="bg-slate-50 border-l-4 border-[#0F3460] rounded-r-xl p-3.5">
+                            <div class="text-xs font-bold text-[#0F3460] uppercase mb-1">① 節點均方誤差 (MSE) 與最佳切點目標</div>
+                            <div class="text-sm text-slate-800 overflow-x-auto">
+                                $$\mathrm{MSE}(t) = \frac{1}{N_t} \sum_{i \in D_t} (y_i - \bar{y}_t)^2 \quad,\quad s^* = \arg\min_{s} \Big[\, N_L \cdot \mathrm{MSE}_L + N_R \cdot \mathrm{MSE}_R \,\Big]$$
+                            </div>
+                        </div>
+                        <div class="bg-emerald-50/75 border-l-4 border-emerald-600 rounded-r-xl p-3.5">
+                            <div class="text-xs font-bold text-emerald-800 uppercase mb-1">② 等價目標：最大化雜質減少量 (Impurity Reduction, $\Delta I$)</div>
+                            <div class="text-sm text-slate-800 overflow-x-auto">
+                                $$\Delta I(s) = \mathrm{MSE}(\text{父節點}) - \left(\frac{N_L}{N} \mathrm{MSE}_L + \frac{N_R}{N} \mathrm{MSE}_R\right)$$
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 控制列 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 items-center">
+                        <div class="lg:col-span-6">
+                            <div class="flex justify-between text-xs font-extrabold text-slate-700 mb-1">
+                                <span>候選切點溫度 $s$（把資料分成左區 $T \le s$ 與右區 $T > s$）</span>
+                                <span id="s1SplitBadge" class="font-mono-code bg-rose-600 text-white px-2.5 py-0.5 rounded">s = 190.0 °C</span>
+                            </div>
+                            <input type="range" id="s1SplitSlider" class="slider-rose" min="156" max="244" step="1" value="175" oninput="renderStep1()">
+                            <div class="flex justify-between text-[10px] font-mono-code text-slate-400 mt-0.5">
+                                <span>156 °C</span><span>180 °C</span><span>200 °C</span><span>220 °C</span><span>244 °C</span>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-6 flex flex-wrap items-center justify-end gap-2">
+                            <button onclick="s1ToggleScan()" id="s1ScanBtn" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm transition">
+                                ▶ 自動掃描全部切點
+                            </button>
+                            <button onclick="s1JumpOptimal()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                                🎯 一鍵跳至黃金切點 $s^*$
+                            </button>
+                            <button onclick="s1SwitchDataset()" id="s1DataBtn" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition">
+                                🔄 切換範例：催化跳升曲線
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 雙畫布聯動 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+                        <div class="lg:col-span-6 canvas-card p-4 flex flex-col">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">✂️ 實驗 A：左右子區切分與各區平均線 $\bar{y}_L, \bar{y}_R$</h3>
+                                <span id="s1HitBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">探索中</span>
+                            </div>
+                            <canvas id="s1CutCanvas" width="600" height="330" class="w-full h-auto rounded-lg bg-slate-50/40 border border-slate-100"></canvas>
+                            <div class="mt-2 text-xs text-slate-600 flex justify-between">
+                                <span><strong class="text-blue-700">藍區 ($T \le s$)</strong> vs. <strong class="text-orange-600">橘區 ($T > s$)</strong>，虛線為各點到平均的殘差！</span>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6 canvas-card p-4 flex flex-col">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">📈 實驗 B：全域掃描曲線 — 雜質減少量 $\Delta I(s)$</h3>
+                                <span id="s1BestInfo" class="font-mono-code text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">s* = --</span>
+                            </div>
+                            <canvas id="s1CurveCanvas" width="600" height="330" class="w-full h-auto rounded-lg bg-slate-50/40 border border-slate-100"></canvas>
+                            <div class="mt-2 text-xs text-slate-600 flex justify-between">
+                                <span>💡 CART 會窮舉相鄰兩點間所有中點，精準鎖定最高峰 <strong>★ $s^*$</strong>！</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 即時公式數字拆解板 -->
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-2">
+                        <div class="bg-slate-800 text-white rounded-xl p-3.5">
+                            <div class="text-[11px] font-bold text-slate-300 uppercase">父節點（切分前）</div>
+                            <div id="s1ParentStat" class="font-mono-code text-sm font-bold text-amber-300 mt-1 leading-relaxed">--</div>
+                        </div>
+                        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3.5">
+                            <div class="text-[11px] font-bold text-blue-700 uppercase">左子區 $R_L$ ($T \le s$)</div>
+                            <div id="s1LeftStat" class="font-mono-code text-sm font-bold text-blue-900 mt-1 leading-relaxed">--</div>
+                        </div>
+                        <div class="bg-orange-50 border border-orange-200 rounded-xl p-3.5">
+                            <div class="text-[11px] font-bold text-orange-700 uppercase">右子區 $R_R$ ($T > s$)</div>
+                            <div id="s1RightStat" class="font-mono-code text-sm font-bold text-orange-900 mt-1 leading-relaxed">--</div>
+                        </div>
+                        <div class="bg-emerald-50 border-2 border-emerald-400 rounded-xl p-3.5">
+                            <div class="text-[11px] font-bold text-emerald-800 uppercase">本刀雜質減少量 $\Delta I(s)$</div>
+                            <div id="s1GainStat" class="font-mono-code text-sm font-black text-emerald-900 mt-1 leading-relaxed">--</div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between">
+                        <button onclick="switchStage(0)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition">← 上一步：Step 0</button>
+                        <button onclick="switchStage(2)" class="px-5 py-2.5 rounded-xl bg-[#0F3460] hover:bg-blue-800 text-white text-sm font-bold shadow transition">下一步：Step 2 · 看 2D 特徵空間如何一刀一刀長成決策樹！ ➔</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 2: 樹的生長動畫 — 2D 正交分割與免標準化 ==================== -->
+        <section id="stage2" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div
+                    class="bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-emerald-700 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 2 · 樹的生長與空間對應</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">一步一步看懂「2D 矩形切塊」與「IF-THEN 決策樹」的一對一對應！</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 操作方式：按<strong>「⏩ 執行下一刀」</strong>逐步長樹，把滑鼠移到左圖各區域看右樹亮燈，並實測<strong>免標準化特性</strong>！
+                    </div>
+                </div>
+
+                <div class="p-6">
+                    <!-- 步進控制列 + 免標準化測試 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 items-center">
+                        <div class="lg:col-span-7 flex flex-wrap items-center gap-2">
+                            <button onclick="s2SetStep(0)" class="px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition">⏮ 重設根節點</button>
+                            <button onclick="s2Delta(-1)" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition">⏪ 退一步</button>
+                            <button onclick="s2Delta(1)" class="px-3.5 py-2 rounded-lg bg-[#0F3460] hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition">⏩ 執行下一刀分裂</button>
+                            <button onclick="s2TogglePlay()" id="s2PlayBtn" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">▶ 自動播放</button>
+                            <button onclick="s2SetStep(6)" class="px-2.5 py-2 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-xs font-bold transition">⏭ 長滿 6 刀</button>
+                            <span id="s2StepBadge" class="font-mono-code text-xs font-extrabold bg-slate-900 text-amber-300 px-3 py-1.5 rounded-lg">Split 3 / 6 (4 葉)</span>
+                        </div>
+
+                        <div class="lg:col-span-5 flex flex-wrap items-center justify-end gap-1.5 border-t lg:border-t-0 lg:border-l border-slate-200 pt-2 lg:pt-0 lg:pl-3">
+                            <span class="text-xs font-extrabold text-slate-700 mr-1">🧪 免標準化實測 (T 單位):</span>
+                            <button onclick="s2SetUnit('C')" id="s2UnitC" class="px-2.5 py-1.5 rounded-lg bg-[#0F3460] text-white text-xs font-bold">°C</button>
+                            <button onclick="s2SetUnit('K')" id="s2UnitK" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">Kelvin (+273)</button>
+                            <button onclick="s2SetUnit('M')" id="s2UnitM" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold">×1000 倍</button>
+                        </div>
+                    </div>
+
+                    <div id="s2ScaleBanner" class="mb-4 text-xs rounded-xl p-3 border bg-sky-50 border-sky-200 text-sky-950 leading-relaxed"></div>
+
+                    <!-- 左右同步聯動畫布 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <div class="lg:col-span-6 canvas-card p-4 flex flex-col">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">🗺️ 2D 操作空間正交切分（滑鼠懸停即追蹤樹路徑！）</h3>
+                                <span id="s2MetricsBadge" class="font-mono-code text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">R² = --</span>
+                            </div>
+                            <canvas id="s2MapCanvas" width="580" height="400" class="w-full h-auto cursor-crosshair rounded-lg border border-slate-200"></canvas>
+                            <div class="mt-2.5 flex items-center justify-between text-xs text-slate-600">
+                                <span id="s2HoverBadge" class="font-mono-code font-bold text-[#0F3460]">👉 移動滑鼠至地圖上任意操作點查看對應分支！</span>
+                                <span class="text-[11px] text-slate-500">色階：藍(74%) → 綠(85%) → 橘紅(95%)</span>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6 canvas-card p-4 flex flex-col">
+                            <div class="flex items-center justify-between mb-2">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">🌲 同步生長之二元決策樹（綠線高亮目前探針路徑）</h3>
+                                <span class="font-mono-code text-[11px] bg-slate-900 text-sky-300 px-2 py-0.5 rounded font-bold">1-TO-1 MAPPING</span>
+                            </div>
+                            <div id="s2TreeSvgWrap" class="tree-svg-box flex-1 min-h-[290px] flex items-center justify-center p-1"></div>
+                            <div id="s2RuleLog" class="mt-3 font-mono-code text-xs bg-slate-900 text-emerald-300 rounded-lg p-3 leading-relaxed whitespace-pre-wrap"></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between">
+                        <button onclick="switchStage(1)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition">← 上一步：Step 1</button>
+                        <button onclick="switchStage(3)" class="px-5 py-2.5 rounded-xl bg-[#0F3460] hover:bg-blue-800 text-white text-sm font-bold shadow transition">下一步：Step 3 · 剪枝實驗室（防止過擬合與過度剪枝！） ➔</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 3: 剪枝調參 — 預剪枝超參數 vs. CCP 後剪枝 ==================== -->
+        <section id="stage3" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div
+                    class="bg-gradient-to-r from-rose-50 via-amber-50 to-emerald-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-rose-600 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 3 · 剪枝實驗室</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">預剪枝 (Pre-Pruning) 與成本複雜度後剪枝 (CCP) — 實測 100 筆真實催化反應數據！</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 操作方式：左邊點按<strong>模型 A / B / 最佳預設</strong>或手動調參；右邊拖曳 <strong>$\alpha$ 懲罰係數</strong>觀察後剪枝如何反超！
+                    </div>
+                </div>
+
+                <div class="p-6">
+                    <div class="bg-slate-50 border-l-4 border-[#0F3460] rounded-r-xl p-3.5 mb-5 text-xs md:text-sm text-slate-800">
+                        <strong>真實案例同步驗證（<code>N = 100</code>，70 訓練 / 30 測試）：</strong>在僅 70 筆訓練資料上，無限制樹（模型 A）會長出 <strong>68 葉</strong>死背雜訊；若憑感覺手動把 <code>split=10, leaf=5</code> 設太嚴（模型 B），反而掉入<strong>過度剪枝欠擬合（Test $R^2$ 跌至 0.7977）</strong>！親手實驗體會為何必須靠交叉驗證與 CCP 剪枝找平衡！
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <!-- 實驗 A：預剪枝三大超參數實驗室 -->
+                        <div class="lg:col-span-6 canvas-card p-4 flex flex-col">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">✂️ 實驗 A：預剪枝三大超參數即時調控</h3>
+                                <div class="flex flex-wrap gap-1">
+                                    <button onclick="s3LoadPreset('A')" id="s3PreA" class="px-2 py-1 rounded text-[11px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300">🔴 模型A (無限制)</button>
+                                    <button onclick="s3LoadPreset('B')" id="s3PreB" class="px-2 py-1 rounded text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">🟠 模型B (過嚴)</button>
+                                    <button onclick="s3LoadPreset('BEST')" id="s3PreBest" class="px-2 py-1 rounded text-[11px] font-bold bg-emerald-600 text-white border border-emerald-700">🟢 GridSearch最佳</button>
+                                </div>
+                            </div>
+
+                            <!-- 3 滑桿 -->
+                            <div class="grid grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3">
+                                <div>
+                                    <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-0.5">
+                                        <span><code>max_depth</code></span>
+                                        <span id="s3DepthVal" class="font-mono-code text-[#0F3460] font-extrabold">7</span>
+                                    </div>
+                                    <input type="range" id="s3DepthSlider" min="1" max="12" step="1" value="7" oninput="renderStep3Pre()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-0.5">
+                                        <span><code>min_split</code></span>
+                                        <span id="s3SplitVal" class="font-mono-code text-amber-700 font-extrabold">2</span>
+                                    </div>
+                                    <input type="range" id="s3SplitSlider" class="slider-orange" min="2" max="25" step="1" value="2" oninput="renderStep3Pre()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-0.5">
+                                        <span><code>min_leaf</code></span>
+                                        <span id="s3LeafVal" class="font-mono-code text-emerald-700 font-extrabold">2</span>
+                                    </div>
+                                    <input type="range" id="s3LeafSlider" class="slider-emerald" min="1" max="15" step="1" value="2" oninput="renderStep3Pre()">
+                                </div>
+                            </div>
+
+                            <!-- 4 格 KPI -->
+                            <div class="grid grid-cols-4 gap-2 mb-3 text-center">
+                                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                                    <div class="text-[10px] font-bold text-slate-500">實際樹深</div>
+                                    <div id="s3KpiDepth" class="font-mono-code text-lg font-black text-[#0F3460]">--</div>
+                                </div>
+                                <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                                    <div class="text-[10px] font-bold text-slate-500">葉節點數</div>
+                                    <div id="s3KpiLeaves" class="font-mono-code text-lg font-black text-amber-700">--</div>
+                                </div>
+                                <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
+                                    <div class="text-[10px] font-bold text-blue-700">Train $R^2$</div>
+                                    <div id="s3KpiTrain" class="font-mono-code text-lg font-black text-blue-900">--</div>
+                                </div>
+                                <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                                    <div class="text-[10px] font-bold text-emerald-700">Test $R^2$</div>
+                                    <div id="s3KpiTest" class="font-mono-code text-lg font-black text-emerald-800">--</div>
+                                </div>
+                            </div>
+
+                            <canvas id="s3ParityCanvas" width="560" height="315" class="w-full h-auto rounded-lg bg-slate-50/40 border border-slate-100"></canvas>
+                            <div id="s3DiagBox" class="mt-3 text-xs rounded-lg p-3 border leading-relaxed"></div>
+                        </div>
+
+                        <!-- 實驗 B：成本複雜度後剪枝 CCP -->
+                        <div class="lg:col-span-6 canvas-card p-4 flex flex-col">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <h3 class="text-sm font-extrabold text-[#0F3460]">🌿 實驗 B：成本複雜度後剪枝 (CCP) $R_\alpha(T) = R(T) + \alpha |T|$</h3>
+                                <button onclick="s3JumpBestCcp()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                                    🎯 跳至最佳 $\alpha^*$ (19葉)
+                                </button>
+                            </div>
+
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3">
+                                <div class="flex justify-between text-xs font-extrabold text-slate-700 mb-1">
+                                    <span>剪枝懲罰係數 <code>ccp_alpha</code>（由 0 往右剪除多餘分支）</span>
+                                    <span id="s3AlphaBadge" class="font-mono-code bg-purple-700 text-white px-2.5 py-0.5 rounded">α = 0.0000</span>
+                                </div>
+                                <input type="range" id="s3AlphaIdxSlider" class="slider-purple" min="0" max="62" step="1" value="35" oninput="renderStep3Ccp()">
+                                <div class="flex justify-between text-[10px] font-mono-code text-slate-400 mt-0.5">
+                                    <span>α = 0 (68葉 · 完整大樹)</span>
+                                    <span>最佳剪枝甜蜜區</span>
+                                    <span>極大 α (1葉 · 全均值)</span>
+                                </div>
+                            </div>
+
+                            <div id="s3CcpStats" class="grid grid-cols-4 gap-2 mb-3 text-center"></div>
+
+                            <canvas id="s3CcpCanvas" width="560" height="315" class="w-full h-auto rounded-lg bg-slate-50/40 border border-slate-100"></canvas>
+                            <div id="s3CcpInsight" class="mt-3 text-xs rounded-lg p-3 border leading-relaxed"></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between">
+                        <button onclick="switchStage(2)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition">← 上一步：Step 2</button>
+                        <button onclick="switchStage(4)" class="px-5 py-2.5 rounded-xl bg-[#0F3460] hover:bg-blue-800 text-white text-sm font-bold shadow transition">下一步：Step 4 · 催化反應器最佳操作視窗實戰模擬！ ➔</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 4: 化工實戰模擬器 — 催化反應器最佳視窗與外推防呆 ==================== -->
+        <section id="stage4" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div
+                    class="bg-gradient-to-r from-sky-50 via-emerald-50 to-amber-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-sky-700 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 4 · 化工實戰案例</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">催化反應器產率模擬器：即時 IF-THEN 路徑追蹤、95% 操作視窗與 <code>axis=0</code> 外推防呆！</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 操作方式：調整 <strong>溫度 $T$ 、壓力 $P$ 、催化劑 $C$</strong>（與 Notebook 最佳樹 100% 同步），或點擊 6 組實測工況！
+                    </div>
+                </div>
+
+                <div class="p-6">
+                    <!-- 6 組一鍵快捷工況 -->
+                    <div class="flex flex-wrap items-center gap-2 mb-5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <span class="text-xs font-extrabold text-[#0F3460] mr-1">⚡ 講義實測工況快選：</span>
+                        <button onclick="s4ApplyCase(0)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 border border-slate-300 text-xs font-bold text-slate-700">條件1 (180°C, 2.5bar, 1.0g)</button>
+                        <button onclick="s4ApplyCase(1)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 border border-slate-300 text-xs font-bold text-slate-700">條件2 (200°C, 3.5bar, 1.5g)</button>
+                        <button onclick="s4ApplyCase(2)" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold text-amber-900">條件3 (220°C, 4.0bar, 1.8g)</button>
+                        <button onclick="s4ApplyCase(3)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 border border-slate-300 text-xs font-bold text-slate-700">條件4 (170°C, 1.5bar, 0.8g)</button>
+                        <button onclick="s4ApplyCase(4)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">★ 條件5 頂級區 (230°C, 4.5bar, 2.0g)</button>
+                        <button onclick="s4ApplyCase(5)" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm">🚨 外推測試 (280°C, 6.0bar, 2.5g)</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <!-- 左側：操作控制台 + 決策路徑追蹤 -->
+                        <div class="lg:col-span-5 flex flex-col gap-4">
+                            <div class="canvas-card p-4">
+                                <div class="flex items-center justify-between mb-3">
+                                    <h3 class="text-sm font-extrabold text-[#0F3460]">🎛️ 反應器三大操縱變數（含域外紅線測試）</h3>
+                                    <span class="font-mono-code text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold">EXACT BEST TREE</span>
+                                </div>
+
+                                <div class="space-y-3.5">
+                                    <div>
+                                        <div class="flex justify-between text-xs font-bold mb-1">
+                                            <span class="text-slate-700">🌡️ 反應溫度 Temperature (訓練域: 150–250°C)</span>
+                                            <span id="s4TVal" class="font-mono-code text-sm font-black text-[#0F3460]">230.0 °C</span>
+                                        </div>
+                                        <input type="range" id="s4TSlider" min="120" max="290" step="0.5" value="230" oninput="renderStep4()">
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-bold mb-1">
+                                            <span class="text-slate-700">⚙️ 操作壓力 Pressure (訓練域: 1.0–5.0 bar)</span>
+                                            <span id="s4PVal" class="font-mono-code text-sm font-black text-amber-700">4.50 bar</span>
+                                        </div>
+                                        <input type="range" id="s4PSlider" class="slider-orange" min="0.5" max="6.5" step="0.05" value="4.5" oninput="renderStep4()">
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-bold mb-1">
+                                            <span class="text-slate-700">🧪 催化劑量 Catalyst (訓練域: 0.5–2.0 g)</span>
+                                            <span id="s4CVal" class="font-mono-code text-sm font-black text-emerald-700">2.00 g</span>
+                                        </div>
+                                        <input type="range" id="s4CSlider" class="slider-emerald" min="0.2" max="2.8" step="0.02" value="2.0" oninput="renderStep4()">
+                                    </div>
+                                </div>
+
+                                <!-- 預測產率大卡 -->
+                                <div class="mt-4 bg-gradient-to-r from-[#0F3460] to-[#1D4E89] text-white rounded-xl p-4 flex items-center justify-between">
+                                    <div>
+                                        <div class="text-[11px] font-bold text-sky-200 uppercase">最佳決策樹預測產率 (Depth=7, 30 Leaves)</div>
+                                        <div id="s4LeafMeta" class="text-xs text-slate-200 mt-1">命中葉節點樣本數：-- · 節點 MSE：--</div>
+                                    </div>
+                                    <div id="s4PredYield" class="font-mono-code text-3xl font-black text-emerald-300">95.00%</div>
+                                </div>
+
+                                <!-- 外推防呆警報 -->
+                                <div id="s4DomainAlert" class="mt-3 text-xs rounded-lg p-3 border leading-relaxed"></div>
+                            </div>
+
+                            <!-- 即時 IF-THEN 決策路徑追蹤器 -->
+                            <div class="canvas-card p-4 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between mb-2.5">
+                                    <h3 class="text-sm font-extrabold text-[#0F3460]">🔍 白箱追蹤：本筆工況走過的每道 IF-THEN 關卡</h3>
+                                    <span id="s4DepthHopBadge" class="font-mono-code text-[11px] bg-sky-100 text-sky-900 px-2 py-0.5 rounded font-bold">-- 步</span>
+                                </div>
+                                <div id="s4PathList" class="space-y-1.5 flex-1 overflow-y-auto max-h-[260px] pr-1"></div>
+                            </div>
+                        </div>
+
+                        <!-- 右側：2D 操作視窗切片熱圖 + 特徵重要性 & 模型實測 -->
+                        <div class="lg:col-span-7 flex flex-col gap-4">
+                            <div class="canvas-card p-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                    <h3 id="s4SliceTitle" class="text-sm font-extrabold text-[#0F3460]">🗺️ 即時 2D 操作視窗切面圖（T–P 平面，隨催化劑 C 動態更新！）</h3>
+                                    <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">虛線框 = 建議安全區 (205–220°C, 4.5–4.8 bar)</span>
+                                </div>
+                                <canvas id="s4SliceCanvas" width="640" height="335" class="w-full h-auto cursor-crosshair rounded-lg border border-slate-200"></canvas>
+                                <div class="mt-2.5 text-xs bg-amber-50 border border-amber-200 text-amber-950 rounded-lg p-2.5 leading-relaxed">
+                                    <strong>💡 分段常數操作視窗警醒：</strong>125,000 點搜尋中共有 <strong>6,888 點 (5.51%)</strong> 並列最高 95.00%！紅點 <code>(203.06°C, 4.51 bar)</code> 只是撞進葉節點邊界的「首個網格點」，化工操作應選在<strong>綠色虛線安全區內部</strong>留出控制裕度，亦可直接點擊上方熱圖移動操作點！
+                                </div>
+                            </div>
+
+                            <!-- 下方雙欄：特徵重要性 + 跨模型實測基準 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div class="canvas-card p-4">
+                                    <h3 class="text-sm font-extrabold text-[#0F3460] mb-2.5">📊 MDI 特徵重要性（與 Notebook 同步）</h3>
+                                    <div id="s4FiBars" class="space-y-2.5"></div>
+                                    <p class="mt-3 text-[11px] text-slate-600 leading-relaxed">
+                                        溫度與壓力合計貢獻 <strong>97.1%</strong> 主導權重；催化劑雖僅佔 2.8%，但在高溫高壓深層扮演臨門一腳門檻（<code>C &gt; 0.77 g</code>）！
+                                    </p>
+                                </div>
+                                <div class="canvas-card p-4">
+                                    <h3 class="text-sm font-extrabold text-[#0F3460] mb-2.5">🏆 同資料 5 模型實測比較 (70/30)</h3>
+                                    <div id="s4BenchBars" class="space-y-2"></div>
+                                    <p class="mt-2.5 text-[11px] text-slate-600 leading-relaxed">
+                                        單棵決策樹已超越線性與二次多項式，升級 <strong>Random Forest / GBDT</strong> 可進一步平緩階梯並逼近理論上限！
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between">
+                        <button onclick="switchStage(3)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition">← 上一步：Step 3</button>
+                        <button onclick="switchStage(5)" class="px-5 py-2.5 rounded-xl bg-[#0F3460] hover:bg-blue-800 text-white text-sm font-bold shadow transition">下一步：Step 5 · 6 題隨堂觀念快測與五大守則 ➔</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 5: 互動隨堂測驗與核心總結 ==================== -->
+        <section id="stage5" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div
+                    class="bg-gradient-to-r from-emerald-50 via-sky-50 to-indigo-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-emerald-700 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 5 · 觀念檢測</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">6 題精選觀念快測 &amp; 化工決策樹五大黃金實務守則</h2>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span id="quizScoreBadge" class="font-mono-code text-xs font-extrabold bg-[#0F3460] text-white px-3 py-1 rounded-full">得分：0 / 6</span>
+                        <button onclick="resetQuiz()" class="text-xs font-bold px-3 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700">🔄 重新測驗</button>
+                    </div>
+                </div>
+
+                <div class="p-6">
+                    <div id="quizContainer" class="space-y-4 mb-6"></div>
+
+                    <!-- 五大黃金守則速查 -->
+                    <div class="bg-gradient-to-r from-[#0F3460] to-[#1E4E79] text-white rounded-2xl p-5">
+                        <h3 class="text-base md:text-lg font-extrabold text-amber-300 mb-3">🏆 化工決策樹回歸五大黃金實務守則</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-extrabold text-sky-300 mb-1">1. 免標準化但重抗噪</div>
+                                <p class="text-slate-100 leading-relaxed">分裂僅依單變數排序比較，免做 <code>StandardScaler</code>；若感測突波多，改用 <code>criterion='absolute_error'</code>。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-extrabold text-emerald-300 mb-1">2. 用 CV 剪枝防兩極</div>
+                                <p class="text-slate-100 leading-relaxed">切勿放任無限制過擬合，也忌盲設過嚴參數導致欠擬合；必用 <code>GridSearchCV</code> 或 <code>ccp_alpha</code> 擇優。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-extrabold text-amber-300 mb-1">3. 解讀完整操作視窗</div>
+                                <p class="text-slate-100 leading-relaxed">葉節點為分段常數平台，切莫把首個網格邊界點當唯一最佳值，務必留出安全操作裕度。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-extrabold text-rose-300 mb-1">4. 強制逐特徵防外推</div>
+                                <p class="text-slate-100 leading-relaxed">決策樹完全無法外推！部署前必用 <code>X_train.min(axis=0)</code> 與 <code>max(axis=0)</code> 實作越界攔截。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-extrabold text-purple-300 mb-1">5. 單樹探索 → 集成部署</div>
+                                <p class="text-slate-100 leading-relaxed">探索期用單棵決策樹提煉白箱 SOP 規則；生產高精度軟測量則升級 <strong>Random Forest / GBDT</strong>！</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
+                        <button onclick="switchStage(4)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition">← 上一步：Step 4</button>
+                        <button onclick="switchStage(0)" class="px-5 py-2.5 rounded-xl bg-[#0F3460] hover:bg-blue-800 text-white text-sm font-bold shadow transition">🏠 回到 Step 0 自由探索</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 頁尾授權資訊 ==================== -->
+        <footer class="text-center text-xs text-slate-500 py-4 border-t border-slate-300/70">
+            <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 11 決策樹回歸 (Decision Tree Regression)</div>
+            <div class="mt-1">逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+        </footer>
+    </div>
+
+    <script>
+    // =========================================================================
+    // 0. 與 Unit11_Decision_Tree.ipynb (SEED=42) 100% 同步之真實催化數據與最佳樹
+    // =========================================================================
+    const REAL_DT_DATA = {"X":[[187.454,1.126,1.463],[245.071,3.546,0.626],[223.199,2.257,0.742],[209.866,3.034,1.848],[165.602,4.63,1.41],[165.599,1.997,0.514],[155.808,2.642,0.652],[236.618,4.022,1.495],[210.112,1.915,0.508],[220.807,1.308,0.741],[152.058,2.159,1.323],[246.991,1.645,1.538],[233.244,4.719,1.478],[171.234,4.232,0.836],[168.182,3.534,1.568],[168.34,4.486,0.856],[180.424,4.215,0.988],[202.476,1.746,1.62],[193.195,4.57,1.474],[179.123,3.157,1.774],[211.185,4.23,1.486],[163.949,4.584,1.352],[179.214,2.272,0.641],[186.636,1.44,1.052],[195.607,1.912,0.898],[228.518,2.708,0.866],[169.967,4.272,1.96],[201.423,4.443,1.09],[209.241,1.028,1.838],[154.645,3.043,1.447],[210.754,2.67,1.692],[167.052,1.888,1.254],[156.505,1.479,1.365],[244.889,2.35,1.239],[246.563,4.772,0.793],[230.84,2.293,1.584],[180.461,3.075,0.921],[159.767,3.812,0.536],[218.423,2.455,1.468],[194.015,4.887,0.766],[162.204,4.85,1.911],[199.518,2.007,1.931],[153.439,2.989,1.872],[240.932,2.204,1.055],[175.878,2.139,0.523],[216.252,1.148,1.892],[181.171,3.438,1.142],[202.007,3.011,1.95],[204.671,1.206,1.945],[168.485,2.115,1.78],[246.958,4.633,0.942],[227.513,1.958,1.078],[243.95,1.58,1.777],[239.483,2.958,0.975],[209.79,4.943,0.754],[242.187,1.968,1.335],[158.849,3.689,1.904],[169.598,4.046,1.544],[154.523,1.951,1.355],[182.533,3.913,0.646],[188.868,2.471,1.423],[177.135,3.529,1.985],[232.874,3.534,0.71],[185.675,3.143,1.277],[178.093,1.361,1.816],[204.27,4.341,1.611],[164.092,2.283,1.546],[230.22,1.746,1.554],[157.455,1.163,1.039],[248.689,3.364,0.94],[227.224,3.71,1.714],[169.872,1.066,1.715],[150.552,3.048,1.801],[231.546,1.906,1.87],[220.686,3.581,1.267],[222.901,1.697,1.252],[227.127,3.764,1.697],[157.404,2.547,1.475],[185.847,4.747,1.553],[161.587,1.55,1.694],[236.31,2.364,1.835],[212.33,1.454,1.007],[183.09,4.699,1.063],[156.356,4.509,0.641],[181.098,2.032,1.367],[182.518,3.64,0.554],[222.961,4.269,1.198],[213.756,3.221,1.314],[238.721,3.119,0.93],[197.221,1.967,1.386],[161.959,1.372,0.546],[221.324,4.589,0.556],[226.079,4.602,1.734],[206.128,3.532,1.04],[227.097,2.356,0.691],[199.38,2.397,1.283],[202.273,3.904,1.655],[192.754,4.588,0.824],[152.542,4.548,1.434],[160.789,4.12,0.628]],"y":[77.988,89.893,89.235,89.837,79.939,76.62,75.266,93.215,81.676,83.52,75.782,88.732,91.369,81.601,82.21,81.26,86.295,84.559,87.127,83.205,94.12,84.083,76.722,77.751,83.512,86.954,86.195,89.786,82.243,77.499,82.804,75.077,73.729,86.87,95.0,84.933,80.424,79.328,89.822,85.184,87.538,84.92,76.159,88.54,78.47,84.184,82.309,87.359,83.798,78.589,95.0,84.919,90.183,86.363,89.552,88.466,82.699,83.424,74.606,82.143,80.454,85.968,89.995,81.292,78.484,93.053,78.458,86.593,72.238,90.375,95.0,76.063,77.258,86.505,91.982,85.083,95.0,76.53,88.188,76.76,89.326,84.585,87.187,80.21,80.124,81.752,92.232,88.184,89.658,84.041,73.319,93.147,95.0,85.313,88.357,85.411,92.292,87.664,80.841,78.678],"trIdx":[11,47,85,28,93,5,66,65,35,16,49,34,7,95,27,19,81,25,62,13,24,3,17,38,8,78,6,64,36,89,56,99,54,43,50,67,46,68,61,97,79,41,58,48,98,57,75,32,94,59,63,84,37,29,1,52,21,2,23,87,91,74,86,82,20,60,71,14,92,51],"teIdx":[83,53,70,45,44,39,22,80,10,0,18,30,73,33,90,4,76,77,12,31,55,88,26,42,69,15,40,96,9,72],"bestTree":{"f":0,"th":190.8109,"v":84.6671,"n":70,"mse":30.558,"l":{"f":1,"th":3.0591,"v":80.2584,"n":32,"mse":14.678,"l":{"f":0,"th":159.521,"v":76.9028,"n":14,"mse":5.173,"l":{"f":1,"th":2.296,"v":74.6675,"n":5,"mse":3.033,"l":{"v":73.5241,"n":3,"mse":0.956},"r":{"v":76.3825,"n":2,"mse":1.247}},"r":{"f":1,"th":2.0145,"v":78.1447,"n":9,"mse":2.044,"l":{"f":0,"th":173.9825,"v":77.1353,"n":5,"mse":0.751,"l":{"v":76.4807,"n":3,"mse":0.091},"r":{"v":78.1172,"n":2,"mse":0.134}},"r":{"f":2,"th":1.484,"v":79.4064,"n":4,"mse":0.795,"l":{"v":80.289,"n":2,"mse":0.027},"r":{"v":78.5239,"n":2,"mse":0.004}}}},"r":{"f":1,"th":4.6416,"v":82.8682,"n":18,"mse":6.501,"l":{"f":2,"th":0.9546,"v":82.2658,"n":16,"mse":4.016,"l":{"f":0,"th":166.0115,"v":80.6543,"n":6,"mse":1.673,"l":{"v":79.003,"n":2,"mse":0.106},"r":{"f":2,"th":0.7411,"v":81.4799,"n":4,"mse":0.411,"l":{"v":81.9473,"n":2,"mse":0.038},"r":{"v":81.0125,"n":2,"mse":0.347}}},"r":{"f":0,"th":161.3993,"v":83.2327,"n":10,"mse":2.929,"l":{"v":81.77,"n":2,"mse":0.863},"r":{"f":0,"th":180.7977,"v":83.5983,"n":8,"mse":2.777,"l":{"f":0,"th":173.3666,"v":84.1975,"n":6,"mse":2.18,"l":{"v":83.2389,"n":3,"mse":0.602},"r":{"v":85.156,"n":3,"mse":1.921}},"r":{"v":81.8009,"n":2,"mse":0.259}}}},"r":{"v":87.6878,"n":2,"mse":0.25}}},"r":{"f":1,"th":3.5333,"v":88.3797,"n":38,"mse":13.78,"l":{"f":0,"th":213.0428,"v":86.1995,"n":24,"mse":5.858,"l":{"f":1,"th":2.7038,"v":84.7711,"n":12,"mse":4.351,"l":{"f":0,"th":206.9562,"v":83.8604,"n":9,"mse":1.342,"l":{"f":1,"th":1.9873,"v":84.3732,"n":6,"mse":0.432,"l":{"f":2,"th":1.503,"v":83.9772,"n":4,"mse":0.148,"l":{"v":83.7761,"n":2,"mse":0.07},"r":{"v":84.1783,"n":2,"mse":0.145}},"r":{"v":85.1651,"n":2,"mse":0.06}},"r":{"v":82.8347,"n":3,"mse":1.585}},"r":{"v":87.5033,"n":3,"mse":3.422}},"r":{"f":0,"th":235.8859,"v":87.6279,"n":12,"mse":3.285,"l":{"f":0,"th":227.305,"v":87.12,"n":9,"mse":3.169,"l":{"f":1,"th":2.3068,"v":88.1361,"n":5,"mse":2.685,"l":{"v":87.1591,"n":2,"mse":4.312},"r":{"v":88.7875,"n":3,"mse":0.54}},"r":{"f":1,"th":2.1255,"v":85.8498,"n":4,"mse":0.869,"l":{"v":85.756,"n":2,"mse":0.7},"r":{"v":85.9435,"n":2,"mse":1.021}}},"r":{"v":89.1517,"n":3,"mse":0.538}}},"r":{"f":0,"th":202.8465,"v":92.1172,"n":14,"mse":5.243,"l":{"v":88.7253,"n":2,"mse":1.126},"r":{"f":2,"th":0.7736,"v":92.6825,"n":12,"mse":3.692,"l":{"f":2,"th":0.6682,"v":90.6468,"n":4,"mse":2.11,"l":{"v":91.5201,"n":2,"mse":2.646},"r":{"v":89.7736,"n":2,"mse":0.049}},"r":{"f":1,"th":4.4714,"v":93.7003,"n":8,"mse":1.376,"l":{"f":2,"th":1.3767,"v":92.9205,"n":5,"mse":0.579,"l":{"v":92.1073,"n":2,"mse":0.016},"r":{"v":93.4626,"n":3,"mse":0.221}},"r":{"v":95.0,"n":3,"mse":0.0}}}}}},"ccpPath":[{"a":0.0,"leaves":68,"depth":11,"trR2":1.0,"teR2":0.9013,"teRMSE":1.918},{"a":0.0,"leaves":67,"depth":11,"trR2":1.0,"teR2":0.9012,"teRMSE":1.919},{"a":0.0,"leaves":66,"depth":11,"trR2":1.0,"teR2":0.9012,"teRMSE":1.919},{"a":7e-05,"leaves":65,"depth":11,"trR2":1.0,"teR2":0.9012,"teRMSE":1.919},{"a":7e-05,"leaves":64,"depth":11,"trR2":1.0,"teR2":0.9012,"teRMSE":1.919},{"a":0.00012,"leaves":63,"depth":11,"trR2":1.0,"teR2":0.9012,"teRMSE":1.919},{"a":0.00014,"leaves":62,"depth":11,"trR2":1.0,"teR2":0.901,"teRMSE":1.921},{"a":0.00016,"leaves":61,"depth":11,"trR2":1.0,"teR2":0.901,"teRMSE":1.921},{"a":0.00019,"leaves":60,"depth":11,"trR2":1.0,"teR2":0.9004,"teRMSE":1.926},{"a":0.00021,"leaves":59,"depth":11,"trR2":1.0,"teR2":0.9004,"teRMSE":1.926},{"a":0.00026,"leaves":58,"depth":11,"trR2":1.0,"teR2":0.9004,"teRMSE":1.927},{"a":0.00045,"leaves":57,"depth":11,"trR2":0.9999,"teR2":0.9004,"teRMSE":1.927},{"a":0.00078,"leaves":56,"depth":11,"trR2":0.9999,"teR2":0.8988,"teRMSE":1.942},{"a":0.00146,"leaves":55,"depth":11,"trR2":0.9999,"teR2":0.8988,"teRMSE":1.942},{"a":0.00172,"leaves":54,"depth":11,"trR2":0.9998,"teR2":0.8978,"teRMSE":1.951},{"a":0.00183,"leaves":53,"depth":10,"trR2":0.9998,"teR2":0.8978,"teRMSE":1.951},{"a":0.00207,"leaves":52,"depth":10,"trR2":0.9997,"teR2":0.8977,"teRMSE":1.952},{"a":0.00269,"leaves":51,"depth":10,"trR2":0.9996,"teR2":0.8977,"teRMSE":1.952},{"a":0.00302,"leaves":50,"depth":10,"trR2":0.9995,"teR2":0.8985,"teRMSE":1.945},{"a":0.0031,"leaves":49,"depth":10,"trR2":0.9994,"teR2":0.9008,"teRMSE":1.922},{"a":0.00311,"leaves":48,"depth":10,"trR2":0.9993,"teR2":0.9025,"teRMSE":1.906},{"a":0.00375,"leaves":47,"depth":10,"trR2":0.9992,"teR2":0.9043,"teRMSE":1.889},{"a":0.00382,"leaves":46,"depth":10,"trR2":0.999,"teR2":0.9043,"teRMSE":1.889},{"a":0.00384,"leaves":45,"depth":10,"trR2":0.9989,"teR2":0.9043,"teRMSE":1.888},{"a":0.00615,"leaves":44,"depth":10,"trR2":0.9987,"teR2":0.9043,"teRMSE":1.888},{"a":0.00685,"leaves":43,"depth":9,"trR2":0.9985,"teR2":0.9043,"teRMSE":1.888},{"a":0.00715,"leaves":42,"depth":9,"trR2":0.9983,"teR2":0.9047,"teRMSE":1.885},{"a":0.00887,"leaves":41,"depth":9,"trR2":0.998,"teR2":0.9047,"teRMSE":1.885},{"a":0.00926,"leaves":40,"depth":9,"trR2":0.9977,"teR2":0.9067,"teRMSE":1.865},{"a":0.01388,"leaves":39,"depth":9,"trR2":0.9972,"teR2":0.9046,"teRMSE":1.885},{"a":0.01621,"leaves":38,"depth":9,"trR2":0.9967,"teR2":0.9046,"teRMSE":1.885},{"a":0.01972,"leaves":37,"depth":8,"trR2":0.996,"teR2":0.9046,"teRMSE":1.885},{"a":0.02125,"leaves":36,"depth":8,"trR2":0.9953,"teR2":0.9049,"teRMSE":1.883},{"a":0.0228,"leaves":35,"depth":8,"trR2":0.9946,"teR2":0.9027,"teRMSE":1.904},{"a":0.02321,"leaves":34,"depth":8,"trR2":0.9938,"teR2":0.9054,"teRMSE":1.877},{"a":0.02484,"leaves":32,"depth":8,"trR2":0.9922,"teR2":0.9073,"teRMSE":1.859},{"a":0.0299,"leaves":31,"depth":8,"trR2":0.9912,"teR2":0.9073,"teRMSE":1.859},{"a":0.03149,"leaves":30,"depth":8,"trR2":0.9902,"teR2":0.9038,"teRMSE":1.894},{"a":0.03218,"leaves":29,"depth":8,"trR2":0.9892,"teR2":0.8903,"teRMSE":2.022},{"a":0.04059,"leaves":28,"depth":7,"trR2":0.9878,"teR2":0.8962,"teRMSE":1.966},{"a":0.04451,"leaves":27,"depth":7,"trR2":0.9864,"teR2":0.9033,"teRMSE":1.898},{"a":0.04537,"leaves":26,"depth":6,"trR2":0.9849,"teR2":0.9045,"teRMSE":1.887},{"a":0.04591,"leaves":25,"depth":6,"trR2":0.9834,"teR2":0.8977,"teRMSE":1.952},{"a":0.05648,"leaves":24,"depth":6,"trR2":0.9815,"teR2":0.8938,"teRMSE":1.989},{"a":0.05834,"leaves":23,"depth":6,"trR2":0.9796,"teR2":0.8945,"teRMSE":1.983},{"a":0.07666,"leaves":22,"depth":6,"trR2":0.9771,"teR2":0.8951,"teRMSE":1.977},{"a":0.11583,"leaves":21,"depth":6,"trR2":0.9733,"teR2":0.9068,"teRMSE":1.864},{"a":0.11674,"leaves":20,"depth":6,"trR2":0.9695,"teR2":0.9068,"teRMSE":1.864},{"a":0.11686,"leaves":19,"depth":6,"trR2":0.9657,"teR2":0.9076,"teRMSE":1.856},{"a":0.11903,"leaves":18,"depth":6,"trR2":0.9618,"teR2":0.9076,"teRMSE":1.856},{"a":0.1432,"leaves":17,"depth":6,"trR2":0.9571,"teR2":0.9059,"teRMSE":1.872},{"a":0.15044,"leaves":15,"depth":6,"trR2":0.9473,"teR2":0.8943,"teRMSE":1.984},{"a":0.15504,"leaves":12,"depth":4,"trR2":0.932,"teR2":0.8688,"teRMSE":2.211},{"a":0.16374,"leaves":11,"depth":4,"trR2":0.9267,"teR2":0.8624,"teRMSE":2.265},{"a":0.35519,"leaves":10,"depth":4,"trR2":0.915,"teR2":0.8591,"teRMSE":2.292},{"a":0.35615,"leaves":9,"depth":4,"trR2":0.9034,"teR2":0.8538,"teRMSE":2.334},{"a":0.3835,"leaves":8,"depth":4,"trR2":0.8908,"teR2":0.8092,"teRMSE":2.667},{"a":0.42658,"leaves":7,"depth":3,"trR2":0.8769,"teR2":0.8067,"teRMSE":2.684},{"a":0.5552,"leaves":6,"depth":3,"trR2":0.8587,"teR2":0.8305,"teRMSE":2.513},{"a":0.69954,"leaves":5,"depth":3,"trR2":0.8358,"teR2":0.8159,"teRMSE":2.62},{"a":0.74664,"leaves":4,"depth":2,"trR2":0.8114,"teR2":0.7935,"teRMSE":2.774},{"a":4.0034,"leaves":3,"depth":2,"trR2":0.6804,"teR2":0.6397,"teRMSE":3.664},{"a":4.42343,"leaves":2,"depth":1,"trR2":0.5356,"teR2":0.5909,"teRMSE":3.904}]};
+
+    // =========================================================================
+    // 1. 核心數值統計與純 JS CART 決策樹回歸引擎 (MSE / MAE / 逐步生長 / 路徑追蹤)
+    // =========================================================================
+    function mean(arr) {
+        if (!arr.length) return 0;
+        let s = 0;
+        for (let i = 0; i < arr.length; i++) s += arr[i];
+        return s / arr.length;
+    }
+
+    function median(arr) {
+        if (!arr.length) return 0;
+        const a = [...arr].sort((x, y) => x - y);
+        const m = Math.floor(a.length / 2);
+        return a.length % 2 === 1 ? a[m] : 0.5 * (a[m - 1] + a[m]);
+    }
+
+    function nodeValue(ys, criterion = 'mse') {
+        return criterion === 'mae' ? median(ys) : mean(ys);
+    }
+
+    function nodeImpurity(ys, criterion = 'mse') {
+        if (!ys.length) return 0;
+        const c = nodeValue(ys, criterion);
+        let s = 0;
+        if (criterion === 'mae') {
+            for (let i = 0; i < ys.length; i++) s += Math.abs(ys[i] - c);
+        } else {
+            for (let i = 0; i < ys.length; i++) {
+                const d = ys[i] - c;
+                s += d * d;
+            }
+        }
+        return s / ys.length;
+    }
+
+    function calcMetrics(yTrue, yPred) {
+        const n = yTrue.length;
+        const ym = mean(yTrue);
+        let ssRes = 0, ssTot = 0, maeSum = 0;
+        for (let i = 0; i < n; i++) {
+            const e = yTrue[i] - yPred[i];
+            ssRes += e * e;
+            ssTot += (yTrue[i] - ym) * (yTrue[i] - ym);
+            maeSum += Math.abs(e);
+        }
+        const rmse = Math.sqrt(ssRes / n);
+        const mae = maeSum / n;
+        const r2 = ssTot < 1e-12 ? 1.0 : 1.0 - ssRes / ssTot;
+        return { r2, rmse, mae };
+    }
+
+    function findBestSplitForIndices(X, y, indices, criterion, minLeaf) {
+        const n = indices.length;
+        const p = X[0].length;
+        const parentYs = indices.map(i => y[i]);
+        const parentImp = nodeImpurity(parentYs, criterion);
+        let bestGain = 1e-12;
+        let best = null;
+
+        for (let f = 0; f < p; f++) {
+            const pairs = indices.map(i => ({ x: X[i][f], y: y[i], idx: i })).sort((a, b) => a.x - b.x);
+            if (criterion === 'mse') {
+                // O(n) prefix sums for fast exact MSE split scanning
+                let sumTotal = 0, sqTotal = 0;
+                for (let k = 0; k < n; k++) { sumTotal += pairs[k].y; sqTotal += pairs[k].y * pairs[k].y; }
+                let sumL = 0, sqL = 0;
+                for (let k = 0; k < n - 1; k++) {
+                    sumL += pairs[k].y;
+                    sqL += pairs[k].y * pairs[k].y;
+                    const nL = k + 1;
+                    const nR = n - nL;
+                    if (nL < minLeaf || nR < minLeaf) continue;
+                    if (pairs[k + 1].x - pairs[k].x < 1e-9) continue;
+                    const sumR = sumTotal - sumL;
+                    const sqR = sqTotal - sqL;
+                    const mseL = Math.max(0, sqL / nL - (sumL / nL) * (sumL / nL));
+                    const mseR = Math.max(0, sqR / nR - (sumR / nR) * (sumR / nR));
+                    const gain = parentImp - (nL / n) * mseL - (nR / n) * mseR;
+                    if (gain > bestGain) {
+                        bestGain = gain;
+                        best = {
+                            feature: f,
+                            threshold: 0.5 * (pairs[k].x + pairs[k + 1].x),
+                            gain,
+                            weightedGain: n * gain,
+                            leftIdx: pairs.slice(0, nL).map(o => o.idx),
+                            rightIdx: pairs.slice(nL).map(o => o.idx)
+                        };
+                    }
+                }
+            } else {
+                // Exact MAE split scanning
+                for (let k = minLeaf - 1; k <= n - minLeaf - 1; k++) {
+                    if (pairs[k + 1].x - pairs[k].x < 1e-9) continue;
+                    const nL = k + 1, nR = n - nL;
+                    const yL = pairs.slice(0, nL).map(o => o.y);
+                    const yR = pairs.slice(nL).map(o => o.y);
+                    const impL = nodeImpurity(yL, 'mae');
+                    const impR = nodeImpurity(yR, 'mae');
+                    const gain = parentImp - (nL / n) * impL - (nR / n) * impR;
+                    if (gain > bestGain) {
+                        bestGain = gain;
+                        best = {
+                            feature: f,
+                            threshold: 0.5 * (pairs[k].x + pairs[k + 1].x),
+                            gain,
+                            weightedGain: n * gain,
+                            leftIdx: pairs.slice(0, nL).map(o => o.idx),
+                            rightIdx: pairs.slice(nL).map(o => o.idx)
+                        };
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    function fitCartTree(X, y, opts = {}) {
+        const criterion = opts.criterion || 'mse';
+        const maxDepth = opts.maxDepth ?? 6;
+        const minSplit = opts.minSamplesSplit ?? 2;
+        const minLeaf = opts.minSamplesLeaf ?? 1;
+        let nextId = 0;
+
+        function build(indices, depth) {
+            const ys = indices.map(i => y[i]);
+            const node = {
+                id: nextId++,
+                depth,
+                n: indices.length,
+                v: nodeValue(ys, criterion),
+                mse: nodeImpurity(ys, criterion),
+                isLeaf: true,
+                f: -1,
+                th: 0,
+                l: null,
+                r: null,
+                splitOrder: 0
+            };
+            if (depth >= maxDepth || indices.length < minSplit || node.mse < 1e-9) return node;
+            const sp = findBestSplitForIndices(X, y, indices, criterion, minLeaf);
+            if (!sp) return node;
+            node.isLeaf = false;
+            node.f = sp.feature;
+            node.th = sp.threshold;
+            node.gain = sp.gain;
+            node.l = build(sp.leftIdx, depth + 1);
+            node.r = build(sp.rightIdx, depth + 1);
+            return node;
+        }
+        const allIdx = Array.from({ length: X.length }, (_, i) => i);
+        return build(allIdx, 0);
+    }
+
+    // Best-first step-by-step tree builder for Step 2 animation
+    function fitCartBestFirst(X, y, maxSplits, opts = {}) {
+        const criterion = opts.criterion || 'mse';
+        const minLeaf = opts.minSamplesLeaf ?? 3;
+        const maxDepth = opts.maxDepth ?? 5;
+        let nextId = 0;
+
+        function makeLeaf(indices, depth, bounds) {
+            const ys = indices.map(i => y[i]);
+            return {
+                id: nextId++,
+                depth,
+                indices,
+                bounds, // [[x0min, x0max], [x1min, x1max]]
+                n: indices.length,
+                v: nodeValue(ys, criterion),
+                mse: nodeImpurity(ys, criterion),
+                isLeaf: true,
+                f: -1,
+                th: 0,
+                l: null,
+                r: null,
+                splitOrder: 0
+            };
+        }
+
+        const root = makeLeaf(Array.from({ length: X.length }, (_, i) => i), 0, [[150, 250], [1, 5]]);
+        const leaves = [root];
+        const history = [];
+
+        for (let step = 1; step <= maxSplits; step++) {
+            let bestLeafIdx = -1;
+            let bestSplit = null;
+            for (let i = 0; i < leaves.length; i++) {
+                const lf = leaves[i];
+                if (lf.depth >= maxDepth || lf.n < minLeaf * 2 || lf.mse < 1e-7) continue;
+                const sp = findBestSplitForIndices(X, y, lf.indices, criterion, minLeaf);
+                if (sp && (!bestSplit || sp.weightedGain > bestSplit.weightedGain)) {
+                    bestSplit = sp;
+                    bestLeafIdx = i;
+                }
+            }
+            if (!bestSplit) break;
+            const target = leaves[bestLeafIdx];
+            const bL = target.bounds.map(r => [...r]);
+            const bR = target.bounds.map(r => [...r]);
+            bL[bestSplit.feature][1] = bestSplit.threshold;
+            bR[bestSplit.feature][0] = bestSplit.threshold;
+
+            target.isLeaf = false;
+            target.f = bestSplit.feature;
+            target.th = bestSplit.threshold;
+            target.gain = bestSplit.gain;
+            target.splitOrder = step;
+            target.l = makeLeaf(bestSplit.leftIdx, target.depth + 1, bL);
+            target.r = makeLeaf(bestSplit.rightIdx, target.depth + 1, bR);
+
+            leaves.splice(bestLeafIdx, 1, target.l, target.r);
+            history.push({ step, node: target, feature: bestSplit.feature, threshold: bestSplit.threshold, gain: bestSplit.gain });
+        }
+        return { root, leaves, history };
+    }
+
+    function predictTree(node, x) {
+        let cur = node;
+        while (cur && cur.l && cur.r) {
+            cur = x[cur.f] <= cur.th ? cur.l : cur.r;
+        }
+        return cur ? cur.v : 0;
+    }
+
+    function traceTreePath(node, x) {
+        const steps = [];
+        const visitedIds = new Set();
+        let cur = node;
+        while (cur) {
+            if (cur.id !== undefined) visitedIds.add(cur.id);
+            if (!cur.l || !cur.r) {
+                steps.push({ isLeaf: true, node: cur, value: cur.v, n: cur.n, mse: cur.mse });
+                break;
+            }
+            const goLeft = x[cur.f] <= cur.th;
+            steps.push({
+                isLeaf: false,
+                node: cur,
+                feature: cur.f,
+                threshold: cur.th,
+                xVal: x[cur.f],
+                goLeft
+            });
+            cur = goLeft ? cur.l : cur.r;
+        }
+        return { steps, visitedIds, pred: steps[steps.length - 1].value, leaf: steps[steps.length - 1].node };
+    }
+
+    function getTreeStats(node) {
+        if (!node) return { depth: 0, leaves: 0, splits: [] };
+        if (!node.l || !node.r) return { depth: 0, leaves: 1, splits: [] };
+        const L = getTreeStats(node.l);
+        const R = getTreeStats(node.r);
+        return {
+            depth: 1 + Math.max(L.depth, R.depth),
+            leaves: L.leaves + R.leaves,
+            splits: [{ f: node.f, th: node.th, depth: node.depth }, ...L.splits, ...R.splits]
+        };
+    }
+
+    // 產率熱圖色階（藍 -> 青 -> 綠 -> 橘 -> 深紅）
+    function yieldToColor(y, alpha = 0.85) {
+        const t = Math.max(0, Math.min(1, (y - 73) / (95 - 73)));
+        const stops = [
+            [0.0, 59, 130, 246],
+            [0.35, 14, 165, 233],
+            [0.62, 34, 197, 94],
+            [0.84, 245, 158, 11],
+            [1.0, 234, 88, 12]
+        ];
+        for (let i = 0; i < stops.length - 1; i++) {
+            const [t0, r0, g0, b0] = stops[i];
+            const [t1, r1, g1, b1] = stops[i + 1];
+            if (t >= t0 && t <= t1) {
+                const u = (t - t0) / (t1 - t0);
+                const r = Math.round(r0 + u * (r1 - r0));
+                const g = Math.round(g0 + u * (g1 - g0));
+                const b = Math.round(b0 + u * (b1 - b0));
+                return `rgba(${r},${g},${b},${alpha})`;
+            }
+        }
+        return `rgba(234,88,12,${alpha})`;
+    }
+
+    // 動態二元決策樹 SVG 繪製器（支援深度裁切、最新切分高亮、探針路徑亮燈）
+    function renderTreeSvg(root, opts = {}) {
+        const maxDisplayDepth = opts.maxDisplayDepth ?? 4;
+        const featNames = opts.featNames || ['T', 'P', 'C'];
+        const fmtVal = opts.fmtVal || ((f, v) => f === 0 ? `${v.toFixed(1)}°C` : `${v.toFixed(2)}`);
+        const highlightIds = opts.highlightIds || new Set();
+        const latestSplitOrder = opts.latestSplitOrder ?? -1;
+        const W = opts.width || 560;
+        const H = opts.height || 270;
+
+        // Prune visually beyond maxDisplayDepth
+        const nodes = [];
+        const edges = [];
+        let leafCursor = 0;
+
+        function layout(node, depth) {
+            const isVisualLeaf = !node.l || !node.r || depth >= maxDisplayDepth;
+            const rec = {
+                node,
+                depth,
+                isVisualLeaf,
+                truncated: (!isVisualLeaf ? false : (node.l && node.r)),
+                x: 0,
+                y: 0,
+                leftRec: null,
+                rightRec: null
+            };
+            if (isVisualLeaf) {
+                rec.x = leafCursor++;
+            } else {
+                rec.leftRec = layout(node.l, depth + 1);
+                rec.rightRec = layout(node.r, depth + 1);
+                rec.x = 0.5 * (rec.leftRec.x + rec.rightRec.x);
+                edges.push({ from: rec, to: rec.leftRec, isLeft: true });
+                edges.push({ from: rec, to: rec.rightRec, isLeft: false });
+            }
+            nodes.push(rec);
+            return rec;
+        }
+
+        layout(root, 0);
+        const maxD = Math.max(1, ...nodes.map(r => r.depth));
+        const totalSlots = Math.max(1, leafCursor);
+        const padX = totalSlots <= 2 ? 120 : (totalSlots <= 4 ? 72 : 44);
+        const padTop = 34;
+        const padBot = 30;
+        const usableW = W - 2 * padX;
+        const usableH = H - padTop - padBot;
+
+        const boxW = totalSlots <= 3 ? 128 : (totalSlots <= 5 ? 104 : (totalSlots <= 7 ? 84 : 70));
+        const boxH = maxD <= 2 ? 42 : (maxD === 3 ? 38 : 34);
+        const fsMain = totalSlots <= 4 ? 11.5 : (totalSlots <= 6 ? 10.2 : 9.0);
+        const fsSub = totalSlots <= 4 ? 10.0 : (totalSlots <= 6 ? 9.0 : 8.0);
+
+        nodes.forEach(r => {
+            r.px = totalSlots === 1 ? W / 2 : padX + (r.x / (totalSlots - 1)) * usableW;
+            r.py = maxD === 0 ? H / 2 : padTop + (r.depth / maxD) * usableH;
+        });
+
+        let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full" style="max-height:${H}px;">`;
+
+        // Draw edges first
+        edges.forEach(e => {
+            const onPath = highlightIds.has(e.from.node.id) && highlightIds.has(e.to.node.id);
+            const stroke = onPath ? '#059669' : '#94a3b8';
+            const sw = onPath ? 3.2 : 1.7;
+            const x1 = e.from.px, y1 = e.from.py + boxH / 2;
+            const x2 = e.to.px, y2 = e.to.py - boxH / 2;
+            svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`;
+            const mx = (x1 + x2) / 2 + (e.isLeft ? -11 : 11);
+            const my = (y1 + y2) / 2 + 2;
+            if (totalSlots <= 7) {
+                svg += `<text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${onPath ? '#047857' : '#64748b'}">${e.isLeft ? '是' : '否'}</text>`;
+            }
+        });
+
+        // Draw nodes
+        nodes.forEach(r => {
+            const n = r.node;
+            const onPath = highlightIds.has(n.id);
+            const isLatest = latestSplitOrder > 0 && n.splitOrder === latestSplitOrder;
+            let fill = '#ffffff', stroke = '#334155', textFill = '#0f3460', subFill = '#475569';
+            if (r.isVisualLeaf) {
+                fill = r.truncated ? '#f1f5f9' : yieldToColor(n.v, 0.22);
+                stroke = onPath ? '#059669' : (r.truncated ? '#94a3b8' : '#0284c7');
+                textFill = '#0f3460';
+            } else {
+                fill = isLatest ? '#fff7ed' : (onPath ? '#ecfdf5' : '#0f3460');
+                stroke = isLatest ? '#ea580c' : (onPath ? '#059669' : '#0f3460');
+                textFill = (isLatest || onPath) ? '#0f3460' : '#ffffff';
+                subFill = (isLatest || onPath) ? '#475569' : '#bae6fd';
+            }
+            const sw = (onPath || isLatest) ? 2.6 : 1.5;
+            const rx = r.px - boxW / 2;
+            const ry = r.py - boxH / 2;
+
+            svg += `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${boxW}" height="${boxH}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+
+            if (r.isVisualLeaf) {
+                const topTxt = r.truncated ? `…子樹 (n=${n.n})` : `ŷ = ${n.v.toFixed(1)}%`;
+                const botTxt = r.truncated ? `均 ${n.v.toFixed(1)}%` : `n=${n.n} · MSE ${n.mse.toFixed(1)}`;
+                svg += `<text x="${r.px.toFixed(1)}" y="${(r.py - 2).toFixed(1)}" text-anchor="middle" font-size="${fsMain}" font-weight="800" fill="${textFill}">${topTxt}</text>`;
+                svg += `<text x="${r.px.toFixed(1)}" y="${(r.py + 12).toFixed(1)}" text-anchor="middle" font-size="${fsSub}" font-weight="600" fill="${subFill}">${botTxt}</text>`;
+            } else {
+                const cond = `${featNames[n.f]} ≤ ${fmtVal(n.f, n.th)}`;
+                const sub = isLatest ? `★ 第 ${n.splitOrder} 刀` : `n=${n.n} · 均${n.v.toFixed(0)}%`;
+                svg += `<text x="${r.px.toFixed(1)}" y="${(r.py - 2).toFixed(1)}" text-anchor="middle" font-size="${fsMain}" font-weight="800" fill="${textFill}">${cond}</text>`;
+                svg += `<text x="${r.px.toFixed(1)}" y="${(r.py + 12).toFixed(1)}" text-anchor="middle" font-size="${fsSub}" font-weight="700" fill="${isLatest ? '#c2410c' : subFill}">${sub}</text>`;
+            }
+        });
+
+        svg += `</svg>`;
+        return svg;
+    }
+
+    // 繪圖座標網格輔助
+    function drawGridAxes(ctx, pad, W, H, xMin, xMax, yMin, yMax, xTicks, yTicks, xLabel, yLabel, xFmt = v => String(v)) {
+        const x2p = x => pad.l + ((x - xMin) / (xMax - xMin)) * (W - pad.l - pad.r);
+        const y2p = y => H - pad.b - ((y - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        xTicks.forEach(xt => {
+            const px = x2p(xt);
+            ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, H - pad.b); ctx.stroke();
+        });
+        yTicks.forEach(yt => {
+            const py = y2p(yt);
+            ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+        });
+
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H - pad.b); ctx.lineTo(W - pad.r, H - pad.b);
+        ctx.stroke();
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '11px JetBrains Mono, monospace';
+        ctx.textAlign = 'center';
+        xTicks.forEach(xt => ctx.fillText(xFmt(xt), x2p(xt), H - pad.b + 16));
+        ctx.textAlign = 'right';
+        yTicks.forEach(yt => ctx.fillText(String(yt), pad.l - 7, y2p(yt) + 4));
+
+        ctx.fillStyle = '#0F3460';
+        ctx.font = 'bold 12px Noto Sans TC, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(xLabel, pad.l + (W - pad.l - pad.r) / 2, H - 7);
+        ctx.save();
+        ctx.translate(15, pad.t + (H - pad.t - pad.b) / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(yLabel, 0, 0);
+        ctx.restore();
+
+        return { x2p, y2p };
+    }
+
+    // =========================================================================
+    // 2. 導覽列切換與「展開全部單元」控制
+    // =========================================================================
+    let currentStage = 0;
+    let viewAllMode = false;
+
+    function switchStage(idx) {
+        currentStage = idx;
+        if (viewAllMode) {
+            document.getElementById('stage' + idx).scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            for (let i = 0; i < 6; i++) {
+                document.getElementById('stage' + i).classList.toggle('hidden', i !== idx);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        for (let i = 0; i < 6; i++) {
+            const btn = document.getElementById('tabBtn' + i);
+            if (i === idx) {
+                btn.classList.add('step-tab-active');
+                btn.classList.remove('bg-slate-50', 'hover:bg-slate-100', 'text-slate-700');
+            } else {
+                btn.classList.remove('step-tab-active');
+                btn.classList.add('bg-slate-50', 'hover:bg-slate-100', 'text-slate-700');
+            }
+        }
+        renderCurrentOrAll();
+    }
+
+    function toggleViewAll() {
+        viewAllMode = !viewAllMode;
+        const btn = document.getElementById('btnViewAll');
+        if (viewAllMode) {
+            btn.textContent = '📑 切換單步模式';
+            btn.classList.add('bg-[#0F3460]', 'text-white');
+            btn.classList.remove('bg-slate-100', 'text-slate-700');
+            for (let i = 0; i < 6; i++) document.getElementById('stage' + i).classList.remove('hidden');
+        } else {
+            btn.textContent = '📖 展開全部單元';
+            btn.classList.remove('bg-[#0F3460]', 'text-white');
+            btn.classList.add('bg-slate-100', 'text-slate-700');
+            switchStage(currentStage);
+        }
+        renderCurrentOrAll();
+    }
+
+    function renderCurrentOrAll() {
+        renderStep0();
+        renderStep1();
+        renderStep2();
+        renderStep3Pre();
+        renderStep3Ccp();
+        renderStep4();
+    }
+
+    // =========================================================================
+    // 3. STEP 0: 直覺入門 — 階梯函數逼近、MSE vs MAE 與外推限制
+    // =========================================================================
+    const S0_BASE_T = [152, 156, 161, 165, 170, 174, 179, 183, 188, 193, 197, 202, 206, 211, 216, 220, 225, 230, 234, 239, 244, 248];
+    const S0_NOISE  = [0.9, -1.2, 1.4, -0.7, 0.5, -1.5, 1.1, 0.4, -1.0, 1.3, -0.6, 0.8, -1.1, 1.2, -0.5, 0.7, -1.3, 0.9, -0.8, 1.1, -0.9, 0.6];
+    const S0_TEST_SET = new Set([1, 5, 10, 14, 18, 20]);
+
+    let s0Preset = 'curve'; // 'curve' or 'step'
+    let s0Criterion = 'mse';
+    let s0ExtraPts = [];
+
+    function s0TrueFn(t) {
+        if (s0Preset === 'curve') {
+            // 催化反應高溫失活曲線（與單元動力學直覺一致）
+            const tn = (t - 150) / 100;
+            const raw = 74 + 21 * tn - 24 * Math.max(0, tn - 0.58) * Math.max(0, tn - 0.58) * 1.45;
+            return Math.max(66, Math.min(95, raw));
+        }
+        // 雙門檻閾值階梯反應
+        if (t < 182) return 75.5;
+        if (t < 218) return 86.0;
+        return 93.0;
+    }
+
+    function s0GetData() {
+        const trX = [], trY = [], teX = [], teY = [];
+        S0_BASE_T.forEach((t, i) => {
+            const yVal = s0TrueFn(t) + S0_NOISE[i];
+            if (S0_TEST_SET.has(i)) { teX.push([t]); teY.push(yVal); }
+            else { trX.push([t]); trY.push(yVal); }
+        });
+        s0ExtraPts.forEach(p => { trX.push([p.t]); trY.push(p.y); });
+        return { trX, trY, teX, teY };
+    }
+
+    function s0SetCrit(c) {
+        s0Criterion = c;
+        document.getElementById('s0CritMse').className = c === 'mse'
+            ? 'flex-1 px-2 py-1.5 rounded-lg bg-[#0F3460] text-white text-xs font-bold'
+            : 'flex-1 px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold';
+        document.getElementById('s0CritMae').className = c === 'mae'
+            ? 'flex-1 px-2 py-1.5 rounded-lg bg-[#0F3460] text-white text-xs font-bold'
+            : 'flex-1 px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold';
+        renderStep0();
+    }
+
+    function s0TogglePreset() {
+        s0Preset = s0Preset === 'curve' ? 'step' : 'curve';
+        document.getElementById('s0PresetBtn').textContent = s0Preset === 'curve' ? '場景: 高溫失活' : '場景: 雙門檻階梯';
+        s0ExtraPts = [];
+        renderStep0();
+    }
+
+    function s0AddOutlier() {
+        const t = 192 + (s0ExtraPts.length % 3) * 12;
+        s0ExtraPts.push({ t, y: 67.5, isOutlier: true });
+        renderStep0();
+    }
+    function s0Undo() { s0ExtraPts.pop(); renderStep0(); }
+    function s0Reset() {
+        s0ExtraPts = [];
+        document.getElementById('s0DepthSlider').value = 2;
+        s0SetCrit('mse');
+    }
+
+    let s0CoordMap = null;
+    function renderStep0() {
+        const depth = parseInt(document.getElementById('s0DepthSlider').value, 10);
+        const showTrue = document.getElementById('s0ShowTrue').checked;
+        const showSplits = document.getElementById('s0ShowSplits').checked;
+        const showRes = document.getElementById('s0ShowRes').checked;
+        const showExtrap = document.getElementById('s0ShowExtrap').checked;
+
+        document.getElementById('s0DepthBadge').textContent = `depth = ${depth}`;
+        const { trX, trY, teX, teY } = s0GetData();
+        const tree = fitCartTree(trX, trY, { criterion: s0Criterion, maxDepth: depth, minSamplesSplit: 2, minSamplesLeaf: 1 });
+        const stats = getTreeStats(tree);
+
+        const trPred = trX.map(x => predictTree(tree, x));
+        const tePred = teX.map(x => predictTree(tree, x));
+        const trM = calcMetrics(trY, trPred);
+        const teM = calcMetrics(teY, tePred);
+
+        document.getElementById('s0TrainR2').textContent = trM.r2.toFixed(3);
+        document.getElementById('s0TrainRMSE').textContent = `RMSE: ${trM.rmse.toFixed(2)}%`;
+        document.getElementById('s0TestR2').textContent = teM.r2.toFixed(3);
+        document.getElementById('s0TestRMSE').textContent = `RMSE: ${teM.rmse.toFixed(2)}%`;
+        document.getElementById('s0Leaves').textContent = stats.leaves;
+        document.getElementById('s0ActualDepth').textContent = `實深: ${stats.depth}`;
+
+        const badge = document.getElementById('s0StateBadge');
+        if (depth === 1) {
+            badge.className = 'text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+            badge.textContent = '🟠 樹太淺（欠擬合）';
+        } else if (depth >= 5) {
+            badge.className = 'text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800';
+            badge.textContent = '🔴 樹太深（過擬合雜訊）';
+        } else {
+            badge.className = 'text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+            badge.textContent = '🟢 複雜度平衡';
+        }
+
+        const canvas = document.getElementById('s0Canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const pad = { l: 52, r: 22, t: 20, b: 42 };
+        const xMin = showExtrap ? 120 : 146;
+        const xMax = showExtrap ? 280 : 254;
+        const xTicks = showExtrap ? [120, 150, 180, 200, 220, 250, 280] : [150, 175, 200, 225, 250];
+        const yMin = 64, yMax = 98;
+        const { x2p, y2p } = drawGridAxes(ctx, pad, canvas.width, canvas.height, xMin, xMax, yMin, yMax, xTicks, [65, 70, 75, 80, 85, 90, 95], 'Temperature (°C)', 'Yield (%)');
+        s0CoordMap = { pad, W: canvas.width, H: canvas.height, xMin, xMax, yMin, yMax };
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(pad.l, pad.t, canvas.width - pad.l - pad.r, canvas.height - pad.t - pad.b); ctx.clip();
+
+        // Extrapolation shaded zone
+        if (showExtrap) {
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.08)';
+            ctx.fillRect(pad.l, pad.t, x2p(150) - pad.l, canvas.height - pad.t - pad.b);
+            ctx.fillRect(x2p(250), pad.t, canvas.width - pad.r - x2p(250), canvas.height - pad.t - pad.b);
+            ctx.fillStyle = '#be123c';
+            ctx.font = 'bold 11px Noto Sans TC, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('⚠️ 域外 (水平死線!)', (pad.l + x2p(150)) / 2, pad.t + 16);
+            ctx.fillText('⚠️ 域外 (無法外推!)', (x2p(250) + canvas.width - pad.r) / 2, pad.t + 16);
+        }
+
+        // Split dashed vertical lines
+        if (showSplits) {
+            ctx.strokeStyle = 'rgba(2, 132, 199, 0.42)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([5, 4]);
+            stats.splits.forEach(sp => {
+                const px = x2p(sp.th);
+                ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, canvas.height - pad.b); ctx.stroke();
+            });
+            ctx.setLineDash([]);
+        }
+
+        // True curve
+        if (showTrue) {
+            ctx.strokeStyle = '#16a34a';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            for (let t = xMin; t <= xMax; t += 0.8) {
+                const px = x2p(t), py = y2p(s0TrueFn(t));
+                if (t === xMin) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Residuals
+        if (showRes) {
+            ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+            ctx.lineWidth = 1.4;
+            trX.forEach((x, i) => {
+                ctx.beginPath();
+                ctx.moveTo(x2p(x[0]), y2p(trY[i]));
+                ctx.lineTo(x2p(x[0]), y2p(trPred[i]));
+                ctx.stroke();
+            });
+        }
+
+        // Piecewise-constant step prediction
+        ctx.strokeStyle = '#ea580c';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        let prevY = null;
+        for (let t = xMin; t <= xMax; t += 0.35) {
+            const pred = predictTree(tree, [t]);
+            const px = x2p(t), py = y2p(pred);
+            if (prevY === null) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+            prevY = pred;
+        }
+        ctx.stroke();
+
+        // Data points
+        trX.forEach((x, i) => {
+            const isExtra = i >= S0_BASE_T.length - S0_TEST_SET.size;
+            ctx.beginPath();
+            ctx.arc(x2p(x[0]), y2p(trY[i]), isExtra ? 6.2 : 5.0, 0, Math.PI * 2);
+            ctx.fillStyle = isExtra ? '#9333ea' : '#2563eb';
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+        });
+        teX.forEach((x, i) => {
+            ctx.beginPath();
+            ctx.arc(x2p(x[0]), y2p(teY[i]), 5.4, 0, Math.PI * 2);
+            ctx.fillStyle = '#e11d48';
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+        });
+        ctx.restore();
+
+        // Render live SVG tree
+        document.getElementById('s0TreeSvgWrap').innerHTML = renderTreeSvg(tree, {
+            maxDisplayDepth: 3,
+            featNames: ['T'],
+            fmtVal: (_, v) => `${v.toFixed(1)}°C`,
+            width: 500,
+            height: 225
+        });
+
+        // Dynamic insight box
+        const box = document.getElementById('s0InsightBox');
+        if (showExtrap) {
+            box.innerHTML = `<strong>🚨 觀察外推區！</strong>在 $150^\\circ\\text{C}$ 以下與 $250^\\circ\\text{C}$ 以上，橘色預測線徹底變成<strong>水平死線</strong>！決策樹只能重複邊界葉節點常數，<strong>絕不能用於域外外推</strong>！`;
+        } else if (s0ExtraPts.length > 0 && s0Criterion === 'mae') {
+            box.innerHTML = `<strong>🛡️ MAE 中位數發威！</strong>面對紫色異常突波點，改用 <code>criterion='absolute_error'</code> 以<strong>中位數</strong>作為葉節點輸出，階梯線幾乎不受離群點拉偏！試切回 MSE 比較差異！`;
+        } else if (depth === 1) {
+            box.innerHTML = `<strong>🌱 欠擬合 (depth=1)：</strong>整棵樹僅切 1 刀分成 2 個大階梯（Test RMSE = <strong>${teM.rmse.toFixed(2)}%</strong>），偏差太大。試把滑桿拉高到 <code>depth = 3</code>！`;
+        } else if (depth >= 5) {
+            box.innerHTML = `<strong>🌳 過擬合 (depth=${depth})：</strong>樹長出 <strong>${stats.leaves} 個細碎階梯</strong>（Train $R^2$ = <strong>${trM.r2.toFixed(3)}</strong>），開始硬追訓練雜訊甚至單點尖峰，測試誤差反而回升！`;
+        } else {
+            box.innerHTML = `<strong>🎯 黃金平衡 (depth=${depth})：</strong>僅用 <strong>${stats.leaves} 個階梯區域</strong>即捕捉曲線主體（Test $R^2$ = <strong>${teM.r2.toFixed(3)}</strong>），可同時對應右上方簡潔的 IF-THEN 樹狀規則！`;
+        }
+        if (window.renderMathInElement) {
+            renderMathInElement(box, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+        }
+    }
+
+    // Step 0 click canvas to add training point
+    document.getElementById('s0Canvas').addEventListener('click', (ev) => {
+        if (!s0CoordMap) return;
+        const rect = ev.target.getBoundingClientRect();
+        const cx = (ev.clientX - rect.left) * (ev.target.width / rect.width);
+        const cy = (ev.clientY - rect.top) * (ev.target.height / rect.height);
+        const { pad, W, H, xMin, xMax, yMin, yMax } = s0CoordMap;
+        if (cx < pad.l || cx > W - pad.r || cy < pad.t || cy > H - pad.b) return;
+        const t = xMin + ((cx - pad.l) / (W - pad.l - pad.r)) * (xMax - xMin);
+        const y = yMin + ((H - pad.b - cy) / (H - pad.t - pad.b)) * (yMax - yMin);
+        s0ExtraPts.push({ t, y });
+        renderStep0();
+    });
+
+    // =========================================================================
+    // 4. STEP 1: 找刀魔術 — MSE 分裂準則與雜質減少量 ΔI 掃描
+    // =========================================================================
+    const S1_DATASETS = [
+        {
+            name: '催化跳升曲線',
+            pts: [
+                [154, 75.2], [160, 76.4], [167, 77.1], [174, 78.3], [181, 79.0], [187, 79.8],
+                [195, 88.6], [202, 89.8], [210, 91.2], [218, 92.1], [227, 92.5], [235, 91.8], [242, 91.0]
+            ]
+        },
+        {
+            name: '高溫副反應衰減',
+            pts: [
+                [155, 76.0], [163, 79.2], [171, 82.8], [179, 86.1], [188, 89.5], [196, 91.6],
+                [205, 92.3], [214, 91.4], [223, 88.2], [231, 83.5], [238, 79.1], [245, 75.4]
+            ]
+        }
+    ];
+    let s1DataIdx = 0;
+    let s1ScanTimer = null;
+
+    function s1EvalSplit(pts, s) {
+        const yAll = pts.map(p => p[1]);
+        const pMean = mean(yAll);
+        const pMse = nodeImpurity(yAll, 'mse');
+        const L = pts.filter(p => p[0] <= s).map(p => p[1]);
+        const R = pts.filter(p => p[0] > s).map(p => p[1]);
+        if (!L.length || !R.length) {
+            return { valid: false, n: pts.length, pMean, pMse, nL: L.length, nR: R.length, yL: 0, yR: 0, mseL: 0, mseR: 0, weightedMse: pMse, gain: 0 };
+        }
+        const yL = mean(L), yR = mean(R);
+        const mseL = nodeImpurity(L, 'mse'), mseR = nodeImpurity(R, 'mse');
+        const weightedMse = (L.length / pts.length) * mseL + (R.length / pts.length) * mseR;
+        return { valid: true, n: pts.length, pMean, pMse, nL: L.length, nR: R.length, yL, yR, mseL, mseR, weightedMse, gain: pMse - weightedMse };
+    }
+
+    function s1FindOptimal(pts) {
+        let bestS = 190, bestGain = -1;
+        for (let i = 0; i < pts.length - 1; i++) {
+            const mid = 0.5 * (pts[i][0] + pts[i + 1][0]);
+            const res = s1EvalSplit(pts, mid);
+            if (res.gain > bestGain) { bestGain = res.gain; bestS = mid; }
+        }
+        return { bestS, bestGain };
+    }
+
+    function s1JumpOptimal() {
+        const pts = S1_DATASETS[s1DataIdx].pts;
+        const { bestS } = s1FindOptimal(pts);
+        document.getElementById('s1SplitSlider').value = Math.round(bestS);
+        renderStep1();
+    }
+
+    function s1SwitchDataset() {
+        s1DataIdx = (s1DataIdx + 1) % S1_DATASETS.length;
+        document.getElementById('s1DataBtn').textContent = `🔄 切換範例：${S1_DATASETS[s1DataIdx].name}`;
+        renderStep1();
+    }
+
+    function s1ToggleScan() {
+        const btn = document.getElementById('s1ScanBtn');
+        if (s1ScanTimer) {
+            clearInterval(s1ScanTimer);
+            s1ScanTimer = null;
+            btn.textContent = '▶ 自動掃描全部切點';
+            return;
+        }
+        const slider = document.getElementById('s1SplitSlider');
+        let cur = 158;
+        btn.textContent = '⏸ 停止掃描';
+        s1ScanTimer = setInterval(() => {
+            cur += 2;
+            if (cur > 242) {
+                clearInterval(s1ScanTimer);
+                s1ScanTimer = null;
+                btn.textContent = '▶ 自動掃描全部切點';
+                s1JumpOptimal();
+                return;
+            }
+            slider.value = cur;
+            renderStep1();
+        }, 70);
+    }
+
+    function renderStep1() {
+        const pts = S1_DATASETS[s1DataIdx].pts;
+        const s = parseFloat(document.getElementById('s1SplitSlider').value);
+        document.getElementById('s1SplitBadge').textContent = `s = ${s.toFixed(1)} °C`;
+
+        const res = s1EvalSplit(pts, s);
+        const { bestS, bestGain } = s1FindOptimal(pts);
+        const isNearBest = Math.abs(res.gain - bestGain) < 0.05 && res.valid;
+
+        document.getElementById('s1BestInfo').textContent = `最佳 s* = ${bestS.toFixed(1)}°C (ΔI* = ${bestGain.toFixed(2)})`;
+        const hitBadge = document.getElementById('s1HitBadge');
+        if (isNearBest) {
+            hitBadge.className = 'text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+            hitBadge.textContent = '⭐ 命中黃金最佳切點！';
+        } else {
+            hitBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+            hitBadge.textContent = `距最佳還差 ΔI = ${(bestGain - res.gain).toFixed(2)}`;
+        }
+
+        // Canvas A: Split view
+        const c1 = document.getElementById('s1CutCanvas');
+        const ctx1 = c1.getContext('2d');
+        ctx1.clearRect(0, 0, c1.width, c1.height);
+        const pad1 = { l: 50, r: 18, t: 20, b: 38 };
+        const { x2p: x2p1, y2p: y2p1 } = drawGridAxes(ctx1, pad1, c1.width, c1.height, 148, 252, 70, 96, [150, 175, 200, 225, 250], [70, 75, 80, 85, 90, 95], 'Temperature (°C)', 'Yield (%)');
+
+        // Shaded regions
+        const sx = x2p1(s);
+        ctx1.fillStyle = 'rgba(37, 99, 235, 0.08)';
+        ctx1.fillRect(pad1.l, pad1.t, sx - pad1.l, c1.height - pad1.t - pad1.b);
+        ctx1.fillStyle = 'rgba(234, 88, 12, 0.08)';
+        ctx1.fillRect(sx, pad1.t, c1.width - pad1.r - sx, c1.height - pad1.t - pad1.b);
+
+        // Left & Right mean horizontal lines + residual segments
+        if (res.valid) {
+            ctx1.strokeStyle = '#2563eb'; ctx1.lineWidth = 3;
+            ctx1.beginPath(); ctx1.moveTo(pad1.l, y2p1(res.yL)); ctx1.lineTo(sx, y2p1(res.yL)); ctx1.stroke();
+            ctx1.strokeStyle = '#ea580c'; ctx1.lineWidth = 3;
+            ctx1.beginPath(); ctx1.moveTo(sx, y2p1(res.yR)); ctx1.lineTo(c1.width - pad1.r, y2p1(res.yR)); ctx1.stroke();
+
+            ctx1.lineWidth = 1.6;
+            ctx1.setLineDash([3, 3]);
+            pts.forEach(([x, y]) => {
+                const isL = x <= s;
+                ctx1.strokeStyle = isL ? 'rgba(37,99,235,0.65)' : 'rgba(234,88,12,0.65)';
+                ctx1.beginPath();
+                ctx1.moveTo(x2p1(x), y2p1(y));
+                ctx1.lineTo(x2p1(x), y2p1(isL ? res.yL : res.yR));
+                ctx1.stroke();
+            });
+            ctx1.setLineDash([]);
+        }
+
+        // Split vertical knife line
+        ctx1.strokeStyle = '#e11d48'; ctx1.lineWidth = 2.6;
+        ctx1.beginPath(); ctx1.moveTo(sx, pad1.t); ctx1.lineTo(sx, c1.height - pad1.b); ctx1.stroke();
+
+        // Data points
+        pts.forEach(([x, y]) => {
+            const isL = x <= s;
+            ctx1.beginPath();
+            ctx1.arc(x2p1(x), y2p1(y), 5.8, 0, Math.PI * 2);
+            ctx1.fillStyle = isL ? '#2563eb' : '#ea580c';
+            ctx1.fill();
+            ctx1.strokeStyle = '#0f172a'; ctx1.lineWidth = 1.3; ctx1.stroke();
+        });
+
+        // Labels on canvas
+        if (res.valid) {
+            ctx1.font = 'bold 11.5px JetBrains Mono, monospace';
+            ctx1.fillStyle = '#1d4ed8'; ctx1.textAlign = 'left';
+            ctx1.fillText(`ȳ_L = ${res.yL.toFixed(1)}% (MSE=${res.mseL.toFixed(1)})`, pad1.l + 8, pad1.t + 16);
+            ctx1.fillStyle = '#c2410c'; ctx1.textAlign = 'right';
+            ctx1.fillText(`ȳ_R = ${res.yR.toFixed(1)}% (MSE=${res.mseR.toFixed(1)})`, c1.width - pad1.r - 8, pad1.t + 16);
+        }
+
+        // Canvas B: Impurity reduction scan curve ΔI(s)
+        const c2 = document.getElementById('s1CurveCanvas');
+        const ctx2 = c2.getContext('2d');
+        ctx2.clearRect(0, 0, c2.width, c2.height);
+        const pad2 = { l: 52, r: 18, t: 20, b: 38 };
+        const yTop = Math.ceil((bestGain + 4) / 5) * 5;
+        const yTicks2 = [];
+        for (let v = 0; v <= yTop; v += Math.max(5, Math.round(yTop / 5))) yTicks2.push(v);
+        const { x2p: x2p2, y2p: y2p2 } = drawGridAxes(ctx2, pad2, c2.width, c2.height, 148, 252, 0, yTop, [150, 175, 200, 225, 250], yTicks2, 'Candidate Split Temperature s (°C)', 'Impurity Reduction ΔI(s)');
+
+        // Scan curve
+        ctx2.strokeStyle = '#059669'; ctx2.lineWidth = 2.8;
+        ctx2.beginPath();
+        let started = false;
+        for (let t = 152; t <= 248; t += 1) {
+            const g = s1EvalSplit(pts, t).gain;
+            const px = x2p2(t), py = y2p2(g);
+            if (!started) { ctx2.moveTo(px, py); started = true; } else ctx2.lineTo(px, py);
+        }
+        ctx2.stroke();
+
+        // Fill under curve
+        ctx2.lineTo(x2p2(248), c2.height - pad2.b);
+        ctx2.lineTo(x2p2(152), c2.height - pad2.b);
+        ctx2.closePath();
+        ctx2.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        ctx2.fill();
+
+        // Optimal star marker
+        ctx2.strokeStyle = '#059669'; ctx2.lineWidth = 1.6; ctx2.setLineDash([5, 4]);
+        ctx2.beginPath(); ctx2.moveTo(x2p2(bestS), pad2.t); ctx2.lineTo(x2p2(bestS), c2.height - pad2.b); ctx2.stroke();
+        ctx2.setLineDash([]);
+        ctx2.beginPath(); ctx2.arc(x2p2(bestS), y2p2(bestGain), 7, 0, Math.PI * 2);
+        ctx2.fillStyle = '#f59e0b'; ctx2.fill(); ctx2.strokeStyle = '#0f3460'; ctx2.lineWidth = 2; ctx2.stroke();
+        ctx2.fillStyle = '#047857'; ctx2.font = 'bold 11.5px Noto Sans TC, sans-serif'; ctx2.textAlign = 'center';
+        ctx2.fillText(`★ 最佳 s*=${bestS.toFixed(1)}°C`, Math.min(c2.width - 75, Math.max(pad2.l + 65, x2p2(bestS))), Math.max(pad2.t + 16, y2p2(bestGain) - 12));
+
+        // Current slider dot
+        ctx2.beginPath(); ctx2.arc(x2p2(s), y2p2(res.gain), 6.5, 0, Math.PI * 2);
+        ctx2.fillStyle = '#e11d48'; ctx2.fill(); ctx2.strokeStyle = '#ffffff'; ctx2.lineWidth = 2; ctx2.stroke();
+
+        // Live algebraic breakdown cards
+        document.getElementById('s1ParentStat').innerHTML = `N = ${res.n} · ȳ = ${res.pMean.toFixed(2)}%<br>MSE(父) = <strong>${res.pMse.toFixed(2)}</strong>`;
+        document.getElementById('s1LeftStat').innerHTML = res.valid
+            ? `N_L = ${res.nL} · ȳ_L = ${res.yL.toFixed(2)}%<br>MSE_L = <strong>${res.mseL.toFixed(2)}</strong>`
+            : `N_L = 0（此側無樣本）`;
+        document.getElementById('s1RightStat').innerHTML = res.valid
+            ? `N_R = ${res.nR} · ȳ_R = ${res.yR.toFixed(2)}%<br>MSE_R = <strong>${res.mseR.toFixed(2)}</strong>`
+            : `N_R = 0（此側無樣本）`;
+        const pctDrop = res.pMse > 0 ? (res.gain / res.pMse) * 100 : 0;
+        document.getElementById('s1GainStat').innerHTML = `ΔI = ${res.pMse.toFixed(2)} − ${res.weightedMse.toFixed(2)} = <strong>${res.gain.toFixed(2)}</strong><br>雜質一口氣下降 <strong>${pctDrop.toFixed(1)}%</strong>！`;
+    }
+
+    // =========================================================================
+    // 5. STEP 2: 2D 正交分割與決策樹同步生長 + 免標準化實測
+    // =========================================================================
+    const S2_X_RAW = REAL_DT_DATA.trIdx.map(i => [REAL_DT_DATA.X[i][0], REAL_DT_DATA.X[i][1]]);
+    const S2_Y_RAW = REAL_DT_DATA.trIdx.map(i => REAL_DT_DATA.y[i]);
+    let s2Step = 3;
+    let s2Unit = 'C'; // 'C', 'K', 'M'
+    let s2Probe = [225.0, 4.2];
+    let s2PlayTimer = null;
+    let s2CoordMap = null;
+
+    function s2TransformT(tC) {
+        if (s2Unit === 'K') return tC + 273.15;
+        if (s2Unit === 'M') return tC * 1000;
+        return tC;
+    }
+    function s2UnitLabel() {
+        if (s2Unit === 'K') return 'K';
+        if (s2Unit === 'M') return 'm°C (×1000)';
+        return '°C';
+    }
+    function s2FormatT(tC) {
+        const v = s2TransformT(tC);
+        if (s2Unit === 'M') return `${Math.round(v).toLocaleString()}`;
+        return `${v.toFixed(1)}${s2Unit === 'K' ? 'K' : '°C'}`;
+    }
+
+    function s2SetStep(k) {
+        s2Step = Math.max(0, Math.min(6, k));
+        renderStep2();
+    }
+    function s2Delta(d) { s2SetStep(s2Step + d); }
+
+    function s2TogglePlay() {
+        const btn = document.getElementById('s2PlayBtn');
+        if (s2PlayTimer) {
+            clearInterval(s2PlayTimer);
+            s2PlayTimer = null;
+            btn.textContent = '▶ 自動播放';
+            return;
+        }
+        s2Step = 0;
+        renderStep2();
+        btn.textContent = '⏸ 暫停播放';
+        s2PlayTimer = setInterval(() => {
+            if (s2Step >= 6) {
+                clearInterval(s2PlayTimer);
+                s2PlayTimer = null;
+                btn.textContent = '▶ 自動播放';
+                return;
+            }
+            s2Step++;
+            renderStep2();
+        }, 1150);
+    }
+
+    function s2SetUnit(u) {
+        s2Unit = u;
+        ['C', 'K', 'M'].forEach(k => {
+            document.getElementById('s2Unit' + k).className = k === u
+                ? 'px-2.5 py-1.5 rounded-lg bg-[#0F3460] text-white text-xs font-bold'
+                : 'px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-bold';
+        });
+        renderStep2();
+    }
+
+    function renderStep2() {
+        const built = fitCartBestFirst(S2_X_RAW, S2_Y_RAW, s2Step, { criterion: 'mse', minSamplesLeaf: 4, maxDepth: 4 });
+        const { root, leaves, history } = built;
+
+        const preds = S2_X_RAW.map(x => predictTree(root, x));
+        const m = calcMetrics(S2_Y_RAW, preds);
+        document.getElementById('s2StepBadge').textContent = `Split ${history.length} / 6 (${leaves.length} 葉區域)`;
+        document.getElementById('s2MetricsBadge').textContent = `Train R² = ${m.r2.toFixed(4)} | RMSE = ${m.rmse.toFixed(2)}%`;
+
+        // Scale invariance banner
+        const banner = document.getElementById('s2ScaleBanner');
+        if (s2Unit === 'C') {
+            banner.className = 'mb-4 text-xs rounded-xl p-3 border bg-sky-50 border-sky-200 text-sky-950 leading-relaxed';
+            banner.innerHTML = `<strong>📐 軸平行正交切割：</strong>CART 每次只選 1 個特徵（溫度 $T$ 或壓力 $P$ ）切出一刀垂直或水平直線。試點擊右上方 <strong>「Kelvin (+273)」</strong> 或 <strong>「×1000 倍」</strong>，驗證為何決策樹<strong>完全不需要特徵標準化</strong>！`;
+        } else {
+            banner.className = 'mb-4 text-xs rounded-xl p-3 border bg-emerald-50 border-emerald-300 text-emerald-950 leading-relaxed';
+            banner.innerHTML = `<strong>✅ 尺度不變性驗證成功（目前溫度單位：${s2UnitLabel()}）！</strong>儘管溫度數值已大幅改變（根節點閾值改標為 <code>${s2FormatT(root.l ? root.th : 190.8)}</code>），但因為樹分裂僅看<strong>單一變數的數值大小順序</strong>，所有矩形切塊、樣本歸屬、預測產率與 <strong>Train $R^2$ = ${m.r2.toFixed(4)}</strong> <strong>100% 紋風不動</strong>！`;
+        }
+        if (window.renderMathInElement) {
+            renderMathInElement(banner, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+        }
+
+        // Trace current probe on tree
+        const tr = traceTreePath(root, s2Probe);
+
+        // Draw 2D map
+        const canvas = document.getElementById('s2MapCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const pad = { l: 52, r: 20, t: 18, b: 42 };
+        const xTicks = [150, 175, 200, 225, 250];
+        const yTicks = [1, 2, 3, 4, 5];
+        const { x2p, y2p } = drawGridAxes(
+            ctx, pad, canvas.width, canvas.height, 150, 250, 1, 5, xTicks, yTicks,
+            `Temperature (${s2UnitLabel()})`, 'Pressure (bar)',
+            v => s2Unit === 'M' ? `${(v).toFixed(0)}k` : (s2Unit === 'K' ? `${(v + 273.15).toFixed(0)}` : String(v))
+        );
+        s2CoordMap = { pad, W: canvas.width, H: canvas.height };
+
+        // Paint each rectangular leaf region
+        leaves.forEach(lf => {
+            const [[t0, t1], [p0, p1]] = lf.bounds;
+            const rx = x2p(t0), ry = y2p(p1);
+            const rw = x2p(t1) - x2p(t0), rh = y2p(p0) - y2p(p1);
+            const isHoverLeaf = tr.leaf && tr.leaf.id === lf.id;
+            ctx.fillStyle = yieldToColor(lf.v, isHoverLeaf ? 0.62 : 0.36);
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeStyle = isHoverLeaf ? '#059669' : '#0f3460';
+            ctx.lineWidth = isHoverLeaf ? 3.2 : 1.5;
+            ctx.strokeRect(rx, ry, rw, rh);
+        });
+
+        // Highlight latest split line
+        if (history.length > 0) {
+            const last = history[history.length - 1];
+            const [[t0, t1], [p0, p1]] = last.node.bounds;
+            ctx.strokeStyle = '#e11d48';
+            ctx.lineWidth = 3.5;
+            ctx.setLineDash([7, 4]);
+            ctx.beginPath();
+            if (last.feature === 0) {
+                ctx.moveTo(x2p(last.threshold), y2p(p1));
+                ctx.lineTo(x2p(last.threshold), y2p(p0));
+            } else {
+                ctx.moveTo(x2p(t0), y2p(last.threshold));
+                ctx.lineTo(x2p(t1), y2p(last.threshold));
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Draw training samples
+        S2_X_RAW.forEach(([t, p], i) => {
+            ctx.beginPath();
+            ctx.arc(x2p(t), y2p(p), 4.2, 0, Math.PI * 2);
+            ctx.fillStyle = yieldToColor(S2_Y_RAW[i], 0.95);
+            ctx.fill();
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+        });
+
+        // Draw crisp semi-transparent pill labels on top of samples
+        leaves.forEach(lf => {
+            const [[t0, t1], [p0, p1]] = lf.bounds;
+            const rx = x2p(t0), ry = y2p(p1);
+            const rw = x2p(t1) - x2p(t0), rh = y2p(p0) - y2p(p1);
+            if (rw > 48 && rh > 34) {
+                const cx = rx + rw / 2, cy = ry + rh / 2;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+                ctx.strokeStyle = 'rgba(15, 52, 96, 0.32)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.roundRect(cx - 28, cy - 14, 56, 29, 6);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 12px JetBrains Mono, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${lf.v.toFixed(1)}%`, cx, cy - 1);
+                ctx.fillStyle = '#475569';
+                ctx.font = 'bold 9.5px Noto Sans TC, sans-serif';
+                ctx.fillText(`n=${lf.n}`, cx, cy + 11);
+            }
+        });
+
+        // Draw probe crosshair
+        const px = x2p(s2Probe[0]), py = y2p(s2Probe[1]);
+        ctx.strokeStyle = '#047857'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px - 10, py); ctx.lineTo(px + 10, py); ctx.moveTo(px, py - 10); ctx.lineTo(px, py + 10); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#10b981'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+
+        // Hover readout
+        document.getElementById('s2HoverBadge').textContent = `探針：T=${s2FormatT(s2Probe[0])}, P=${s2Probe[1].toFixed(2)} bar → 預測產率 ${tr.pred.toFixed(2)}%`;
+
+        // Render synchronized tree SVG
+        document.getElementById('s2TreeSvgWrap').innerHTML = renderTreeSvg(root, {
+            maxDisplayDepth: 4,
+            featNames: ['T', 'P'],
+            fmtVal: (f, v) => f === 0 ? s2FormatT(v) : `${v.toFixed(2)}`,
+            highlightIds: tr.visitedIds,
+            latestSplitOrder: history.length,
+            width: 560,
+            height: 295
+        });
+
+        // Rule chain text
+        const latestStr = history.length === 0
+            ? '【起點】尚未分裂，整張地圖為單一根節點，預測全體平均值 84.67%。請按「⏩ 執行下一刀分裂」！'
+            : `【最新第 ${history.length} 刀】切分條件：${history[history.length - 1].feature === 0 ? 'T ≤ ' + s2FormatT(history[history.length - 1].threshold) : 'P ≤ ' + history[history.length - 1].threshold.toFixed(2) + ' bar'}（雜質降幅 ΔI = ${history[history.length - 1].gain.toFixed(2)}）`;
+        const pathConds = tr.steps.filter(st => !st.isLeaf).map(st => {
+            const name = st.feature === 0 ? 'T' : 'P';
+            const thStr = st.feature === 0 ? s2FormatT(st.threshold) : `${st.threshold.toFixed(2)} bar`;
+            return `${name} ${st.goLeft ? '≤' : '>'} ${thStr}`;
+        });
+        const pathLine = pathConds.length
+            ? `IF  ${pathConds.join('  AND  ')}\n→   預測產率 ŷ = ${tr.pred.toFixed(2)}% (葉節點 n = ${tr.leaf.n})`
+            : `Root 葉節點（無條件） → 預測產率 ŷ = ${tr.pred.toFixed(2)}%`;
+        document.getElementById('s2RuleLog').textContent = `${latestStr}\n──────────────────────────────────────\n${pathLine}`;
+    }
+
+    function s2UpdateProbeFromEvent(ev) {
+        if (!s2CoordMap) return;
+        const rect = ev.target.getBoundingClientRect();
+        const cx = (ev.clientX - rect.left) * (ev.target.width / rect.width);
+        const cy = (ev.clientY - rect.top) * (ev.target.height / rect.height);
+        const { pad, W, H } = s2CoordMap;
+        if (cx < pad.l || cx > W - pad.r || cy < pad.t || cy > H - pad.b) return;
+        const t = 150 + ((cx - pad.l) / (W - pad.l - pad.r)) * 100;
+        const p = 1 + ((H - pad.b - cy) / (H - pad.t - pad.b)) * 4;
+        s2Probe = [Math.max(150, Math.min(250, t)), Math.max(1, Math.min(5, p))];
+        renderStep2();
+    }
+    document.getElementById('s2MapCanvas').addEventListener('mousemove', s2UpdateProbeFromEvent);
+    document.getElementById('s2MapCanvas').addEventListener('click', s2UpdateProbeFromEvent);
+
+    // =========================================================================
+    // 6. STEP 3: 剪枝調參實驗室 — 預剪枝 3 參數 & 真實 CCP 後剪枝曲線
+    // =========================================================================
+    const S3_TR_X = REAL_DT_DATA.trIdx.map(i => REAL_DT_DATA.X[i]);
+    const S3_TR_Y = REAL_DT_DATA.trIdx.map(i => REAL_DT_DATA.y[i]);
+    const S3_TE_X = REAL_DT_DATA.teIdx.map(i => REAL_DT_DATA.X[i]);
+    const S3_TE_Y = REAL_DT_DATA.teIdx.map(i => REAL_DT_DATA.y[i]);
+
+    function s3LoadPreset(mode) {
+        if (mode === 'A') {
+            document.getElementById('s3DepthSlider').value = 12;
+            document.getElementById('s3SplitSlider').value = 2;
+            document.getElementById('s3LeafSlider').value = 1;
+        } else if (mode === 'B') {
+            document.getElementById('s3DepthSlider').value = 5;
+            document.getElementById('s3SplitSlider').value = 10;
+            document.getElementById('s3LeafSlider').value = 5;
+        } else {
+            document.getElementById('s3DepthSlider').value = 7;
+            document.getElementById('s3SplitSlider').value = 2;
+            document.getElementById('s3LeafSlider').value = 2;
+        }
+        renderStep3Pre();
+    }
+
+    function renderStep3Pre() {
+        const d = parseInt(document.getElementById('s3DepthSlider').value, 10);
+        const s = parseInt(document.getElementById('s3SplitSlider').value, 10);
+        const l = parseInt(document.getElementById('s3LeafSlider').value, 10);
+        document.getElementById('s3DepthVal').textContent = d >= 12 ? 'None(12)' : String(d);
+        document.getElementById('s3SplitVal').textContent = String(s);
+        document.getElementById('s3LeafVal').textContent = String(l);
+
+        const tree = fitCartTree(S3_TR_X, S3_TR_Y, {
+            criterion: 'mse',
+            maxDepth: d >= 12 ? 99 : d,
+            minSamplesSplit: s,
+            minSamplesLeaf: l
+        });
+        const st = getTreeStats(tree);
+        const trPred = S3_TR_X.map(x => predictTree(tree, x));
+        const tePred = S3_TE_X.map(x => predictTree(tree, x));
+        const trM = calcMetrics(S3_TR_Y, trPred);
+        const teM = calcMetrics(S3_TE_Y, tePred);
+
+        document.getElementById('s3KpiDepth').textContent = st.depth;
+        document.getElementById('s3KpiLeaves').textContent = st.leaves;
+        document.getElementById('s3KpiTrain').textContent = trM.r2.toFixed(4);
+        document.getElementById('s3KpiTest').textContent = teM.r2.toFixed(4);
+
+        // Parity Plot
+        const canvas = document.getElementById('s3ParityCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const pad = { l: 50, r: 18, t: 18, b: 38 };
+        const { x2p, y2p } = drawGridAxes(ctx, pad, canvas.width, canvas.height, 70, 97, 70, 97, [70, 75, 80, 85, 90, 95], [70, 75, 80, 85, 90, 95], 'Actual Yield (%)', 'Predicted Yield (%)');
+
+        // 45-deg line
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(x2p(70), y2p(70)); ctx.lineTo(x2p(97), y2p(97)); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Train blue dots
+        S3_TR_Y.forEach((y, i) => {
+            ctx.beginPath(); ctx.arc(x2p(y), y2p(trPred[i]), 3.8, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(37, 99, 235, 0.58)'; ctx.fill();
+        });
+        // Test red dots
+        S3_TE_Y.forEach((y, i) => {
+            ctx.beginPath(); ctx.arc(x2p(y), y2p(tePred[i]), 5.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#e11d48'; ctx.fill(); ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.1; ctx.stroke();
+        });
+
+        // Legend
+        ctx.fillStyle = '#2563eb'; ctx.font = 'bold 11px Noto Sans TC, sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(`● 訓練集 (n=70, RMSE=${trM.rmse.toFixed(2)}%)`, pad.l + 8, pad.t + 16);
+        ctx.fillStyle = '#e11d48';
+        ctx.fillText(`● 測試集 (n=30, RMSE=${teM.rmse.toFixed(2)}%)`, pad.l + 8, pad.t + 32);
+
+        // Diagnostic box
+        const box = document.getElementById('s3DiagBox');
+        if (st.leaves >= 55) {
+            box.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-rose-50 border-rose-300 text-rose-900';
+            box.innerHTML = `<strong>🔴 結構過度膨脹（類似模型 A）！</strong>僅 70 筆訓練樣本就長出 <strong>${st.leaves} 個葉節點</strong>（Train $R^2$ = ${trM.r2.toFixed(4)}、RMSE = ${trM.rmse.toFixed(2)}%），幾乎每筆樣本獨佔一葉死背雜訊，結構脆弱！`;
+        } else if (st.leaves <= 12 || teM.r2 < 0.82) {
+            box.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+            box.innerHTML = `<strong>🟠 過度剪枝導致欠擬合（類似模型 B）！</strong>葉節點僅剩 <strong>${st.leaves} 個</strong>，可見上圖紅點排成少數幾條「水平線」，測試 $R^2$ 滑落至 <strong>${teM.r2.toFixed(4)}</strong>（RMSE = ${teM.rmse.toFixed(2)}%）！`;
+        } else {
+            box.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-emerald-50 border-emerald-300 text-emerald-950';
+            box.innerHTML = `<strong>🟢 優良平衡區間！</strong>葉節點精簡至 <strong>${st.leaves} 個</strong>（較無限制樹精簡 ${Math.round((1 - st.leaves / 68) * 100)}%），同時維持高測試精度（Test $R^2$ = <strong>${teM.r2.toFixed(4)}</strong>、RMSE = <strong>${teM.rmse.toFixed(2)}%</strong>）！`;
+        }
+        if (window.renderMathInElement) {
+            renderMathInElement(box, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+        }
+    }
+
+    // Experiment B: Real CCP Path
+    const CCP_DATA = REAL_DT_DATA.ccpPath;
+    const CCP_BEST_IDX = CCP_DATA.reduce((bestI, item, i, arr) => item.teR2 > arr[bestI].teR2 ? i : bestI, 0);
+
+    function s3JumpBestCcp() {
+        document.getElementById('s3AlphaIdxSlider').value = CCP_BEST_IDX;
+        renderStep3Ccp();
+    }
+
+    function renderStep3Ccp() {
+        const idx = parseInt(document.getElementById('s3AlphaIdxSlider').value, 10);
+        const cur = CCP_DATA[Math.min(CCP_DATA.length - 1, Math.max(0, idx))];
+        const best = CCP_DATA[CCP_BEST_IDX];
+        document.getElementById('s3AlphaBadge').textContent = `α = ${cur.a.toFixed(4)} (Step ${idx + 1}/${CCP_DATA.length})`;
+
+        document.getElementById('s3CcpStats').innerHTML = `
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                <div class="text-[10px] font-bold text-slate-500">殘留樹深</div>
+                <div class="font-mono-code text-lg font-black text-[#0F3460]">${cur.depth}</div>
+            </div>
+            <div class="bg-purple-50 border border-purple-200 rounded-lg p-2">
+                <div class="text-[10px] font-bold text-purple-700">剩餘葉數 |T|</div>
+                <div class="font-mono-code text-lg font-black text-purple-800">${cur.leaves}</div>
+            </div>
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
+                <div class="text-[10px] font-bold text-blue-700">Train R²</div>
+                <div class="font-mono-code text-lg font-black text-blue-900">${cur.trR2.toFixed(4)}</div>
+            </div>
+            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                <div class="text-[10px] font-bold text-emerald-700">Test R²</div>
+                <div class="font-mono-code text-lg font-black text-emerald-800">${cur.teR2.toFixed(4)}</div>
+            </div>`;
+
+        const canvas = document.getElementById('s3CcpCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const pad = { l: 52, r: 18, t: 18, b: 38 };
+        const nPts = CCP_DATA.length;
+        const xTicks = [0, 15, 30, 45, nPts - 1];
+        const { x2p, y2p } = drawGridAxes(
+            ctx, pad, canvas.width, canvas.height, 0, nPts - 1, 0.0, 1.05,
+            xTicks, [0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
+            'Pruning Step Index (Increasing ccp_alpha α →)', 'R² Score',
+            i => CCP_DATA[Math.min(nPts - 1, Math.round(i))].a.toFixed(2)
+        );
+
+        // Best alpha vertical dashed
+        ctx.strokeStyle = '#059669'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(x2p(CCP_BEST_IDX), pad.t); ctx.lineTo(x2p(CCP_BEST_IDX), canvas.height - pad.b); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Train R2 curve
+        ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        CCP_DATA.forEach((d, i) => {
+            const px = x2p(i), py = y2p(Math.max(0, d.trR2));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Test R2 curve
+        ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        CCP_DATA.forEach((d, i) => {
+            const px = x2p(i), py = y2p(Math.max(0, d.teR2));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Best star + crisp white pill label placed cleanly to the left of vertical line
+        ctx.beginPath(); ctx.arc(x2p(CCP_BEST_IDX), y2p(best.teR2), 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f59e0b'; ctx.fill(); ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; ctx.stroke();
+        const lblText = `★ 最佳 α*=${best.a.toFixed(3)} (19葉, R²=${best.teR2.toFixed(3)})`;
+        ctx.font = 'bold 11px Noto Sans TC, sans-serif';
+        const lblW = ctx.measureText(lblText).width + 14;
+        const lblX = x2p(CCP_BEST_IDX) - lblW - 8;
+        const lblY = y2p(best.teR2) + 14;
+        ctx.fillStyle = 'rgba(236, 253, 245, 0.94)';
+        ctx.strokeStyle = '#059669';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(lblX, lblY, lblW, 22, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#047857'; ctx.textAlign = 'left';
+        ctx.fillText(lblText, lblX + 7, lblY + 15);
+
+        // Current slider indicator
+        ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x2p(idx), pad.t); ctx.lineTo(x2p(idx), canvas.height - pad.b); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x2p(idx), y2p(Math.max(0, cur.teR2)), 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#7c3aed'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+
+        // Legend
+        ctx.fillStyle = '#2563eb'; ctx.font = 'bold 11px Noto Sans TC, sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('● Train R² (隨 α 單調下降)', pad.l + 8, canvas.height - pad.b - 26);
+        ctx.fillStyle = '#e11d48';
+        ctx.fillText('● Test R² (先升後降有峰值!)', pad.l + 8, canvas.height - pad.b - 10);
+
+        const ccpBox = document.getElementById('s3CcpInsight');
+        if (idx === CCP_BEST_IDX) {
+            ccpBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-emerald-50 border-emerald-300 text-emerald-950';
+            ccpBox.innerHTML = `<strong>⭐ 命中 CCP 最佳後剪枝點！</strong>當 <code>ccp_alpha = ${cur.a.toFixed(4)}</code> 時，原本 68 葉的龐大大樹被精準剪除 <strong>72% 冗餘分支</strong>（僅剩 <strong>19 葉</strong>、深度 6），測試 $R^2$ 反而衝上 <strong>${cur.teR2.toFixed(4)}</strong>（RMSE = <strong>${cur.teRMSE.toFixed(2)}%</strong>），證明後剪枝能有效克服預剪枝視野受限問題！`;
+        } else if (cur.leaves > 45) {
+            ccpBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-rose-50 border-rose-200 text-rose-900';
+            ccpBox.innerHTML = `<strong>🔴 剪枝不足（目前 ${cur.leaves} 葉）：</strong>懲罰係數 $\\alpha = ${cur.a.toFixed(4)}$ 過小，保留太多記憶雜訊的細碎葉節點。試往右拖曳尋找 Test $R^2$ 峰值！`;
+        } else if (cur.leaves <= 6) {
+            ccpBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+            ccpBox.innerHTML = `<strong>🟠 過度懲罰欠擬合（僅剩 ${cur.leaves} 葉）：</strong>$\\alpha = ${cur.a.toFixed(4)}$ 過大，連關鍵溫度與壓力分支都被剪掉，Test $R^2$ 驟降至 <strong>${cur.teR2.toFixed(4)}</strong>！`;
+        } else {
+            ccpBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-sky-50 border-sky-200 text-sky-950';
+            ccpBox.innerHTML = `<strong>🌿 CCP 剪枝甜蜜帶（目前 ${cur.leaves} 葉、深度 ${cur.depth}）：</strong>大幅削減模型複雜度的同時維持 Test $R^2$ = <strong>${cur.teR2.toFixed(4)}</strong>（RMSE = ${cur.teRMSE.toFixed(2)}%），按右上方「🎯 跳至最佳 $\\alpha^*$」查看頂點！`;
+        }
+        if (window.renderMathInElement) {
+            renderMathInElement(ccpBox, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+        }
+    }
+
+    // =========================================================================
+    // 7. STEP 4: 化工實戰模擬器 — 最佳操作視窗、路徑追蹤與 axis=0 外推防呆
+    // =========================================================================
+    const BEST_TREE = REAL_DT_DATA.bestTree;
+    const S4_CASES = [
+        { t: 180.0, p: 2.50, c: 1.00 },
+        { t: 200.0, p: 3.50, c: 1.50 },
+        { t: 220.0, p: 4.00, c: 1.80 },
+        { t: 170.0, p: 1.50, c: 0.80 },
+        { t: 230.0, p: 4.50, c: 2.00 },
+        { t: 280.0, p: 6.00, c: 2.50 }
+    ];
+    const TRAIN_BOUNDS = {
+        min: [150.0, 1.0, 0.5],
+        max: [250.0, 5.0, 2.0]
+    };
+    const FEAT_FULL = ['Temperature', 'Pressure', 'Catalyst'];
+    const FEAT_UNIT = ['°C', 'bar', 'g'];
+
+    function s4ApplyCase(idx) {
+        const c = S4_CASES[idx];
+        document.getElementById('s4TSlider').value = c.t;
+        document.getElementById('s4PSlider').value = c.p;
+        document.getElementById('s4CSlider').value = c.c;
+        renderStep4();
+    }
+
+    let s4SliceCoord = null;
+    function renderStep4() {
+        const T = parseFloat(document.getElementById('s4TSlider').value);
+        const P = parseFloat(document.getElementById('s4PSlider').value);
+        const C = parseFloat(document.getElementById('s4CSlider').value);
+        document.getElementById('s4TVal').textContent = `${T.toFixed(1)} °C`;
+        document.getElementById('s4PVal').textContent = `${P.toFixed(2)} bar`;
+        document.getElementById('s4CVal').textContent = `${C.toFixed(2)} g`;
+
+        const x = [T, P, C];
+        const tr = traceTreePath(BEST_TREE, x);
+        document.getElementById('s4PredYield').textContent = `${tr.pred.toFixed(2)}%`;
+        document.getElementById('s4LeafMeta').textContent = `命中葉節點訓練樣本：n = ${tr.leaf.n} 筆 · 節點內部 MSE = ${tr.leaf.mse.toFixed(2)}`;
+        const hops = tr.steps.length - 1;
+        document.getElementById('s4DepthHopBadge').textContent = `經過 ${hops} 道關卡`;
+
+        // Extrapolation check (axis=0 vs scalar bug)
+        const viols = [];
+        for (let f = 0; f < 3; f++) {
+            if (x[f] < TRAIN_BOUNDS.min[f] || x[f] > TRAIN_BOUNDS.max[f]) {
+                viols.push(`${FEAT_FULL[f]}=${x[f].toFixed(f === 0 ? 1 : 2)} (訓練域 [${TRAIN_BOUNDS.min[f].toFixed(1)}, ${TRAIN_BOUNDS.max[f].toFixed(1)}])`);
+            }
+        }
+        const globalMax = Math.max(...TRAIN_BOUNDS.max); // ~248.7
+        const globalMin = Math.min(...TRAIN_BOUNDS.min); // ~0.51
+        const scalarMissed = viols.length > 0 && x.every(v => v >= globalMin && v <= globalMax);
+
+        const alertBox = document.getElementById('s4DomainAlert');
+        if (viols.length > 0) {
+            alertBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-rose-50 border-rose-300 text-rose-900';
+            alertBox.innerHTML = `<strong>🚨 逐特徵外推警報 (<code>axis=0</code> 攔截成功)！</strong><br>越界變數：<strong>${viols.join('、')}</strong>。<br>決策樹無法外推，目前仍盲目輸出邊界葉常數 <strong>${tr.pred.toFixed(2)}%</strong>，線上禁止採用！` +
+                (scalarMissed ? `<br><span class="text-rose-700 font-bold">⚠️ 經典 Bug 示範：若漏寫 <code>axis=0</code>，因全局最大值為 ${globalMax.toFixed(1)}，系統竟會誤判全數安全而完全漏報！</span>` : '');
+        } else if (T >= 205 && T <= 220 && P >= 4.5 && P <= 4.8 && C > 0.77) {
+            alertBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-emerald-50 border-emerald-300 text-emerald-950';
+            alertBox.innerHTML = `<strong>⭐ 命中建議安全操作視窗！</strong>全變數皆在訓練域內且遠離分裂閾值（T &gt; 202.85°C, P &gt; 4.47 bar, C &gt; 0.77 g），穩居 <strong>95.00% 頂級產率平台</strong>！`;
+        } else {
+            alertBox.className = 'mt-3 text-xs rounded-lg p-3 border leading-relaxed bg-sky-50 border-sky-200 text-sky-950';
+            alertBox.innerHTML = `<strong>✅ 合法內插區間 (In-Domain)：</strong>三操作變數皆符合 <code>X_train.min(axis=0) ≤ x ≤ X_train.max(axis=0)</code>，模型預測具高度統計可信度！`;
+        }
+
+        // Render step-by-step IF-THEN decision path cards
+        const pathHtml = tr.steps.map((st, idx) => {
+            if (st.isLeaf) {
+                return `<div class="path-step-card bg-emerald-50 border-2 border-emerald-500 rounded-lg px-3 py-2 flex items-center justify-between text-xs">
+                    <span class="font-extrabold text-emerald-900">🎯 抵達終端葉節點 (n=${st.n}, MSE=${st.mse.toFixed(2)})</span>
+                    <span class="font-mono-code font-black text-emerald-700 text-sm">ŷ = ${st.value.toFixed(2)}%</span>
+                </div>`;
+            }
+            const fname = FEAT_FULL[st.feature];
+            const unit = FEAT_UNIT[st.feature];
+            const sym = st.goLeft ? '≤' : '>';
+            const dirBadge = st.goLeft
+                ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-bold text-[10px]">TRUE → 左支</span>`
+                : `<span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 font-bold text-[10px]">FALSE → 右支</span>`;
+            return `<div class="path-step-card bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 flex items-center justify-between text-xs">
+                <div class="font-mono-code text-slate-800">
+                    <span class="font-bold text-[#0F3460] mr-1">#${idx + 1}</span>
+                    <strong>${fname}</strong> (${st.xVal.toFixed(st.feature === 0 ? 1 : 2)}) <span class="text-rose-600 font-black">${sym}</span> ${st.threshold.toFixed(2)} ${unit}
+                </div>
+                ${dirBadge}
+            </div>`;
+        }).join('');
+        document.getElementById('s4PathList').innerHTML = pathHtml;
+
+        // Render live 2D T-P Slice Heatmap at current Catalyst C
+        document.getElementById('s4SliceTitle').textContent = `🗺️ 即時 2D 操作視窗切面圖（T–P 平面，固定 Catalyst = ${C.toFixed(2)} g）`;
+        const canvas = document.getElementById('s4SliceCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const pad = { l: 50, r: 18, t: 16, b: 38 };
+        const { x2p, y2p } = drawGridAxes(ctx, pad, canvas.width, canvas.height, 150, 250, 1, 5, [150, 175, 200, 225, 250], [1, 2, 3, 4, 5], 'Temperature (°C)', 'Pressure (bar)');
+        s4SliceCoord = { pad, W: canvas.width, H: canvas.height };
+
+        // Paint fine 80x56 grid of exact BEST_TREE predictions
+        const nx = 80, ny = 56;
+        const plotW = canvas.width - pad.l - pad.r;
+        const plotH = canvas.height - pad.t - pad.b;
+        const cellW = plotW / nx, cellH = plotH / ny;
+        for (let ix = 0; ix < nx; ix++) {
+            const tVal = 150 + ((ix + 0.5) / nx) * 100;
+            for (let iy = 0; iy < ny; iy++) {
+                const pVal = 1 + ((iy + 0.5) / ny) * 4;
+                const yHat = predictTree(BEST_TREE, [tVal, pVal, C]);
+                ctx.fillStyle = yieldToColor(yHat, 0.78);
+                ctx.fillRect(pad.l + ix * cellW, pad.t + plotH - (iy + 1) * cellH, cellW + 0.6, cellH + 0.6);
+            }
+        }
+
+        // Draw top 95% window outline when C > 0.77
+        if (C > 0.77) {
+            // Optimal plateau boundary (T > 202.85, P > 4.47)
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2;
+            ctx.strokeRect(x2p(202.85), y2p(5.0), x2p(250) - x2p(202.85), y2p(4.47) - y2p(5.0));
+
+            // Recommended safe operating zone (205-220 C, 4.5-4.8 bar)
+            ctx.strokeStyle = '#064e3b'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 3]);
+            ctx.strokeRect(x2p(205), y2p(4.8), x2p(220) - x2p(205), y2p(4.5) - y2p(4.8));
+            ctx.setLineDash([]);
+
+            // First grid point red dot (203.06, 4.51)
+            ctx.beginPath(); ctx.arc(x2p(203.06), y2p(4.51), 5.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#e11d48'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
+
+            ctx.fillStyle = '#064e3b'; ctx.font = 'bold 11.5px Noto Sans TC, sans-serif'; ctx.textAlign = 'left';
+            ctx.fillText('★ 95.00% 頂級平台', x2p(223), y2p(4.68));
+        } else {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.fillRect(x2p(178), y2p(4.85), 255, 24);
+            ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11.5px Noto Sans TC, sans-serif'; ctx.textAlign = 'left';
+            ctx.fillText('⚠️ 催化劑 ≤ 0.77g，無法開啟 95% 頂級區！', x2p(182), y2p(4.64));
+        }
+
+        // Current operating point crosshair (clamped visually to edge if extrapolated)
+        const clampT = Math.max(150.5, Math.min(249.5, T));
+        const clampP = Math.max(1.03, Math.min(4.97, P));
+        const cx = x2p(clampT), cy = y2p(clampP);
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.lineTo(cx + 12, cy); ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy + 12); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+        ctx.fillStyle = viols.length > 0 ? '#e11d48' : '#ffffff'; ctx.fill();
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4; ctx.stroke();
+    }
+
+    document.getElementById('s4SliceCanvas').addEventListener('click', (ev) => {
+        if (!s4SliceCoord) return;
+        const rect = ev.target.getBoundingClientRect();
+        const cx = (ev.clientX - rect.left) * (ev.target.width / rect.width);
+        const cy = (ev.clientY - rect.top) * (ev.target.height / rect.height);
+        const { pad, W, H } = s4SliceCoord;
+        if (cx < pad.l || cx > W - pad.r || cy < pad.t || cy > H - pad.b) return;
+        const t = 150 + ((cx - pad.l) / (W - pad.l - pad.r)) * 100;
+        const p = 1 + ((H - pad.b - cy) / (H - pad.t - pad.b)) * 4;
+        document.getElementById('s4TSlider').value = t.toFixed(1);
+        document.getElementById('s4PSlider').value = p.toFixed(2);
+        renderStep4();
+    });
+
+    function renderStep4StaticBars() {
+        const fiItems = [
+            { name: 'Temperature', pct: 63.23, col: 'bg-[#0F3460]' },
+            { name: 'Pressure', pct: 33.92, col: 'bg-sky-500' },
+            { name: 'Catalyst', pct: 2.84, col: 'bg-amber-500' }
+        ];
+        document.getElementById('s4FiBars').innerHTML = fiItems.map(it => `
+            <div>
+                <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="font-mono-code text-slate-700">${it.name}</span>
+                    <span class="font-mono-code text-[#0F3460]">${it.pct.toFixed(1)}%</span>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
+                    <div class="${it.col} h-full rounded-full" style="width:${it.pct}%"></div>
+                </div>
+            </div>`).join('');
+
+        const bench = [
+            { name: '線性回歸 (OLS)', r2: 0.8438, rmse: 2.41, hi: false },
+            { name: '二次多項式 (d=2)', r2: 0.8712, rmse: 2.19, hi: false },
+            { name: '★ 決策樹 (最佳單樹)', r2: 0.8759, rmse: 2.15, hi: true },
+            { name: '隨機森林 (100樹)', r2: 0.8794, rmse: 2.12, hi: false },
+            { name: '梯度提升樹 (GBDT)', r2: 0.8829, rmse: 2.09, hi: false }
+        ];
+        document.getElementById('s4BenchBars').innerHTML = bench.map(b => {
+            const w = Math.max(10, ((b.r2 - 0.80) / 0.10) * 100);
+            return `<div class="flex items-center gap-2 text-xs">
+                <span class="w-32 shrink-0 ${b.hi ? 'font-black text-amber-800' : 'font-semibold text-slate-700'}">${b.name}</span>
+                <div class="flex-1 bg-slate-100 rounded h-3 overflow-hidden">
+                    <div class="${b.hi ? 'bg-amber-500' : 'bg-emerald-600'} h-full" style="width:${w.toFixed(1)}%"></div>
+                </div>
+                <span class="w-24 text-right font-mono-code ${b.hi ? 'font-black text-amber-800' : 'text-slate-600'}">${b.r2.toFixed(4)}</span>
+            </div>`;
+        }).join('');
+    }
+
+    // =========================================================================
+    // 8. STEP 5: 6 題互動隨堂測驗
+    // =========================================================================
+    const QUIZ_DATA = [
+        {
+            q: '1. 在預設 MSE 準則下，決策樹回歸對於落入同一個葉節點區域 Rₘ 內的所有輸入樣本，會輸出什麼數值作為預測值？',
+            opts: [
+                '該區域內所有訓練樣本目標值的「算術平均值」',
+                '該區域內特徵與目標值的線性回歸直線',
+                '所有訓練集的最大產率值',
+                '隨機挑選一筆訓練樣本的值'
+            ],
+            ans: 0,
+            exp: '正確！最小化平方誤差總和 ∑(yᵢ − cₘ)² 的唯一最佳常數解正是該區域樣本目標值的算術平均 ȳₘ（若改為 MAE 準則則為中位數）。'
+        },
+        {
+            q: '2. 某化工反應資料包含溫度（150–250°C）與催化劑量（0.5–2.0 g），尺度相差百倍。訓練決策樹回歸前需要執行 StandardScaler 特徵標準化嗎？',
+            opts: [
+                '必須標準化，否則條件數爆炸無法求解',
+                '不需要！因為 CART 分裂僅針對單一特徵做數值排序與閾值比較，具有尺度不變性',
+                '只有在使用 MAE 準則時才需要標準化',
+                '必須先做 log 轉換才能訓練'
+            ],
+            ans: 1,
+            exp: '完全正確！你在 Step 2 切換 °C / K / ×1000 時已經親眼驗證：單調線性縮放完全不影響單變數排序，因此分裂規則與 R² 100% 不變！'
+        },
+        {
+            q: '3. 在本單元 70 筆訓練樣本的催化反應案例中，模型 B 手動設定 max_depth=5, min_samples_split=10, min_samples_leaf=5，結果測試集 R² 跌到 0.7977（比無限制樹還差）。主要原因是什麼？',
+            opts: [
+                '資料沒有做特徵標準化',
+                '在小樣本下同時設了過嚴的預剪枝門檻，樹僅長到 11 葉即停止，造成「過度剪枝（欠擬合）」',
+                '樹長得太深導致過擬合',
+                'Scikit-learn 演算法發生數值溢位'
+            ],
+            ans: 1,
+            exp: '精準！預剪枝並非越嚴越好，小樣本盲目套用大樣本門檻會過早煞車掉入高偏差欠擬合；必須用 GridSearchCV 或 CCP 後剪枝尋求平衡。'
+        },
+        {
+            q: '4. 針對訓練於 150–250°C 的催化反應決策樹模型，若工程師直接輸入 320°C 請求預測產率，會發生什麼事？',
+            opts: [
+                '模型會自動根據阿倫尼烏斯定律算出高溫副反應衰減',
+                '模型會如高次多項式般發散到負無窮大',
+                '決策樹會盲目輸出 250°C 最邊界葉節點的常數預測值（例如 95.00%），完全無法外推且極度危險！',
+                'Python 會自動拋出 ExtrapolationError 阻止預測'
+            ],
+            ans: 2,
+            exp: '完全正確！決策樹天生完全無法域外外推，不會自動報錯也不會反映域外物理衰減，務必在預測前端加上逐特徵範圍攔截！'
+        },
+        {
+            q: '5. 在進行輸入資料外推防呆檢查時，若寫成 (X_new > X_train.max()).any() 而漏寫 axis=0，在催化反應資料集（T∈[150,250], P∈[1,5]）中會引發什麼嚴重 Bug？',
+            opts: [
+                '程式直接當機無法執行',
+                'X_train.max() 會傳回全局單一純量 248.7，導致壓力超壓 P = 100 bar 竟仍小於 248.7 而完全漏報警報！',
+                '所有正常點都會被誤判為越界',
+                '沒有任何影響，兩種寫法等價'
+            ],
+            ans: 1,
+            exp: '答對了！漏寫 axis=0 會把所有特徵跟整個矩陣的最大值（溫度 248.7°C）比較，導致壓力與催化劑的劇烈越界全部漏報，務必使用 axis=0 逐欄檢核！'
+        },
+        {
+            q: '6. 在 125,000 點三維網格搜尋中，決策樹共有 6,888 個點並列最高 95.00%，而 np.argmax 回傳 (203.06°C, 4.51 bar, 0.78 g)。工程師應如何正確解讀？',
+            opts: [
+                '該座標是嚴格唯一的數學極大點，必須死守 203.06°C 不可偏離 0.1°C',
+                '這只是第一個撞進頂級葉節點邊界的網格點；因為樹輸出為分段常數平台，實務應在葉區內留出操作裕度（如 205–220°C, 4.5–4.8 bar）並補充實驗驗證！',
+                '這代表模型訓練失敗必須捨棄',
+                '代表催化劑加越少產率越高'
+            ],
+            ans: 1,
+            exp: '滿分觀念！分段常數葉節點代表整塊超矩形區間（T>202.85, P>4.47, C>0.77）皆預測 95%，實務操作切忌貼在分裂邊界線上，以防感測波動導致產率跳階跌落！'
+        }
+    ];
+
+    const quizAnswers = new Array(QUIZ_DATA.length).fill(null);
+
+    function renderQuiz() {
+        const container = document.getElementById('quizContainer');
+        container.innerHTML = QUIZ_DATA.map((item, qi) => {
+            const chosen = quizAnswers[qi];
+            const optsHtml = item.opts.map((opt, oi) => {
+                let cls = 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-700';
+                if (chosen !== null) {
+                    if (oi === item.ans) cls = 'bg-emerald-100 border-emerald-500 text-emerald-900 font-bold';
+                    else if (oi === chosen) cls = 'bg-rose-100 border-rose-500 text-rose-900 font-bold';
+                    else cls = 'bg-slate-50 border-slate-200 text-slate-400';
+                }
+                return `<button onclick="answerQuiz(${qi}, ${oi})" class="quiz-opt-btn w-full text-left px-3.5 py-2.5 rounded-lg border text-xs md:text-sm ${cls}">
+                    <span class="font-mono-code font-bold mr-2">${String.fromCharCode(65 + oi)}.</span>${opt}
+                </button>`;
+            }).join('');
+
+            const expHtml = chosen !== null
+                ? `<div class="mt-2.5 text-xs p-3 rounded-lg border ${chosen === item.ans ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}">
+                    <strong>${chosen === item.ans ? '✅ 答對了！' : '❌ 再想一下：'}</strong>${item.exp}
+                   </div>`
+                : '';
+
+            return `<div class="canvas-card p-4">
+                <div class="font-extrabold text-sm md:text-base text-[#0F3460] mb-3">${item.q}</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${optsHtml}</div>
+                ${expHtml}
+            </div>`;
+        }).join('');
+
+        const score = quizAnswers.filter((a, i) => a === QUIZ_DATA[i].ans).length;
+        document.getElementById('quizScoreBadge').textContent = `得分：${score} / ${QUIZ_DATA.length}`;
+    }
+
+    function answerQuiz(qi, oi) { quizAnswers[qi] = oi; renderQuiz(); }
+    function resetQuiz() { quizAnswers.fill(null); renderQuiz(); }
+
+    // =========================================================================
+    // 9. 初始化與 KaTeX 渲染
+    // =========================================================================
+    function renderAllMath() {
+        if (window.renderMathInElement) {
+            renderMathInElement(document.body, {
+                delimiters: [
+                    { left: '$$', right: '$$', display: true },
+                    { left: '$', right: '$', display: false }
+                ],
+                throwOnError: false
+            });
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        renderStep4StaticBars();
+        renderQuiz();
+        renderCurrentOrAll();
+        renderAllMath();
+    });
+    window.addEventListener('load', renderAllMath);
+    </script>
+</body>
+
+</html>

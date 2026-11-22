@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：決策樹分類器 (Decision Tree Classifier) 原理與化工實戰 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
+        input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #cbd5e1; border-radius: 999px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #0f3460; cursor: pointer; margin-top: -6px; border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3); transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); background: #2563eb; }
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important; box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38); border-color: transparent !important;
+        }
+        .step-tab-active .tab-num { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+        .canvas-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05); }
+        .tree-svg-box { background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+        .preset-btn-active { background: #0f3460 !important; color: #ffffff !important; border-color: #0f3460 !important; }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-3 md:px-8">
+<div class="max-w-7xl mx-auto">
+
+    <!-- ==================== 頂部課程標題橫幅 ==================== -->
+    <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                    <span>ChemE 3590 · AI 在化工上之應用</span>
+                    <span>｜</span>
+                    <span>Unit 12 互動式原理實驗室</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                    🌳 決策樹分類器 (Decision Tree Classifier) 逐步互動教學
+                </h1>
+                <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                    決策樹分類器是化工領域最透明的白箱分類工具：<strong>無須特徵標準化</strong>，直接用原始操作單位（°C、bar、%）透過層層 <strong>IF-THEN 門檻規則</strong>判斷反應成功或失敗！透過以下 <strong>6 個循序漸進互動實驗</strong>，親手點擊測試決策邊界、拉動切點驗算 Gini 與 Entropy、觀看 2D 切塊與樹圖同步生長、比較預剪枝與 CCP 後剪枝，最後實際操作<strong>同步 Notebook 實測模型的化學反應成敗模擬器</strong>！
+                </p>
+            </div>
+            <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[465px] shrink-0 backdrop-blur-sm">
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 決策樹分類複雜度核心權衡</div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="bg-amber-950/60 p-2.5 rounded-lg border border-amber-400/50">
+                        <div class="font-bold text-amber-300 mb-1">🌱 樹太淺 (欠擬合)</div>
+                        <p class="text-amber-100/90 leading-snug">如 <code>depth=1</code>，切分過粗，無法同時顧及溫壓與觸媒交互門檻。</p>
+                    </div>
+                    <div class="bg-emerald-950/65 p-2.5 rounded-lg border border-emerald-400/60">
+                        <div class="font-bold text-emerald-300 mb-1">🎯 最佳剪枝</div>
+                        <p class="text-emerald-100/95 leading-snug"><code>Simple d=3</code> (71.75%) 或 <strong>CCP 後剪枝</strong> (<strong>73.25%</strong>, AUC 0.761)！</p>
+                    </div>
+                    <div class="bg-rose-950/65 p-2.5 rounded-lg border border-rose-400/55">
+                        <div class="font-bold text-rose-300 mb-1">🌳 樹太深 (過擬合)</div>
+                        <p class="text-rose-100/95 leading-snug">完全樹 358 葉，Train 100% 但 Test 崩跌至 <strong>61.00%</strong> (Gap 39%)！</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 6 階段互動導覽列 ==================== -->
+    <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+        <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                    <div><div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div><div class="text-xs md:text-sm font-bold leading-tight">決策邊界與樹深</div></div>
+                </button>
+                <button onclick="switchStage(1)" id="tabBtn1" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 1 · 分裂準則</div><div class="text-xs md:text-sm font-bold leading-tight">Gini 與 Entropy</div></div>
+                </button>
+                <button onclick="switchStage(2)" id="tabBtn2" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 2 · 樹的生長</div><div class="text-xs md:text-sm font-bold leading-tight">空間分割與樹圖</div></div>
+                </button>
+                <button onclick="switchStage(3)" id="tabBtn3" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 3 · 剪枝實驗</div><div class="text-xs md:text-sm font-bold leading-tight">預剪枝與 CCP</div></div>
+                </button>
+                <button onclick="switchStage(4)" id="tabBtn4" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div><div class="text-xs md:text-sm font-bold leading-tight">反應預測與路徑</div></div>
+                </button>
+                <button onclick="switchStage(5)" id="tabBtn5" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念檢測</div><div class="text-xs md:text-sm font-bold leading-tight">隨堂測驗與守則</div></div>
+                </button>
+            </div>
+            <button onclick="toggleAllStages()" id="toggleAllBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shrink-0 transition">
+                📖 展開全部單元
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== STAGE 0: 直覺入門 ==================== -->
+    <section id="stage0" class="stage-section mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 0 · 直覺入門</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">軸平行決策邊界與樹深度直覺實驗</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">拖曳 <code>max_depth</code> 與 <code>min_samples_leaf</code>，並<strong>直接點擊左側畫布新增異常點</strong>，立即觀察決策樹如何在 2D 溫壓空間中切出矩形分類區域！</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="setAddMode(1)" id="s0ModeSucc" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm">＋ 點擊新增 Success (綠)</button>
+                    <button onclick="setAddMode(0)" id="s0ModeFail" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">＋ 點擊新增 Failure (紅)</button>
+                    <button onclick="resetStage0Points()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">↺ 重設樣本</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-8">
+                    <div class="relative bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage0" width="760" height="460" class="w-full h-auto rounded-lg cursor-crosshair block"></canvas>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mt-2 px-1">
+                        <span>💡 提示：點擊畫布空白處可植入新批次點；試著在綠色成功區點 1–2 個紅色 Failure 異常點，再拉高 <code>max_depth</code> 觀察「過擬合補丁」！</span>
+                        <span id="s0PtCount" class="font-mono-code font-semibold text-slate-700">樣本數：80</span>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-4 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>最大樹深度 <code>max_depth</code></span>
+                                <span id="s0DepthVal" class="font-mono-code text-sky-700">3</span>
+                            </div>
+                            <input type="range" id="s0Depth" min="1" max="9" step="1" value="3" oninput="updateStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>1 (極淺欠擬合)</span><span>3 (平衡)</span><span>9 (極深過擬合)</span></div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>最小葉樣本數 <code>min_samples_leaf</code></span>
+                                <span id="s0LeafVal" class="font-mono-code text-emerald-700">3</span>
+                            </div>
+                            <input type="range" id="s0Leaf" min="1" max="15" step="1" value="3" class="slider-emerald" oninput="updateStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>1 (允許孤立點成葉)</span><span>15 (平滑穩健)</span></div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-sm font-bold text-slate-800">分裂準則</span>
+                            <div class="flex gap-1.5">
+                                <button onclick="setS0Criterion('gini')" id="s0CritGini" class="preset-btn-active px-3 py-1 rounded-md text-xs font-bold border border-slate-300">Gini</button>
+                                <button onclick="setS0Criterion('entropy')" id="s0CritEnt" class="px-3 py-1 rounded-md text-xs font-bold bg-white text-slate-700 border border-slate-300">Entropy</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">訓練集準確率</div>
+                            <div id="s0TrainAcc" class="text-2xl font-extrabold text-[#0F3460] font-mono-code">--%</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">獨立測試準確率</div>
+                            <div id="s0TestAcc" class="text-2xl font-extrabold text-emerald-600 font-mono-code">--%</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">實際深度 / 葉節點</div>
+                            <div id="s0Struct" class="text-lg font-extrabold text-sky-700 font-mono-code">-- / --</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">過擬合差距</div>
+                            <div id="s0Gap" class="text-lg font-extrabold text-amber-600 font-mono-code">--%</div>
+                        </div>
+                    </div>
+
+                    <div id="s0DiagBox" class="rounded-xl p-3.5 text-xs leading-relaxed border bg-emerald-50 border-emerald-200 text-emerald-900">
+                        診斷載入中...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 1: 分裂準則 Gini vs Entropy ==================== -->
+    <section id="stage1" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">Step 1 · 分裂數學核心</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">找刀魔術：親手掃描溫度切點，即時對照 Gini 增益與資訊增益</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">在真實反應數據上拖曳溫度門檻 $s$ ，觀察左右子節點純度變化與不純度減少量 $\Delta \mathrm{Gini}$ 、 $\mathrm{IG}$ 如何找出黃金第一刀！</p>
+                </div>
+                <button onclick="snapS1Optimal()" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow">🎯 一鍵跳至黃金最佳切點</button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 space-y-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                        <div class="flex justify-between items-center text-sm font-bold text-slate-800 mb-1.5">
+                            <span>候選溫度分裂閾值 $s$（<code class="text-xs bg-slate-200/80 px-1.5 py-0.5 rounded">Temperature_C &le; s</code>）</span>
+                            <span id="s1ThreshVal" class="font-mono-code text-lg text-orange-600">193.5 °C</span>
+                        </div>
+                        <input type="range" id="s1Thresh" min="160" max="340" step="0.5" value="193.5" class="slider-orange" oninput="updateStage1()">
+                        <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>160 °C</span><span>黃金最佳切點 ≈ 193.5 °C</span><span>340 °C</span></div>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage1" width="680" height="410" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3.5">
+                    <div class="bg-slate-900 text-white rounded-xl p-4">
+                        <div class="text-xs font-bold text-sky-300 uppercase tracking-wider mb-1.5">📐 核心公式對照</div>
+                        <div class="text-xs space-y-1.5 text-slate-100">
+                            <div>$\mathrm{Gini}(t) = 1 - (p_0^2 + p_1^2)$ ， $\Delta \mathrm{Gini} = \mathrm{Gini}(P) - \frac{N_L}{N}\mathrm{Gini}(L) - \frac{N_R}{N}\mathrm{Gini}(R)$</div>
+                            <div>$\mathrm{Entropy}(t) = -p_0\log_2 p_0 - p_1\log_2 p_1$ ， $\mathrm{IG} = H(P) - \frac{N_L}{N}H(L) - \frac{N_R}{N}H(R)$</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-rose-50 border border-rose-200 rounded-xl p-3">
+                            <div class="text-xs font-extrabold text-rose-800 mb-1">⬅️ 左子節點 ($T \le s$)</div>
+                            <div id="s1LeftStat" class="font-mono-code text-xs text-slate-700 space-y-0.5"></div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                            <div class="text-xs font-extrabold text-emerald-800 mb-1">➡️ 右子節點 ($T > s$)</div>
+                            <div id="s1RightStat" class="font-mono-code text-xs text-slate-700 space-y-0.5"></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white border-2 border-[#0F3460] rounded-xl p-4 space-y-2.5">
+                        <div class="text-xs font-extrabold text-[#0F3460] uppercase">⚡ 當前切點實算結果（即時數字代入）</div>
+                        <div id="s1FormulaBreakdown" class="font-mono-code text-xs text-slate-700 space-y-1.5 leading-relaxed"></div>
+                    </div>
+
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5 text-xs text-sky-900 leading-relaxed">
+                        <strong>觀察重點：</strong>無論選擇 Gini 還是 Entropy，增益曲線的最高峰都精準鎖定在 <strong>190–195 °C</strong> 的低溫失效物理門檻處，這也是為何實務上兩者通常產生高度一致的樹結構！
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 2: 2D 切塊與樹圖同步生長 ==================== -->
+    <section id="stage2" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-full">Step 2 · 演算法動態演繹</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">由根至葉步進動畫：2D 操作空間切塊與二元樹同步生長</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">逐步播放 CART 如何依序切出溫度、壓力與催化劑門檻，對照左側特徵區域著色與右側真實樹節點。</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">⏮ 重設</button>
+                    <button onclick="s2Prev()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">◀ 上一步</button>
+                    <button onclick="s2Next()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] hover:bg-blue-900 text-white">下一步 ▶</button>
+                    <button onclick="s2ToggleAuto()" id="s2AutoBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">▶ 自動播放</button>
+                </div>
+            </div>
+
+            <div class="mb-4 flex items-center gap-3 bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-3">
+                <span id="s2StepBadge" class="px-2.5 py-1 rounded-md bg-indigo-700 text-white font-mono-code text-xs font-bold shrink-0">STEP 0 / 4</span>
+                <p id="s2StepDesc" class="text-sm font-medium text-indigo-950">初始化：全部訓練樣本位於根節點。</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-6">
+                    <div class="text-xs font-bold text-slate-600 mb-1.5">🗺️ 2D 溫壓操作空間分割狀態（真實測試集投影）</div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage2" width="560" height="420" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-6">
+                    <div class="text-xs font-bold text-slate-600 mb-1.5">🌲 同步生長中的二元決策樹（高亮相對應節點）</div>
+                    <div class="tree-svg-box p-2">
+                        <svg id="svgStage2" viewBox="0 0 600 420" class="w-full h-auto block"></svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- ==================== STAGE 3: 預剪枝與 CCP 後剪枝實驗室 ==================== -->
+    <section id="stage3" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">Step 3 · 剪枝實驗室</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">預剪枝 vs. 成本複雜度後剪枝 (CCP) 實測數據對決</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">數據與 <code>Unit12_Decision_Tree_Classifier.ipynb</code> 100% 同步：滑動 <code>ccp_alpha</code> 觀看 358 葉完全樹如何被精煉至 28 葉峰值 <strong>73.25%</strong>！</p>
+                </div>
+                <button onclick="snapS3BestAlpha()" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow">⭐ 跳至最佳 ccp_alpha (0.001855)</button>
+            </div>
+
+            <div class="mb-4">
+                <div class="text-xs font-bold text-slate-600 mb-2">📌 講義 6 種實測模型一鍵切換對照：</div>
+                <div id="s3ModelButtons" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 space-y-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                        <div class="flex justify-between items-center text-sm font-bold text-slate-800 mb-1">
+                            <span>成本複雜度懲罰係數 <code>ccp_alpha</code>（沿 172 節點剪枝路徑掃描）</span>
+                            <span id="s3AlphaVal" class="font-mono-code text-purple-700">0.001855</span>
+                        </div>
+                        <input type="range" id="s3AlphaSlider" min="0" max="38" step="1" value="25" class="slider-purple" oninput="updateStage3FromSlider()">
+                        <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>α = 0 (358 葉過擬合)</span><span>α = 0.001855 (最佳 28 葉)</span><span>α = 0.0448 (單根欠擬合)</span></div>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage3" width="680" height="390" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3.5">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">訓練集準確率</div>
+                            <div id="s3TrainVal" class="text-2xl font-extrabold text-sky-700 font-mono-code">--%</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">測試集準確率</div>
+                            <div id="s3TestVal" class="text-2xl font-extrabold text-emerald-600 font-mono-code">--%</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">樹深度 / 葉節點數</div>
+                            <div id="s3StructVal" class="text-xl font-extrabold text-[#0F3460] font-mono-code">-- / --</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">過擬合差距 (Gap)</div>
+                            <div id="s3GapVal" class="text-xl font-extrabold text-rose-600 font-mono-code">--%</div>
+                        </div>
+                    </div>
+
+                    <div id="s3StatusCard" class="rounded-xl p-4 border text-xs leading-relaxed bg-emerald-50 border-emerald-200 text-emerald-950"></div>
+
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+                        <div class="text-xs font-extrabold text-[#0F3460] mb-2">📊 全實驗 6 模型實測排行榜（同步 Notebook）</div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-slate-500">
+                                        <th class="py-1 text-left">模型</th><th class="py-1 text-right">Test</th><th class="py-1 text-right">AUC</th><th class="py-1 text-center">葉數</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="s3TableBody" class="divide-y divide-slate-100 font-mono-code"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 4: 化工實戰案例模擬器 ==================== -->
+    <section id="stage4" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full">Step 4 · 化工實戰模擬器</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">化學反應成敗即時預測與白箱決策路徑追蹤</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">內嵌與 Notebook <strong>100% 同步的真實 sklearn 決策樹</strong>！拖曳 5 個操作參數或點選真實測試樣本，即時檢視預測機率、2D 溫壓切面熱圖與逐層決策路徑。</p>
+                </div>
+                <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                    <span class="text-[11px] font-bold text-slate-600 px-2">推論模型：</span>
+                    <button onclick="setS4Model('moderate')" id="s4ModModerate" class="preset-btn-active px-2.5 py-1 rounded text-xs font-bold">Moderate (d=5)</button>
+                    <button onclick="setS4Model('simple')" id="s4ModSimple" class="px-2.5 py-1 rounded text-xs font-bold text-slate-700">Simple (d=3)</button>
+                    <button onclick="setS4Model('pruned')" id="s4ModPruned" class="px-2.5 py-1 rounded text-xs font-bold text-slate-700">CCP Pruned (73.25%)</button>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <div class="text-xs font-bold text-slate-600 mb-2">🧪 一鍵載入真實測試樣本與典型工況：</div>
+                <div id="s4PresetBar" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- 外推防呆警告條（僅在超出設計操作域時顯示） -->
+            <div id="s4ExtrapAlert" class="hidden mb-4 bg-rose-50 border-2 border-rose-500 text-rose-900 rounded-xl px-4 py-3 text-xs font-semibold"></div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Left controls + Feature Importance -->
+                <div class="lg:col-span-4 space-y-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3.5">
+                        <div class="text-xs font-extrabold text-[#0F3460] uppercase tracking-wider">🎛️ 五大反應操作變數（含設計操作域外推測試）</div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold"><span>反應溫度 Temperature (°C) <span class="text-slate-400 font-normal">[域 150–350]</span></span><span id="s4v0" class="font-mono-code text-rose-700">244.79 °C</span></div>
+                            <input type="range" id="s4f0" min="130" max="370" step="0.01" value="244.79" class="slider-rose" oninput="updateStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold"><span>反應壓力 Pressure (bar) <span class="text-slate-400 font-normal">[域 1.0–10.0]</span></span><span id="s4v1" class="font-mono-code text-sky-700">7.98 bar</span></div>
+                            <input type="range" id="s4f1" min="0.5" max="11.5" step="0.01" value="7.98" oninput="updateStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold"><span>催化劑濃度 Catalyst (%) <span class="text-slate-400 font-normal">[域 0.1–5.0]</span></span><span id="s4v2" class="font-mono-code text-emerald-700">3.26 %</span></div>
+                            <input type="range" id="s4f2" min="0.05" max="5.5" step="0.01" value="3.26" class="slider-emerald" oninput="updateStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold"><span>反應物比例 Reactant Ratio <span class="text-slate-400 font-normal">[域 0.5–3.0]</span></span><span id="s4v3" class="font-mono-code text-purple-700">1.18</span></div>
+                            <input type="range" id="s4f3" min="0.3" max="3.3" step="0.01" value="1.18" class="slider-purple" oninput="updateStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold"><span>反應時間 Reaction Time (hr) <span class="text-slate-400 font-normal">[域 1.0–10.0]</span></span><span id="s4v4" class="font-mono-code text-amber-700">5.89 hr</span></div>
+                            <input type="range" id="s4f4" min="0.5" max="11.5" step="0.01" value="5.89" class="slider-orange" oninput="updateStage4()">
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 p-4">
+                        <div class="text-xs font-extrabold text-[#0F3460] mb-2.5">📊 MDI 特徵重要性（Moderate Tree 實測）</div>
+                        <div id="s4ImportanceBars" class="space-y-2 text-xs"></div>
+                    </div>
+                </div>
+
+                <!-- Center 2D slice heatmap + Prediction KPI -->
+                <div class="lg:col-span-4 flex flex-col gap-4">
+                    <div id="s4PredBanner" class="rounded-xl p-4 border-2 text-center bg-emerald-50 border-emerald-400">
+                        <div class="text-xs font-bold text-slate-500 uppercase">即時模型判定結果</div>
+                        <div id="s4PredLabel" class="text-2xl font-black text-emerald-700 mt-1">Success (1) ✓</div>
+                        <div class="mt-2.5 w-full bg-rose-200 rounded-full h-3.5 overflow-hidden flex">
+                            <div id="s4ProbBarFail" class="bg-rose-500 h-full transition-all" style="width:18.8%"></div>
+                            <div id="s4ProbBarSucc" class="bg-emerald-500 h-full transition-all" style="width:81.2%"></div>
+                        </div>
+                        <div class="flex justify-between text-xs font-mono-code font-bold mt-1.5">
+                            <span id="s4ProbFail" class="text-rose-700">Failure: 18.8%</span>
+                            <span id="s4ProbSucc" class="text-emerald-700">Success: 81.2%</span>
+                        </div>
+                        <div id="s4LeafMeta" class="text-[11px] text-slate-600 mt-1.5 font-mono-code">葉節點 #47 · Gini=0.305</div>
+                    </div>
+
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2.5 flex-1 flex flex-col">
+                        <div class="text-xs font-bold text-slate-700 mb-1.5 px-1">🗺️ 即時 2D 溫壓切面決策圖（固定其餘 3 變數）</div>
+                        <canvas id="canvasStage4" width="420" height="330" class="w-full h-auto rounded-lg block"></canvas>
+                        <div class="text-[11px] text-slate-500 mt-1.5 px-1">十字準星標示當前工況；調整觸媒／時間滑桿可觀察 2D 決策視窗即時變形！</div>
+                    </div>
+                </div>
+
+                <!-- Right White-Box Decision Path -->
+                <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="text-xs font-extrabold text-[#0F3460] uppercase">🔍 白箱決策路徑即時追蹤</div>
+                        <span id="s4PathLen" class="font-mono-code text-[11px] font-bold bg-sky-100 text-sky-800 px-2 py-0.5 rounded">6 節點</span>
+                    </div>
+                    <div id="s4PathList" class="space-y-2 overflow-y-auto max-h-[465px] pr-1"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 5: 隨堂測驗與五大守則 ==================== -->
+    <section id="stage5" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-100 px-2.5 py-1 rounded-full">Step 5 · 觀念總驗收</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">互動隨堂測驗（6 題精選）與五大化工實務黃金守則</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">檢驗你是否真正掌握決策樹分類的核心數學、過擬合防禦與化工場域避坑指南！</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-[#0F3460] text-white px-4 py-2 rounded-xl text-sm font-bold font-mono-code">得分：<span id="quizScore">0</span> / 6</div>
+                    <button onclick="resetQuiz()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重新作答</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div id="quizContainer" class="lg:col-span-7 space-y-4"></div>
+                <div class="lg:col-span-5 space-y-3.5">
+                    <div class="bg-gradient-to-br from-[#0F3460] to-[#1E4E79] text-white rounded-2xl p-5 shadow-md">
+                        <h3 class="text-lg font-extrabold mb-3">🏆 化工決策樹五大黃金守則</h3>
+                        <div class="space-y-3 text-xs leading-relaxed">
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-amber-300 mb-0.5">守則 1｜由淺樹 (depth = 3) 建立白箱基準</div>
+                                先檢視 8 條內規則是否呼應反應動力學，再決定是否增加深度（本案例 <code>d=3</code> 已達 71.75%）。
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-emerald-300 mb-0.5">守則 2｜絕不上線無約束完全生長樹</div>
+                                必設 <code>min_samples_leaf</code> 消除 1–2 筆雜訊葉，並以 <code>ccp_alpha</code> 精煉非對稱最佳子樹。
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-sky-300 mb-0.5">守則 3｜嚴禁偷看測試集挑 ccp_alpha</div>
+                                訓練集內用 5-Fold CV 挑選超參數，才能避免樂觀選擇偏差（Selection Bias）。
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-orange-300 mb-0.5">守則 4｜以 ROC 閾值對齊工廠誤判成本</div>
+                                高報廢／安全風險調高閾值壓低 FPR；高產能需求則調低閾值拉高 Recall。
+                            </div>
+                            <div class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-rose-300 mb-0.5">守則 5｜認清高變異與零外推界限</div>
+                                超出訓練域時僅回傳邊界常數機率；欲穩定逼近理論上限，請銜接 Random Forest / GBDT。
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 標準課程頁尾 ==================== -->
+    <footer class="text-center text-xs text-slate-500 py-5 border-t border-slate-200 mt-4 space-y-1">
+        <div class="font-semibold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 12 決策樹分類器 (Decision Tree Classifier)</div>
+        <div>逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </footer>
+
+</div>
+
+<script>
+const DATA = {"features": ["Temperature_C", "Pressure_bar", "Catalyst_Conc_%", "Reactant_Ratio", "Reaction_Time_hr"], "feature_ranges": {"Temperature_C": [150.0, 350.0], "Pressure_bar": [1.0, 10.0], "Catalyst_Conc_%": [0.1, 5.0], "Reactant_Ratio": [0.5, 3.0], "Reaction_Time_hr": [1.0, 10.0]}, "feature_importance_moderate": [0.3996, 0.3019, 0.1843, 0.0362, 0.078], "feature_importance_pruned": [0.3733, 0.3095, 0.1577, 0.0391, 0.1204], "models_summary": [{"key": "simple", "name": "Simple (depth=3)", "train": 0.7056, "test": 0.7175, "auc": 0.7548, "depth": 3, "leaves": 8}, {"key": "moderate", "name": "Moderate (d=5+pruning)", "train": 0.7344, "test": 0.6925, "auc": 0.7438, "depth": 5, "leaves": 26}, {"key": "full", "name": "Full (no limit)", "train": 1.0, "test": 0.61, "auc": 0.6065, "depth": 21, "leaves": 358}, {"key": "balanced", "name": "Balanced (d=5)", "train": 0.7331, "test": 0.705, "auc": 0.7443, "depth": 5, "leaves": 26}, {"key": "gridsearch", "name": "GridSearchCV (entropy, d=5)", "train": 0.7269, "test": 0.695, "auc": 0.7403, "depth": 5, "leaves": 25}, {"key": "pruned", "name": "CCP Pruned (alpha=0.001855)", "train": 0.7694, "test": 0.7325, "auc": 0.7608, "depth": 10, "leaves": 28}], "trees": {"simple": {"depth": 3, "leaves": 8, "nodes": [{"id": 0, "f": 0, "th": 193.4994, "l": 1, "r": 8, "n": 1600, "imp": 0.4934, "c0": 708, "c1": 892, "p1": 0.5575, "pred": 1}, {"id": 1, "f": 2, "th": 1.7343, "l": 2, "r": 5, "n": 367, "imp": 0.4062, "c0": 263, "c1": 104, "p1": 0.2834, "pred": 0}, {"id": 2, "f": 0, "th": 151.1447, "l": 3, "r": 4, "n": 143, "imp": 0.3063, "c0": 116, "c1": 27, "p1": 0.1888, "pred": 0}, {"id": 3, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 2, "imp": 0.0, "c0": 0, "c1": 2, "p1": 1.0, "pred": 1}, {"id": 4, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 141, "imp": 0.2917, "c0": 116, "c1": 25, "p1": 0.1773, "pred": 0}, {"id": 5, "f": 4, "th": 8.0037, "l": 6, "r": 7, "n": 224, "imp": 0.4512, "c0": 147, "c1": 77, "p1": 0.3438, "pred": 0}, {"id": 6, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 170, "imp": 0.4152, "c0": 120, "c1": 50, "p1": 0.2941, "pred": 0}, {"id": 7, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 54, "imp": 0.5, "c0": 27, "c1": 27, "p1": 0.5, "pred": 1}, {"id": 8, "f": 1, "th": 2.5964, "l": 9, "r": 12, "n": 1233, "imp": 0.4613, "c0": 445, "c1": 788, "p1": 0.6391, "pred": 1}, {"id": 9, "f": 2, "th": 0.9113, "l": 10, "r": 11, "n": 218, "imp": 0.4392, "c0": 147, "c1": 71, "p1": 0.3257, "pred": 0}, {"id": 10, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 45, "imp": 0.2627, "c0": 38, "c1": 7, "p1": 0.1556, "pred": 0}, {"id": 11, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 173, "imp": 0.4662, "c0": 109, "c1": 64, "p1": 0.3699, "pred": 0}, {"id": 12, "f": 2, "th": 2.5976, "l": 13, "r": 14, "n": 1015, "imp": 0.4148, "c0": 298, "c1": 717, "p1": 0.7064, "pred": 1}, {"id": 13, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 515, "imp": 0.4808, "c0": 207, "c1": 308, "p1": 0.5981, "pred": 1}, {"id": 14, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 500, "imp": 0.2978, "c0": 91, "c1": 409, "p1": 0.818, "pred": 1}]}, "moderate": {"depth": 5, "leaves": 26, "nodes": [{"id": 0, "f": 0, "th": 193.4994, "l": 1, "r": 24, "n": 1600, "imp": 0.4934, "c0": 708, "c1": 892, "p1": 0.5575, "pred": 1}, {"id": 1, "f": 2, "th": 1.7343, "l": 2, "r": 13, "n": 367, "imp": 0.4062, "c0": 263, "c1": 104, "p1": 0.2834, "pred": 0}, {"id": 2, "f": 1, "th": 4.3522, "l": 3, "r": 8, "n": 143, "imp": 0.3063, "c0": 116, "c1": 27, "p1": 0.1888, "pred": 0}, {"id": 3, "f": 1, "th": 3.8065, "l": 4, "r": 7, "n": 62, "imp": 0.4121, "c0": 44, "c1": 18, "p1": 0.2903, "pred": 0}, {"id": 4, "f": 0, "th": 167.106, "l": 5, "r": 6, "n": 52, "imp": 0.3336, "c0": 41, "c1": 11, "p1": 0.2115, "pred": 0}, {"id": 5, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 16, "imp": 0.4922, "c0": 9, "c1": 7, "p1": 0.4375, "pred": 0}, {"id": 6, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 36, "imp": 0.1975, "c0": 32, "c1": 4, "p1": 0.1111, "pred": 0}, {"id": 7, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.42, "c0": 3, "c1": 7, "p1": 0.7, "pred": 1}, {"id": 8, "f": 3, "th": 0.6883, "l": 9, "r": 10, "n": 81, "imp": 0.1975, "c0": 72, "c1": 9, "p1": 0.1111, "pred": 0}, {"id": 9, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.48, "c0": 6, "c1": 4, "p1": 0.4, "pred": 0}, {"id": 10, "f": 3, "th": 2.578, "l": 11, "r": 12, "n": 71, "imp": 0.1309, "c0": 66, "c1": 5, "p1": 0.0704, "pred": 0}, {"id": 11, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 61, "imp": 0.0634, "c0": 59, "c1": 2, "p1": 0.0328, "pred": 0}, {"id": 12, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.42, "c0": 7, "c1": 3, "p1": 0.3, "pred": 0}, {"id": 13, "f": 4, "th": 8.0037, "l": 14, "r": 19, "n": 224, "imp": 0.4512, "c0": 147, "c1": 77, "p1": 0.3438, "pred": 0}, {"id": 14, "f": 2, "th": 1.8785, "l": 15, "r": 16, "n": 170, "imp": 0.4152, "c0": 120, "c1": 50, "p1": 0.2941, "pred": 0}, {"id": 15, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 13, "imp": 0.4734, "c0": 5, "c1": 8, "p1": 0.6154, "pred": 1}, {"id": 16, "f": 4, "th": 6.0343, "l": 17, "r": 18, "n": 157, "imp": 0.3919, "c0": 115, "c1": 42, "p1": 0.2675, "pred": 0}, {"id": 17, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 117, "imp": 0.4325, "c0": 80, "c1": 37, "p1": 0.3162, "pred": 0}, {"id": 18, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 40, "imp": 0.2188, "c0": 35, "c1": 5, "p1": 0.125, "pred": 0}, {"id": 19, "f": 1, "th": 2.9459, "l": 20, "r": 21, "n": 54, "imp": 0.5, "c0": 27, "c1": 27, "p1": 0.5, "pred": 1}, {"id": 20, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.0, "c0": 0, "c1": 10, "p1": 1.0, "pred": 1}, {"id": 21, "f": 3, "th": 1.953, "l": 22, "r": 23, "n": 44, "imp": 0.4742, "c0": 27, "c1": 17, "p1": 0.3864, "pred": 0}, {"id": 22, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 34, "imp": 0.4983, "c0": 18, "c1": 16, "p1": 0.4706, "pred": 0}, {"id": 23, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.18, "c0": 9, "c1": 1, "p1": 0.1, "pred": 0}, {"id": 24, "f": 1, "th": 2.5964, "l": 25, "r": 36, "n": 1233, "imp": 0.4613, "c0": 445, "c1": 788, "p1": 0.6391, "pred": 1}, {"id": 25, "f": 2, "th": 0.9113, "l": 26, "r": 31, "n": 218, "imp": 0.4392, "c0": 147, "c1": 71, "p1": 0.3257, "pred": 0}, {"id": 26, "f": 0, "th": 225.0405, "l": 27, "r": 28, "n": 45, "imp": 0.2627, "c0": 38, "c1": 7, "p1": 0.1556, "pred": 0}, {"id": 27, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 12, "imp": 0.4444, "c0": 8, "c1": 4, "p1": 0.3333, "pred": 0}, {"id": 28, "f": 1, "th": 1.7544, "l": 29, "r": 30, "n": 33, "imp": 0.1653, "c0": 30, "c1": 3, "p1": 0.0909, "pred": 0}, {"id": 29, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 17, "imp": 0.2907, "c0": 14, "c1": 3, "p1": 0.1765, "pred": 0}, {"id": 30, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 16, "imp": 0.0, "c0": 16, "c1": 0, "p1": 0.0, "pred": 0}, {"id": 31, "f": 0, "th": 208.5548, "l": 32, "r": 33, "n": 173, "imp": 0.4662, "c0": 109, "c1": 64, "p1": 0.3699, "pred": 0}, {"id": 32, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.32, "c0": 2, "c1": 8, "p1": 0.8, "pred": 1}, {"id": 33, "f": 2, "th": 1.5465, "l": 34, "r": 35, "n": 163, "imp": 0.4511, "c0": 107, "c1": 56, "p1": 0.3436, "pred": 0}, {"id": 34, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 26, "imp": 0.497, "c0": 12, "c1": 14, "p1": 0.5385, "pred": 1}, {"id": 35, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 137, "imp": 0.4252, "c0": 95, "c1": 42, "p1": 0.3066, "pred": 0}, {"id": 36, "f": 2, "th": 2.5976, "l": 37, "r": 44, "n": 1015, "imp": 0.4148, "c0": 298, "c1": 717, "p1": 0.7064, "pred": 1}, {"id": 37, "f": 0, "th": 236.2547, "l": 38, "r": 41, "n": 515, "imp": 0.4808, "c0": 207, "c1": 308, "p1": 0.5981, "pred": 1}, {"id": 38, "f": 3, "th": 1.1059, "l": 39, "r": 40, "n": 132, "imp": 0.4861, "c0": 77, "c1": 55, "p1": 0.4167, "pred": 0}, {"id": 39, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 42, "imp": 0.3866, "c0": 31, "c1": 11, "p1": 0.2619, "pred": 0}, {"id": 40, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 90, "imp": 0.4998, "c0": 46, "c1": 44, "p1": 0.4889, "pred": 0}, {"id": 41, "f": 4, "th": 4.2523, "l": 42, "r": 43, "n": 383, "imp": 0.4484, "c0": 130, "c1": 253, "p1": 0.6606, "pred": 1}, {"id": 42, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 141, "imp": 0.5, "c0": 71, "c1": 70, "p1": 0.4965, "pred": 0}, {"id": 43, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 242, "imp": 0.3687, "c0": 59, "c1": 183, "p1": 0.7562, "pred": 1}, {"id": 44, "f": 2, "th": 3.8676, "l": 45, "r": 48, "n": 500, "imp": 0.2978, "c0": 91, "c1": 409, "p1": 0.818, "pred": 1}, {"id": 45, "f": 1, "th": 4.1335, "l": 46, "r": 47, "n": 272, "imp": 0.352, "c0": 62, "c1": 210, "p1": 0.7721, "pred": 1}, {"id": 46, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 54, "imp": 0.4753, "c0": 21, "c1": 33, "p1": 0.6111, "pred": 1}, {"id": 47, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 218, "imp": 0.3054, "c0": 41, "c1": 177, "p1": 0.8119, "pred": 1}, {"id": 48, "f": 2, "th": 4.1174, "l": 49, "r": 50, "n": 228, "imp": 0.222, "c0": 29, "c1": 199, "p1": 0.8728, "pred": 1}, {"id": 49, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 48, "imp": 0.0, "c0": 0, "c1": 48, "p1": 1.0, "pred": 1}, {"id": 50, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 180, "imp": 0.2703, "c0": 29, "c1": 151, "p1": 0.8389, "pred": 1}]}, "pruned": {"depth": 10, "leaves": 28, "nodes": [{"id": 0, "f": 0, "th": 193.4994, "l": 1, "r": 18, "n": 1600, "imp": 0.4934, "c0": 708, "c1": 892, "p1": 0.5575, "pred": 1}, {"id": 1, "f": 2, "th": 1.7343, "l": 2, "r": 3, "n": 367, "imp": 0.4062, "c0": 263, "c1": 104, "p1": 0.2834, "pred": 0}, {"id": 2, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 143, "imp": 0.3063, "c0": 116, "c1": 27, "p1": 0.1888, "pred": 0}, {"id": 3, "f": 4, "th": 8.0037, "l": 4, "r": 13, "n": 224, "imp": 0.4512, "c0": 147, "c1": 77, "p1": 0.3438, "pred": 0}, {"id": 4, "f": 2, "th": 1.8785, "l": 5, "r": 6, "n": 170, "imp": 0.4152, "c0": 120, "c1": 50, "p1": 0.2941, "pred": 0}, {"id": 5, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 13, "imp": 0.4734, "c0": 5, "c1": 8, "p1": 0.6154, "pred": 1}, {"id": 6, "f": 4, "th": 6.0343, "l": 7, "r": 12, "n": 157, "imp": 0.3919, "c0": 115, "c1": 42, "p1": 0.2675, "pred": 0}, {"id": 7, "f": 0, "th": 179.8261, "l": 8, "r": 9, "n": 117, "imp": 0.4325, "c0": 80, "c1": 37, "p1": 0.3162, "pred": 0}, {"id": 8, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 86, "imp": 0.3807, "c0": 64, "c1": 22, "p1": 0.2558, "pred": 0}, {"id": 9, "f": 1, "th": 5.0912, "l": 10, "r": 11, "n": 31, "imp": 0.4995, "c0": 16, "c1": 15, "p1": 0.4839, "pred": 0}, {"id": 10, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 12, "imp": 0.2778, "c0": 2, "c1": 10, "p1": 0.8333, "pred": 1}, {"id": 11, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 19, "imp": 0.3878, "c0": 14, "c1": 5, "p1": 0.2632, "pred": 0}, {"id": 12, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 40, "imp": 0.2188, "c0": 35, "c1": 5, "p1": 0.125, "pred": 0}, {"id": 13, "f": 1, "th": 2.9459, "l": 14, "r": 15, "n": 54, "imp": 0.5, "c0": 27, "c1": 27, "p1": 0.5, "pred": 1}, {"id": 14, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.0, "c0": 0, "c1": 10, "p1": 1.0, "pred": 1}, {"id": 15, "f": 4, "th": 8.2333, "l": 16, "r": 17, "n": 44, "imp": 0.4742, "c0": 27, "c1": 17, "p1": 0.3864, "pred": 0}, {"id": 16, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 4, "imp": 0.0, "c0": 0, "c1": 4, "p1": 1.0, "pred": 1}, {"id": 17, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 40, "imp": 0.4387, "c0": 27, "c1": 13, "p1": 0.325, "pred": 0}, {"id": 18, "f": 1, "th": 2.5964, "l": 19, "r": 24, "n": 1233, "imp": 0.4613, "c0": 445, "c1": 788, "p1": 0.6391, "pred": 1}, {"id": 19, "f": 2, "th": 0.9113, "l": 20, "r": 21, "n": 218, "imp": 0.4392, "c0": 147, "c1": 71, "p1": 0.3257, "pred": 0}, {"id": 20, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 45, "imp": 0.2627, "c0": 38, "c1": 7, "p1": 0.1556, "pred": 0}, {"id": 21, "f": 0, "th": 208.5548, "l": 22, "r": 23, "n": 173, "imp": 0.4662, "c0": 109, "c1": 64, "p1": 0.3699, "pred": 0}, {"id": 22, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.32, "c0": 2, "c1": 8, "p1": 0.8, "pred": 1}, {"id": 23, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 163, "imp": 0.4511, "c0": 107, "c1": 56, "p1": 0.3436, "pred": 0}, {"id": 24, "f": 2, "th": 2.5976, "l": 25, "r": 46, "n": 1015, "imp": 0.4148, "c0": 298, "c1": 717, "p1": 0.7064, "pred": 1}, {"id": 25, "f": 0, "th": 236.2547, "l": 26, "r": 27, "n": 515, "imp": 0.4808, "c0": 207, "c1": 308, "p1": 0.5981, "pred": 1}, {"id": 26, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 132, "imp": 0.4861, "c0": 77, "c1": 55, "p1": 0.4167, "pred": 0}, {"id": 27, "f": 4, "th": 4.2523, "l": 28, "r": 39, "n": 383, "imp": 0.4484, "c0": 130, "c1": 253, "p1": 0.6606, "pred": 1}, {"id": 28, "f": 2, "th": 1.1749, "l": 29, "r": 30, "n": 141, "imp": 0.5, "c0": 71, "c1": 70, "p1": 0.4965, "pred": 0}, {"id": 29, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 58, "imp": 0.4405, "c0": 39, "c1": 19, "p1": 0.3276, "pred": 0}, {"id": 30, "f": 1, "th": 3.7341, "l": 31, "r": 32, "n": 83, "imp": 0.4738, "c0": 32, "c1": 51, "p1": 0.6145, "pred": 1}, {"id": 31, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 12, "imp": 0.2778, "c0": 10, "c1": 2, "p1": 0.1667, "pred": 0}, {"id": 32, "f": 0, "th": 306.6945, "l": 33, "r": 38, "n": 71, "imp": 0.4277, "c0": 22, "c1": 49, "p1": 0.6901, "pred": 1}, {"id": 33, "f": 3, "th": 1.8822, "l": 34, "r": 35, "n": 41, "imp": 0.4926, "c0": 18, "c1": 23, "p1": 0.561, "pred": 1}, {"id": 34, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 26, "imp": 0.4882, "c0": 15, "c1": 11, "p1": 0.4231, "pred": 0}, {"id": 35, "f": 3, "th": 2.7224, "l": 36, "r": 37, "n": 15, "imp": 0.32, "c0": 3, "c1": 12, "p1": 0.8, "pred": 1}, {"id": 36, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 11, "imp": 0.0, "c0": 0, "c1": 11, "p1": 1.0, "pred": 1}, {"id": 37, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 4, "imp": 0.375, "c0": 3, "c1": 1, "p1": 0.25, "pred": 0}, {"id": 38, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 30, "imp": 0.2311, "c0": 4, "c1": 26, "p1": 0.8667, "pred": 1}, {"id": 39, "f": 1, "th": 5.6747, "l": 40, "r": 45, "n": 242, "imp": 0.3687, "c0": 59, "c1": 183, "p1": 0.7562, "pred": 1}, {"id": 40, "f": 4, "th": 8.8749, "l": 41, "r": 44, "n": 96, "imp": 0.4688, "c0": 36, "c1": 60, "p1": 0.625, "pred": 1}, {"id": 41, "f": 1, "th": 3.8385, "l": 42, "r": 43, "n": 79, "imp": 0.4903, "c0": 34, "c1": 45, "p1": 0.5696, "pred": 1}, {"id": 42, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 39, "imp": 0.405, "c0": 11, "c1": 28, "p1": 0.7179, "pred": 1}, {"id": 43, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 40, "imp": 0.4888, "c0": 23, "c1": 17, "p1": 0.425, "pred": 0}, {"id": 44, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 17, "imp": 0.2076, "c0": 2, "c1": 15, "p1": 0.8824, "pred": 1}, {"id": 45, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 146, "imp": 0.2654, "c0": 23, "c1": 123, "p1": 0.8425, "pred": 1}, {"id": 46, "f": 3, "th": 0.5165, "l": 47, "r": 48, "n": 500, "imp": 0.2978, "c0": 91, "c1": 409, "p1": 0.818, "pred": 1}, {"id": 47, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 3, "imp": 0.0, "c0": 3, "c1": 0, "p1": 0.0, "pred": 0}, {"id": 48, "f": 1, "th": 7.8948, "l": 49, "r": 54, "n": 497, "imp": 0.2914, "c0": 88, "c1": 409, "p1": 0.8229, "pred": 1}, {"id": 49, "f": 0, "th": 221.159, "l": 50, "r": 53, "n": 360, "imp": 0.3266, "c0": 74, "c1": 286, "p1": 0.7944, "pred": 1}, {"id": 50, "f": 4, "th": 3.1302, "l": 51, "r": 52, "n": 63, "imp": 0.4545, "c0": 22, "c1": 41, "p1": 0.6508, "pred": 1}, {"id": 51, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 10, "imp": 0.18, "c0": 9, "c1": 1, "p1": 0.1, "pred": 0}, {"id": 52, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 53, "imp": 0.3702, "c0": 13, "c1": 40, "p1": 0.7547, "pred": 1}, {"id": 53, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 297, "imp": 0.2889, "c0": 52, "c1": 245, "p1": 0.8249, "pred": 1}, {"id": 54, "f": -2, "th": -2.0, "l": -1, "r": -1, "n": 137, "imp": 0.1835, "c0": 14, "c1": 123, "p1": 0.8978, "pred": 1}]}}, "ccp_curve": [{"alpha": 0.0, "train": 1.0, "test": 0.61, "depth": 21, "leaves": 358}, {"alpha": 0.000536, "train": 0.9962, "test": 0.605, "depth": 21, "leaves": 346}, {"alpha": 0.000564, "train": 0.9938, "test": 0.6075, "depth": 21, "leaves": 338}, {"alpha": 0.000577, "train": 0.99, "test": 0.605, "depth": 20, "leaves": 326}, {"alpha": 0.000588, "train": 0.9862, "test": 0.6075, "depth": 20, "leaves": 314}, {"alpha": 0.000602, "train": 0.9825, "test": 0.61, "depth": 20, "leaves": 302}, {"alpha": 0.000625, "train": 0.9781, "test": 0.615, "depth": 20, "leaves": 290}, {"alpha": 0.000833, "train": 0.9575, "test": 0.6025, "depth": 20, "leaves": 254}, {"alpha": 0.000833, "train": 0.9575, "test": 0.6025, "depth": 20, "leaves": 254}, {"alpha": 0.000833, "train": 0.9575, "test": 0.6025, "depth": 20, "leaves": 254}, {"alpha": 0.000833, "train": 0.9575, "test": 0.6025, "depth": 20, "leaves": 254}, {"alpha": 0.000863, "train": 0.9556, "test": 0.6125, "depth": 20, "leaves": 250}, {"alpha": 0.000909, "train": 0.9475, "test": 0.6175, "depth": 20, "leaves": 235}, {"alpha": 0.000937, "train": 0.9325, "test": 0.6375, "depth": 18, "leaves": 210}, {"alpha": 0.000937, "train": 0.9325, "test": 0.6375, "depth": 18, "leaves": 210}, {"alpha": 0.000938, "train": 0.9313, "test": 0.635, "depth": 18, "leaves": 209}, {"alpha": 0.000958, "train": 0.925, "test": 0.635, "depth": 18, "leaves": 198}, {"alpha": 0.001, "train": 0.9194, "test": 0.6275, "depth": 17, "leaves": 189}, {"alpha": 0.001, "train": 0.9194, "test": 0.6275, "depth": 17, "leaves": 189}, {"alpha": 0.001038, "train": 0.91, "test": 0.6325, "depth": 17, "leaves": 175}, {"alpha": 0.001042, "train": 0.9069, "test": 0.6275, "depth": 17, "leaves": 170}, {"alpha": 0.001095, "train": 0.9006, "test": 0.6275, "depth": 16, "leaves": 161}, {"alpha": 0.00112, "train": 0.8881, "test": 0.645, "depth": 16, "leaves": 148}, {"alpha": 0.001136, "train": 0.8819, "test": 0.6475, "depth": 15, "leaves": 138}, {"alpha": 0.001161, "train": 0.8638, "test": 0.655, "depth": 15, "leaves": 122}, {"alpha": 0.001174, "train": 0.8569, "test": 0.6575, "depth": 15, "leaves": 113}, {"alpha": 0.001199, "train": 0.8438, "test": 0.6675, "depth": 15, "leaves": 97}, {"alpha": 0.001266, "train": 0.8331, "test": 0.675, "depth": 15, "leaves": 85}, {"alpha": 0.001358, "train": 0.8244, "test": 0.6925, "depth": 15, "leaves": 73}, {"alpha": 0.001448, "train": 0.8087, "test": 0.7075, "depth": 12, "leaves": 60}, {"alpha": 0.001515, "train": 0.8025, "test": 0.715, "depth": 11, "leaves": 53}, {"alpha": 0.001623, "train": 0.7894, "test": 0.7225, "depth": 11, "leaves": 42}, {"alpha": 0.001844, "train": 0.7769, "test": 0.73, "depth": 11, "leaves": 34}, {"alpha": 0.001855, "train": 0.7694, "test": 0.7325, "depth": 10, "leaves": 28}, {"alpha": 0.002024, "train": 0.755, "test": 0.7275, "depth": 7, "leaves": 19}, {"alpha": 0.003424, "train": 0.7356, "test": 0.7225, "depth": 7, "leaves": 8}, {"alpha": 0.044732, "train": 0.5575, "test": 0.5575, "depth": 0, "leaves": 1}], "best_alpha": 0.001855, "test_samples_presets": [{"label": "測試樣本 #1（高溫高壓成功）", "vals": [244.79, 7.98, 3.26, 1.18, 5.89], "actual": 1}, {"label": "測試樣本 #11（極高溫高壓成功）", "vals": [296.51, 8.08, 2.67, 0.65, 3.47], "actual": 1}, {"label": "測試樣本 #21（低溫失敗案例）", "vals": [179.27, 3.11, 3.01, 1.98, 8.62], "actual": 0}, {"label": "極優化工條件（高溫高壓高觸媒）", "vals": [300.0, 8.5, 4.2, 2.0, 7.5], "actual": 1}, {"label": "邊界風險條件（接近閾值）", "vals": [195.0, 2.7, 1.8, 1.5, 4.5], "actual": 0}], "test_points": [[244.79, 7.98, 3.26, 1.18, 5.89, 1], [331.69, 3.18, 1.95, 2.69, 5.25, 1], [189.16, 4.09, 0.9, 1.76, 6.57, 0], [273.0, 7.96, 0.66, 0.8, 1.77, 0], [267.55, 8.09, 4.5, 0.58, 6.09, 1], [222.48, 1.4, 2.13, 2.05, 6.26, 0], [167.07, 4.05, 3.02, 1.28, 8.46, 0], [168.32, 8.79, 4.5, 1.95, 5.63, 0], [302.32, 4.13, 4.27, 2.31, 4.46, 1], [233.92, 6.73, 0.52, 1.67, 8.78, 1], [296.51, 8.08, 2.67, 0.65, 3.47, 1], [238.75, 9.96, 4.77, 2.11, 4.42, 1], [277.71, 9.02, 0.38, 2.93, 9.35, 1], [326.76, 9.23, 2.9, 2.9, 3.92, 1], [229.4, 6.54, 4.82, 1.69, 6.78, 1], [272.05, 7.77, 2.35, 1.19, 5.24, 0], [175.62, 9.39, 4.44, 2.01, 9.01, 0], [173.21, 7.18, 3.26, 1.77, 4.89, 0], [155.08, 8.02, 1.57, 2.64, 9.32, 0], [279.03, 3.04, 4.38, 1.78, 6.74, 1], [179.27, 3.11, 3.01, 1.98, 8.62, 0], [338.09, 8.15, 3.41, 2.8, 7.39, 1], [311.57, 9.65, 1.71, 2.17, 9.81, 1], [256.72, 5.19, 1.68, 1.32, 6.48, 1], [257.06, 9.06, 1.29, 0.9, 4.11, 1], [194.92, 5.33, 4.0, 2.83, 4.09, 1], [171.32, 6.72, 0.43, 2.78, 7.62, 0], [191.03, 1.92, 3.18, 0.55, 5.34, 1], [332.86, 6.25, 2.89, 2.42, 9.04, 1], [322.56, 9.91, 3.27, 2.37, 1.46, 1], [323.24, 7.99, 2.1, 0.68, 3.32, 1], [325.7, 6.49, 0.4, 2.68, 8.96, 0], [323.63, 9.83, 0.46, 1.35, 5.28, 1], [233.65, 8.95, 2.41, 2.46, 6.87, 1], [219.56, 9.29, 0.72, 0.83, 2.79, 0], [327.24, 7.56, 4.92, 2.2, 2.1, 1], [213.06, 5.67, 4.62, 2.16, 2.91, 0], [166.35, 7.67, 0.63, 0.59, 1.95, 0], [220.65, 8.37, 1.43, 2.97, 2.18, 1], [168.89, 7.23, 0.35, 2.84, 4.57, 0], [286.3, 3.64, 3.28, 2.76, 7.51, 1], [302.72, 4.8, 3.82, 2.04, 4.99, 1], [238.31, 2.05, 1.26, 2.87, 2.05, 0], [206.41, 4.34, 4.8, 1.89, 9.78, 1], [163.07, 1.61, 3.67, 1.84, 7.62, 0], [325.33, 1.65, 2.35, 2.4, 4.65, 0], [332.88, 5.16, 3.4, 0.52, 6.08, 1], [213.82, 7.04, 3.66, 1.46, 9.97, 1], [300.12, 7.35, 0.58, 1.2, 6.36, 0], [348.5, 3.62, 0.19, 0.64, 4.94, 1], [294.45, 2.49, 1.61, 1.63, 3.08, 0], [153.09, 8.7, 2.12, 2.39, 4.0, 0], [294.49, 6.34, 1.65, 2.61, 5.93, 1], [332.97, 6.25, 3.81, 1.86, 1.22, 1], [178.5, 4.0, 4.71, 2.4, 1.21, 0], [201.96, 4.7, 4.9, 2.35, 3.76, 1], [274.18, 3.94, 4.65, 0.94, 8.29, 1], [177.27, 1.45, 4.41, 0.96, 6.91, 1], [185.31, 7.05, 2.25, 1.98, 8.85, 1], [153.62, 4.93, 1.56, 1.67, 4.94, 1], [208.89, 1.84, 1.95, 1.66, 9.29, 0], [167.1, 1.34, 4.56, 1.55, 9.49, 1], [159.29, 6.89, 1.87, 0.75, 8.25, 0], [338.05, 5.81, 2.9, 2.86, 1.47, 1], [232.96, 2.9, 3.77, 0.56, 5.0, 0], [267.98, 3.66, 4.5, 1.39, 5.88, 1], [281.05, 7.59, 4.57, 1.53, 4.54, 1], [307.92, 1.21, 4.79, 1.66, 3.28, 0], [343.16, 6.5, 1.54, 2.99, 8.03, 1], [263.0, 3.08, 2.49, 0.61, 5.99, 0], [197.76, 1.14, 2.43, 0.59, 3.28, 1], [283.51, 6.17, 3.51, 2.8, 6.59, 1], [218.25, 1.27, 2.51, 0.82, 9.36, 1], [252.34, 1.04, 4.03, 2.16, 1.31, 1], [229.44, 6.89, 1.28, 1.46, 5.44, 1], [269.37, 9.73, 0.29, 0.6, 4.0, 1], [273.04, 6.36, 4.63, 1.86, 2.13, 1], [349.27, 2.75, 1.59, 1.8, 7.45, 0], [320.24, 7.69, 3.06, 2.67, 6.95, 1], [278.39, 5.4, 4.91, 2.29, 7.69, 0], [313.41, 3.41, 1.43, 2.14, 1.08, 1], [268.9, 4.25, 4.15, 0.5, 2.3, 0], [330.08, 7.04, 2.55, 2.46, 4.02, 1], [276.62, 6.04, 3.68, 2.84, 2.87, 0], [221.35, 5.13, 1.34, 1.93, 2.53, 1], [268.47, 6.94, 2.54, 2.69, 7.18, 1], [256.52, 5.69, 1.32, 1.93, 9.35, 1], [343.96, 1.35, 2.9, 1.22, 5.16, 0], [270.0, 6.66, 4.3, 1.71, 2.31, 0], [276.46, 6.59, 0.52, 1.25, 2.14, 1], [170.99, 8.39, 1.21, 2.69, 4.03, 1], [268.59, 2.79, 1.5, 1.79, 3.93, 0], [305.32, 4.86, 2.16, 2.76, 7.26, 1], [323.58, 6.28, 3.61, 2.16, 8.46, 1], [229.23, 4.19, 1.2, 1.55, 1.05, 1], [193.21, 3.5, 0.61, 2.41, 5.06, 0], [209.31, 9.85, 4.1, 1.29, 7.08, 0], [337.9, 2.49, 4.13, 1.84, 9.64, 0], [255.41, 5.02, 3.31, 0.5, 5.23, 1], [277.24, 1.46, 3.87, 0.88, 7.0, 0], [234.28, 5.7, 4.64, 1.16, 6.46, 1], [153.64, 8.61, 1.99, 1.35, 4.93, 0], [334.17, 8.83, 2.34, 0.91, 2.79, 1], [254.19, 5.21, 1.7, 1.6, 3.89, 1], [295.64, 7.74, 2.87, 2.59, 8.05, 0], [274.06, 5.51, 4.99, 2.89, 8.45, 0], [173.51, 9.94, 2.07, 1.16, 9.66, 0], [166.12, 9.37, 0.17, 2.46, 6.02, 0], [181.78, 2.9, 2.76, 1.07, 3.93, 1], [173.46, 6.45, 3.52, 1.16, 3.24, 0], [275.5, 9.56, 1.8, 2.78, 2.81, 0], [262.97, 1.32, 4.6, 2.77, 6.17, 0], [229.76, 6.6, 0.99, 2.87, 5.17, 0], [276.8, 1.63, 2.28, 0.74, 3.47, 0], [248.42, 4.22, 4.89, 1.43, 4.1, 1], [344.36, 8.72, 2.83, 2.5, 3.59, 1], [262.46, 2.96, 4.12, 0.89, 4.51, 1], [154.88, 4.12, 2.69, 0.55, 6.14, 0], [335.32, 6.43, 1.13, 1.18, 2.56, 0], [263.51, 4.5, 0.29, 0.77, 5.84, 0], [201.58, 4.54, 4.6, 2.1, 9.82, 1], [343.01, 9.77, 4.98, 1.59, 7.22, 1], [337.97, 7.07, 2.28, 1.89, 2.77, 1], [211.1, 5.6, 4.31, 2.17, 2.76, 0], [297.28, 3.94, 1.31, 1.51, 3.71, 1], [195.99, 6.47, 2.15, 1.61, 2.1, 0], [154.73, 2.76, 3.29, 1.95, 7.46, 0], [208.43, 9.43, 3.39, 2.64, 8.21, 1], [261.93, 8.69, 0.98, 0.85, 7.49, 0], [187.04, 4.13, 4.91, 2.64, 6.63, 1], [160.95, 1.08, 4.45, 2.65, 6.19, 1], [222.85, 3.49, 1.0, 1.84, 3.25, 0], [232.83, 6.2, 2.33, 0.7, 6.74, 1], [279.18, 2.91, 1.03, 0.84, 2.4, 0], [263.46, 2.32, 4.35, 1.98, 4.13, 0], [235.22, 5.51, 2.73, 2.53, 8.05, 1], [203.12, 3.24, 3.81, 2.23, 9.44, 1], [237.9, 9.52, 4.58, 0.62, 4.11, 1], [152.32, 8.13, 4.86, 2.51, 8.3, 0], [312.6, 4.02, 0.75, 2.59, 5.9, 1], [317.67, 8.24, 4.07, 0.67, 5.84, 1], [251.45, 6.61, 1.62, 2.23, 5.94, 1], [219.51, 2.37, 2.95, 2.01, 7.26, 0], [345.43, 5.1, 3.91, 2.59, 9.33, 1], [273.72, 4.98, 3.41, 1.18, 2.52, 0], [253.82, 3.58, 2.64, 1.86, 5.65, 1], [277.29, 4.38, 2.2, 1.41, 9.49, 1], [305.29, 8.33, 2.33, 0.64, 8.64, 0], [297.49, 1.61, 3.35, 1.05, 5.66, 1], [224.91, 3.36, 2.9, 2.12, 7.48, 1], [240.88, 2.08, 3.83, 2.03, 9.33, 0], [226.87, 9.52, 3.11, 1.93, 8.06, 1], [346.48, 3.59, 4.44, 2.65, 3.93, 1], [318.41, 9.18, 4.12, 1.33, 5.51, 1], [257.39, 1.82, 3.53, 0.98, 5.15, 0], [208.25, 6.97, 1.23, 0.72, 9.05, 1], [237.49, 3.53, 1.18, 1.9, 9.1, 1], [328.42, 4.1, 1.36, 1.12, 2.58, 1], [206.15, 9.03, 0.38, 2.11, 7.32, 0], [169.84, 7.77, 3.62, 0.88, 7.45, 0], [305.43, 3.43, 2.16, 2.6, 7.06, 0], [291.63, 8.1, 1.45, 2.01, 8.33, 1], [155.85, 3.63, 1.21, 1.95, 4.62, 0], [194.42, 1.11, 1.17, 2.39, 6.48, 0], [273.92, 8.05, 0.96, 0.95, 6.44, 1], [237.79, 5.57, 1.46, 1.4, 5.29, 0], [282.04, 6.47, 3.39, 1.86, 2.85, 0], [170.82, 1.64, 0.98, 1.66, 3.88, 0], [310.53, 8.25, 0.18, 1.03, 6.43, 1], [334.37, 7.02, 0.18, 1.73, 4.58, 1], [217.4, 9.11, 3.62, 1.2, 4.4, 0], [304.19, 3.58, 1.73, 1.01, 5.79, 0], [328.82, 5.67, 3.36, 0.52, 5.28, 1], [238.03, 3.26, 2.93, 2.67, 9.76, 1], [349.27, 1.06, 3.58, 1.84, 1.87, 1], [169.62, 5.78, 4.71, 1.48, 9.74, 0], [175.5, 8.26, 1.25, 2.09, 6.01, 0], [159.2, 2.03, 1.97, 1.11, 8.07, 1], [323.65, 6.69, 0.55, 2.23, 8.59, 1], [202.45, 1.23, 2.29, 1.59, 5.99, 0], [288.19, 3.51, 2.96, 1.9, 3.12, 0], [155.76, 3.7, 3.43, 0.63, 6.34, 0], [328.53, 1.49, 0.89, 0.63, 6.64, 0], [292.82, 4.35, 2.44, 2.58, 3.27, 0], [330.51, 1.65, 2.64, 2.71, 9.38, 1], [307.27, 7.63, 0.47, 1.34, 4.04, 0], [177.42, 8.96, 3.46, 2.16, 9.4, 1], [176.5, 7.1, 0.81, 0.73, 5.99, 0], [165.39, 3.5, 0.91, 1.61, 5.09, 0], [196.72, 6.49, 3.73, 1.58, 7.77, 0], [282.98, 5.12, 1.01, 1.31, 1.95, 0], [192.41, 6.62, 3.58, 1.62, 8.44, 1], [240.76, 7.0, 4.33, 1.56, 5.94, 1], [346.24, 3.34, 2.87, 2.72, 8.7, 1], [173.63, 8.4, 0.4, 2.0, 5.63, 0], [198.41, 3.16, 0.16, 0.58, 2.63, 0], [227.71, 1.29, 3.09, 2.0, 1.9, 0], [219.14, 8.14, 1.53, 1.29, 6.93, 0], [327.75, 3.44, 1.66, 2.77, 9.0, 1], [161.26, 5.4, 2.14, 0.6, 9.61, 1]]};
+
+// ==================== 全域階段切換 ====================
+let currentStage = 0;
+let showAllMode = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    showAllMode = false;
+    document.getElementById('toggleAllBtn').textContent = '📖 展開全部單元';
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === idx) {
+            sec.classList.remove('hidden');
+            btn.classList.add('step-tab-active');
+            btn.classList.remove('bg-slate-50', 'text-slate-700');
+        } else {
+            sec.classList.add('hidden');
+            btn.classList.remove('step-tab-active');
+            btn.classList.add('bg-slate-50', 'text-slate-700');
+        }
+    }
+    renderActiveVisuals();
+}
+
+function toggleAllStages() {
+    showAllMode = !showAllMode;
+    const btn = document.getElementById('toggleAllBtn');
+    btn.textContent = showAllMode ? '📑 切換單步模式' : '📖 展開全部單元';
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        if (showAllMode || i === currentStage) sec.classList.remove('hidden');
+        else sec.classList.add('hidden');
+    }
+    renderActiveVisuals();
+}
+
+function renderActiveVisuals() {
+    updateStage0();
+    updateStage1();
+    renderStage2();
+    renderStage3();
+    updateStage4();
+}
+
+// 共用圓角標籤膠囊繪製（防止文字壓線）
+function drawPillLabel(ctx, text, x, y, bgColor, textColor, borderColor) {
+    ctx.save();
+    ctx.font = 'bold 12px "JetBrains Mono", "Noto Sans TC", sans-serif';
+    const padX = 8, h = 22;
+    const w = ctx.measureText(text).width + padX * 2;
+    const rx = Math.max(4, Math.min(ctx.canvas.width - w - 4, x - w / 2));
+    const ry = Math.max(4, Math.min(ctx.canvas.height - h - 4, y - h / 2));
+    ctx.fillStyle = bgColor || 'rgba(255,255,255,0.93)';
+    ctx.strokeStyle = borderColor || '#0f3460';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, w, h, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textColor || '#0f3460';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, rx + w / 2, ry + h / 2 + 0.5);
+    ctx.restore();
+}
+
+// ==================== 純 JS 2D CART 分類樹 (Stage 0) ====================
+function calcImpurity(c0, c1, criterion) {
+    const n = c0 + c1;
+    if (n === 0) return 0;
+    const p0 = c0 / n, p1 = c1 / n;
+    if (criterion === 'entropy') {
+        let h = 0;
+        if (p0 > 0) h -= p0 * Math.log2(p0);
+        if (p1 > 0) h -= p1 * Math.log2(p1);
+        return h;
+    }
+    return 1 - p0 * p0 - p1 * p1;
+}
+
+function train2DTree(pts, maxDepth, minLeaf, criterion, depth = 0) {
+    let c0 = 0, c1 = 0;
+    for (const p of pts) { if (p.y === 1) c1++; else c0++; }
+    const n = pts.length;
+    const imp = calcImpurity(c0, c1, criterion);
+    const pred = c1 >= c0 ? 1 : 0;
+    const p1 = n > 0 ? c1 / n : 0.5;
+    if (depth >= maxDepth || imp === 0 || n < 2 * minLeaf) {
+        return { leaf: true, pred, p1, n, c0, c1, imp, depth };
+    }
+    let bestGain = 1e-9, bestFeat = -1, bestTh = 0, bestL = null, bestR = null;
+    for (let f = 0; f < 2; f++) {
+        const sorted = pts.slice().sort((a, b) => (f === 0 ? a.x - b.x : a.p - b.p));
+        let lc0 = 0, lc1 = 0;
+        for (let i = 0; i < sorted.length - 1; i++) {
+            if (sorted[i].y === 1) lc1++; else lc0++;
+            const vCur = f === 0 ? sorted[i].x : sorted[i].p;
+            const vNxt = f === 0 ? sorted[i + 1].x : sorted[i + 1].p;
+            const nL = i + 1, nR = n - nL;
+            if (nL < minLeaf || nR < minLeaf || Math.abs(vNxt - vCur) < 1e-6) continue;
+            const rc0 = c0 - lc0, rc1 = c1 - lc1;
+            const gain = imp - (nL / n) * calcImpurity(lc0, lc1, criterion) - (nR / n) * calcImpurity(rc0, rc1, criterion);
+            if (gain > bestGain) {
+                bestGain = gain;
+                bestFeat = f;
+                bestTh = (vCur + vNxt) / 2;
+                bestL = sorted.slice(0, nL);
+                bestR = sorted.slice(nL);
+            }
+        }
+    }
+    if (bestFeat === -1) return { leaf: true, pred, p1, n, c0, c1, imp, depth };
+    return {
+        leaf: false, feat: bestFeat, th: bestTh, pred, p1, n, imp, depth,
+        left: train2DTree(bestL, maxDepth, minLeaf, criterion, depth + 1),
+        right: train2DTree(bestR, maxDepth, minLeaf, criterion, depth + 1)
+    };
+}
+
+function predict2DTree(node, x, p) {
+    while (!node.leaf) {
+        const v = node.feat === 0 ? x : p;
+        node = v <= node.th ? node.left : node.right;
+    }
+    return node;
+}
+
+function treeStats(node) {
+    if (node.leaf) return { depth: node.depth, leaves: 1 };
+    const l = treeStats(node.left), r = treeStats(node.right);
+    return { depth: Math.max(l.depth, r.depth), leaves: l.leaves + r.leaves };
+}
+
+// ==================== STAGE 0 LOGIC ====================
+let s0TrainPts = [];
+let s0TestPts = [];
+let s0AddClass = 1;
+let s0Criterion = 'gini';
+
+function initStage0Data() {
+    s0TrainPts = DATA.test_points.slice(0, 80).map(r => ({ x: r[0], p: r[1], y: r[5], user: false }));
+    s0TestPts  = DATA.test_points.slice(80, 180).map(r => ({ x: r[0], p: r[1], y: r[5] }));
+}
+
+function setAddMode(cls) {
+    s0AddClass = cls;
+    const b1 = document.getElementById('s0ModeSucc'), b0 = document.getElementById('s0ModeFail');
+    if (cls === 1) {
+        b1.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm';
+        b0.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    } else {
+        b0.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white shadow-sm';
+        b1.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    }
+}
+
+function setS0Criterion(crit) {
+    s0Criterion = crit;
+    document.getElementById('s0CritGini').className = crit === 'gini'
+        ? 'preset-btn-active px-3 py-1 rounded-md text-xs font-bold border border-slate-300'
+        : 'px-3 py-1 rounded-md text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    document.getElementById('s0CritEnt').className = crit === 'entropy'
+        ? 'preset-btn-active px-3 py-1 rounded-md text-xs font-bold border border-slate-300'
+        : 'px-3 py-1 rounded-md text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    updateStage0();
+}
+
+function resetStage0Points() { initStage0Data(); updateStage0(); }
+
+function updateStage0() {
+    const maxD = parseInt(document.getElementById('s0Depth').value);
+    const minL = parseInt(document.getElementById('s0Leaf').value);
+    document.getElementById('s0DepthVal').textContent = maxD;
+    document.getElementById('s0LeafVal').textContent = minL;
+    document.getElementById('s0PtCount').textContent = `訓練樣本數：${s0TrainPts.length}（測試對照 100 筆）`;
+
+    const tree = train2DTree(s0TrainPts, maxD, minL, s0Criterion);
+    const st = treeStats(tree);
+    let trOk = 0, teOk = 0;
+    for (const pt of s0TrainPts) if (predict2DTree(tree, pt.x, pt.p).pred === pt.y) trOk++;
+    for (const pt of s0TestPts)  if (predict2DTree(tree, pt.x, pt.p).pred === pt.y) teOk++;
+    const trAcc = trOk / s0TrainPts.length;
+    const teAcc = teOk / s0TestPts.length;
+    const gap = trAcc - teAcc;
+
+    document.getElementById('s0TrainAcc').textContent = (trAcc * 100).toFixed(1) + '%';
+    document.getElementById('s0TestAcc').textContent = (teAcc * 100).toFixed(1) + '%';
+    document.getElementById('s0Struct').textContent = `${st.depth} / ${st.leaves}`;
+    document.getElementById('s0Gap').textContent = (gap >= 0 ? '+' : '') + (gap * 100).toFixed(1) + '%';
+
+    const diag = document.getElementById('s0DiagBox');
+    if (maxD === 1) {
+        diag.className = 'rounded-xl p-3.5 text-xs leading-relaxed border bg-amber-50 border-amber-300 text-amber-950';
+        diag.innerHTML = '<strong>🌱 欠擬合狀態 (Underfitting)：</strong>僅切 1 刀只能分成兩個半平面，無法同時捕捉低溫與低壓雙重失效門檻！';
+    } else if (gap > 0.14 || st.leaves >= 18) {
+        diag.className = 'rounded-xl p-3.5 text-xs leading-relaxed border bg-rose-50 border-rose-300 text-rose-950';
+        diag.innerHTML = `<strong>⚠️ 過擬合警報 (Overfitting)：</strong>葉節點達 ${st.leaves} 個，訓練/測試差距達 +${(gap * 100).toFixed(1)}%，畫布出現為孤立雜訊點硬切出的細碎小方塊！建議調降 <code>max_depth</code> 或提高 <code>min_samples_leaf</code>。`;
+    } else {
+        diag.className = 'rounded-xl p-3.5 text-xs leading-relaxed border bg-emerald-50 border-emerald-300 text-emerald-950';
+        diag.innerHTML = `<strong>🎯 良好泛化區間：</strong>深度 ${st.depth}、${st.leaves} 個葉節點成功區隔低溫/低壓失敗區與高溫高壓成功視窗，過擬合差距受控。`;
+    }
+
+    // Draw Canvas
+    const cv = document.getElementById('canvasStage0');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const pad = { l: 58, r: 22, t: 24, b: 46 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const xToPx = x => pad.l + ((x - 150) / 200) * pw;
+    const pToPy = p => pad.t + (1 - (p - 1) / 9) * ph;
+
+    // Draw decision regions recursively
+    function drawRegions(node, x0, x1, p0, p1) {
+        if (node.leaf) {
+            const rx = xToPx(x0), ry = pToPy(p1);
+            const rw = xToPx(x1) - rx, rh = pToPy(p0) - ry;
+            const conf = Math.abs(node.p1 - 0.5) * 2;
+            const alpha = 0.16 + 0.34 * conf;
+            ctx.fillStyle = node.pred === 1 ? `rgba(16, 185, 129, ${alpha})` : `rgba(239, 68, 68, ${alpha})`;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeStyle = 'rgba(15, 52, 96, 0.32)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(rx, ry, rw, rh);
+            return;
+        }
+        if (node.feat === 0) {
+            drawRegions(node.left, x0, node.th, p0, p1);
+            drawRegions(node.right, node.th, x1, p0, p1);
+            const sx = xToPx(node.th);
+            ctx.save(); ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.moveTo(sx, pToPy(p1)); ctx.lineTo(sx, pToPy(p0)); ctx.stroke(); ctx.restore();
+        } else {
+            drawRegions(node.left, x0, x1, p0, node.th);
+            drawRegions(node.right, x0, x1, node.th, p1);
+            const sy = pToPy(node.th);
+            ctx.save(); ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.moveTo(xToPx(x0), sy); ctx.lineTo(xToPx(x1), sy); ctx.stroke(); ctx.restore();
+        }
+    }
+    drawRegions(tree, 150, 350, 1, 10);
+
+    // Axes & ticks
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.6;
+    ctx.strokeRect(pad.l, pad.t, pw, ph);
+    ctx.fillStyle = '#334155'; ctx.font = '12px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+    for (let t = 150; t <= 350; t += 50) {
+        const px = xToPx(t);
+        ctx.fillText(t, px, H - 24);
+    }
+    ctx.textAlign = 'right';
+    for (let p = 1; p <= 10; p += 3) {
+        ctx.fillText(p.toFixed(0), pad.l - 8, pToPy(p) + 4);
+    }
+    ctx.font = 'bold 13px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('反應溫度 Temperature (°C)', pad.l + pw / 2, H - 6);
+    ctx.save(); ctx.translate(16, pad.t + ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('反應壓力 Pressure (bar)', 0, 0); ctx.restore();
+
+    // Points
+    for (const pt of s0TrainPts) {
+        const px = xToPx(pt.x), py = pToPy(pt.p);
+        ctx.beginPath(); ctx.arc(px, py, pt.user ? 7.5 : 5.2, 0, Math.PI * 2);
+        ctx.fillStyle = pt.y === 1 ? '#10b981' : '#ef4444';
+        ctx.fill();
+        ctx.strokeStyle = pt.user ? '#f59e0b' : '#ffffff';
+        ctx.lineWidth = pt.user ? 2.6 : 1.4;
+        ctx.stroke();
+    }
+    drawPillLabel(ctx, `準則: ${s0Criterion.toUpperCase()} | Depth=${st.depth} | Leaves=${st.leaves}`, pad.l + pw - 135, pad.t + 18, 'rgba(255,255,255,0.92)', '#0f3460', '#3686c9');
+}
+
+// ==================== STAGE 1: Gini vs Entropy 切點掃描 ====================
+let s1ScanCache = null;
+
+function buildS1Scan() {
+    const pts = DATA.test_points.map(r => ({ t: r[0], y: r[5] }));
+    const n = pts.length;
+    let c1 = pts.filter(p => p.y === 1).length, c0 = n - c1;
+    const gP = calcImpurity(c0, c1, 'gini'), eP = calcImpurity(c0, c1, 'entropy');
+    const curve = [];
+    let bestG = -1, bestGt = 193.5, bestE = -1, bestEt = 193.5;
+    for (let s = 160; s <= 340; s += 1.0) {
+        let lc0 = 0, lc1 = 0;
+        for (const p of pts) { if (p.t <= s) { if (p.y === 1) lc1++; else lc0++; } }
+        const nL = lc0 + lc1, nR = n - nL;
+        const rc0 = c0 - lc0, rc1 = c1 - lc1;
+        const gGain = (nL > 0 && nR > 0) ? gP - (nL / n) * calcImpurity(lc0, lc1, 'gini') - (nR / n) * calcImpurity(rc0, rc1, 'gini') : 0;
+        const eGain = (nL > 0 && nR > 0) ? eP - (nL / n) * calcImpurity(lc0, lc1, 'entropy') - (nR / n) * calcImpurity(rc0, rc1, 'entropy') : 0;
+        if (gGain > bestG) { bestG = gGain; bestGt = s; }
+        if (eGain > bestE) { bestE = eGain; bestEt = s; }
+        curve.push({ s, gGain, eGain });
+    }
+    s1ScanCache = { pts, n, c0, c1, gP, eP, curve, bestG, bestGt, bestE, bestEt };
+}
+
+function snapS1Optimal() {
+    document.getElementById('s1Thresh').value = s1ScanCache.bestGt.toFixed(1);
+    updateStage1();
+}
+
+function updateStage1() {
+    if (!s1ScanCache) buildS1Scan();
+    const s = parseFloat(document.getElementById('s1Thresh').value);
+    document.getElementById('s1ThreshVal').textContent = s.toFixed(1) + ' °C';
+
+    const { pts, n, c0, c1, gP, eP, curve, bestGt } = s1ScanCache;
+    let lc0 = 0, lc1 = 0;
+    for (const p of pts) { if (p.t <= s) { if (p.y === 1) lc1++; else lc0++; } }
+    const nL = lc0 + lc1, nR = n - nL, rc0 = c0 - lc0, rc1 = c1 - lc1;
+    const gL = calcImpurity(lc0, lc1, 'gini'), gR = calcImpurity(rc0, rc1, 'gini');
+    const eL = calcImpurity(lc0, lc1, 'entropy'), eR = calcImpurity(rc0, rc1, 'entropy');
+    const gGain = gP - (nL / n) * gL - (nR / n) * gR;
+    const eGain = eP - (nL / n) * eL - (nR / n) * eR;
+
+    document.getElementById('s1LeftStat').innerHTML =
+        `樣本數 N<sub>L</sub> = <strong>${nL}</strong><br>Fail=${lc0} (${nL ? (lc0/nL*100).toFixed(1) : 0}%) · Succ=${lc1}<br>Gini = <strong>${gL.toFixed(4)}</strong><br>Entropy = <strong>${eL.toFixed(4)}</strong>`;
+    document.getElementById('s1RightStat').innerHTML =
+        `樣本數 N<sub>R</sub> = <strong>${nR}</strong><br>Fail=${rc0} · Succ=${rc1} (${nR ? (rc1/nR*100).toFixed(1) : 0}%)<br>Gini = <strong>${gR.toFixed(4)}</strong><br>Entropy = <strong>${eR.toFixed(4)}</strong>`;
+
+    document.getElementById('s1FormulaBreakdown').innerHTML = `
+        <div>父節點 (N=${n})：Gini=${gP.toFixed(4)} ｜ Entropy=${eP.toFixed(4)}</div>
+        <div class="text-emerald-700 font-bold">ΔGini = ${gP.toFixed(4)} - (${nL}/${n})×${gL.toFixed(4)} - (${nR}/${n})×${gR.toFixed(4)} = <span class="text-base">${gGain.toFixed(4)}</span></div>
+        <div class="text-sky-700 font-bold">IG(H) = ${eP.toFixed(4)} - (${nL}/${n})×${eL.toFixed(4)} - (${nR}/${n})×${eR.toFixed(4)} = <span class="text-base">${eGain.toFixed(4)}</span></div>
+    `;
+
+    // Draw 2-panel canvas
+    const cv = document.getElementById('canvasStage1');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const padL = 56, padR = 24, pw = W - padL - padR;
+    const xPx = t => padL + ((t - 150) / 200) * pw;
+
+    // Top panel: 1D scatter strip
+    const topY = 24, topH = 120;
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(padL, topY, pw, topH);
+    ctx.fillStyle = 'rgba(239,68,68,0.08)'; ctx.fillRect(padL, topY, xPx(s) - padL, topH);
+    ctx.fillStyle = 'rgba(16,185,129,0.08)'; ctx.fillRect(xPx(s), topY, padL + pw - xPx(s), topH);
+    ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(padL, topY, pw, topH);
+
+    pts.forEach((p, idx) => {
+        const py = p.y === 1 ? topY + 26 + ((idx * 17) % 30) : topY + 72 + ((idx * 13) % 30);
+        ctx.beginPath(); ctx.arc(xPx(p.t), py, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = p.y === 1 ? 'rgba(16,185,129,0.78)' : 'rgba(239,68,68,0.78)';
+        ctx.fill();
+    });
+    ctx.fillStyle = '#059669'; ctx.font = 'bold 11px "Noto Sans TC", sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('Success', padL - 6, topY + 42);
+    ctx.fillStyle = '#dc2626'; ctx.fillText('Failure', padL - 6, topY + 90);
+
+    // Bottom panel: Gain curves
+    const botY = 178, botH = 186;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(padL, botY, pw, botH);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.strokeRect(padL, botY, pw, botH);
+
+    const maxGain = Math.max(...curve.map(c => Math.max(c.gGain, c.eGain)), 0.08) * 1.18;
+    const gToY = v => botY + botH - (v / maxGain) * botH;
+
+    // Gridlines
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) {
+        const y = botY + (botH * k) / 4;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+    }
+
+    // Plot IG (blue) & Gini Gain (emerald)
+    ctx.beginPath();
+    curve.forEach((c, i) => { const x = xPx(c.s), y = gToY(c.eGain); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.6; ctx.stroke();
+
+    ctx.beginPath();
+    curve.forEach((c, i) => { const x = xPx(c.s), y = gToY(c.gGain); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.strokeStyle = '#059669'; ctx.lineWidth = 2.6; ctx.stroke();
+
+    // Optimal vertical reference
+    ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(xPx(bestGt), botY); ctx.lineTo(xPx(bestGt), botY + botH); ctx.stroke(); ctx.restore();
+
+    // Current cutline spanning both panels
+    const sx = xPx(s);
+    ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(sx, topY); ctx.lineTo(sx, topY + topH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx, botY); ctx.lineTo(sx, botY + botH); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, gToY(gGain), 6, 0, Math.PI * 2); ctx.fillStyle = '#059669'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, gToY(eGain), 6, 0, Math.PI * 2); ctx.fillStyle = '#2563eb'; ctx.fill(); ctx.stroke();
+
+    // Axis ticks & labels
+    ctx.fillStyle = '#334155'; ctx.font = '11.5px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+    for (let t = 150; t <= 350; t += 50) ctx.fillText(t + '°C', xPx(t), botY + botH + 18);
+    ctx.font = 'bold 12.5px "Noto Sans TC", sans-serif';
+    ctx.fillText('候選溫度切點 s (°C)', padL + pw / 2, H - 8);
+    ctx.textAlign = 'right'; ctx.font = '11px "JetBrains Mono", sans-serif';
+    ctx.fillText(maxGain.toFixed(2), padL - 6, botY + 10);
+    ctx.fillText((maxGain / 2).toFixed(2), padL - 6, botY + botH / 2 + 4);
+    ctx.fillText('0.00', padL - 6, botY + botH);
+
+    drawPillLabel(ctx, `s = ${s.toFixed(1)}°C`, sx, topY + 14, '#fff7ed', '#c2410c', '#ea580c');
+    drawPillLabel(ctx, '藍線: IG (Entropy) | 綠線: ΔGini', padL + pw - 125, botY + 18, 'rgba(255,255,255,0.94)', '#0f3460', '#cbd5e1');
+}
+
+// ==================== STAGE 2: 步進動畫 (2D 切塊 + SVG 樹同步) ====================
+let s2Step = 2;
+let s2Timer = null;
+
+const S2_STEPS = [
+    {
+        desc: '【Step 0｜根節點初始化】全部 1,600 筆訓練樣本聚合於根節點（Success 55.8%, Gini = 0.493），尚未執行任何切割。',
+        regions: [{ x0: 150, x1: 350, p0: 1, p1: 10, label: 'Root: 55.8% Succ', cls: 1, alpha: 0.14 }],
+        lines: [],
+        activeNodes: [0]
+    },
+    {
+        desc: '【Step 1｜第一刀（根分裂）】CART 選出最佳門檻 Temperature_C <= 193.50 °C，立刻隔離左側低溫失敗區（71.7% Failure）！',
+        regions: [
+            { x0: 150, x1: 193.5, p0: 1, p1: 10, label: 'R1 低溫失敗 (71.7%)', cls: 0, alpha: 0.34 },
+            { x0: 193.5, x1: 350, p0: 1, p1: 10, label: '右子樹: 63.9% Succ', cls: 1, alpha: 0.24 }
+        ],
+        lines: [{ type: 'v', val: 193.5, from: 1, to: 10, lbl: 'T = 193.5°C' }],
+        activeNodes: [0, 1, 2]
+    },
+    {
+        desc: '【Step 2｜第二刀（高溫區切壓力）】針對 T > 193.50 °C 右子樹，選出第二關鍵門檻 Pressure_bar <= 2.60 bar，切出低壓失敗帶！',
+        regions: [
+            { x0: 150, x1: 193.5, p0: 1, p1: 10, label: 'R1 低溫失敗', cls: 0, alpha: 0.34 },
+            { x0: 193.5, x1: 350, p0: 1, p1: 2.6, label: 'R2 低壓失敗 (67.4%)', cls: 0, alpha: 0.32 },
+            { x0: 193.5, x1: 350, p0: 2.6, p1: 10, label: 'R3 高溫高壓成功區 (70.6%)', cls: 1, alpha: 0.34 }
+        ],
+        lines: [
+            { type: 'v', val: 193.5, from: 1, to: 10, lbl: 'T = 193.5°C' },
+            { type: 'h', val: 2.6, from: 193.5, to: 350, lbl: 'P = 2.60 bar' }
+        ],
+        activeNodes: [0, 1, 2, 5, 6]
+    },
+    {
+        desc: '【Step 3｜第三層深化（左右同步分裂）】左低溫區依 Catalyst <= 1.73% 細分，右高溫高壓區再依 Catalyst <= 2.60% 析出 81.8% 黃金操作視窗！',
+        regions: [
+            { x0: 150, x1: 193.5, p0: 1, p1: 10, label: '低溫區 (依觸媒細分)', cls: 0, alpha: 0.36 },
+            { x0: 193.5, x1: 350, p0: 1, p1: 2.6, label: '低壓失敗區', cls: 0, alpha: 0.34 },
+            { x0: 193.5, x1: 350, p0: 2.6, p1: 10, label: '黃金區: Cat>2.6% 達 81.8% 勝率!', cls: 1, alpha: 0.42 }
+        ],
+        lines: [
+            { type: 'v', val: 193.5, from: 1, to: 10, lbl: 'T = 193.5°C' },
+            { type: 'h', val: 2.6, from: 193.5, to: 350, lbl: 'P = 2.60 bar' }
+        ],
+        activeNodes: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    },
+    {
+        desc: '【Step 4｜Simple Tree (depth=3) 完工】8 個葉節點僅靠 3 層門檻即達成 71.75% 測試準確率與 0.7548 AUC，實現極高白箱可解釋性！',
+        regions: [
+            { x0: 150, x1: 193.5, p0: 1, p1: 10, label: 'Failure 區', cls: 0, alpha: 0.36 },
+            { x0: 193.5, x1: 350, p0: 1, p1: 2.6, label: 'Failure 區 (P<=2.6)', cls: 0, alpha: 0.34 },
+            { x0: 193.5, x1: 350, p0: 2.6, p1: 10, label: 'Success 黃金操作視窗', cls: 1, alpha: 0.44 }
+        ],
+        lines: [
+            { type: 'v', val: 193.5, from: 1, to: 10, lbl: 'T = 193.5°C' },
+            { type: 'h', val: 2.6, from: 193.5, to: 350, lbl: 'P = 2.60 bar' }
+        ],
+        activeNodes: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    }
+];
+
+function s2Reset() { s2StopAuto(); s2Step = 0; renderStage2(); }
+function s2Prev()  { s2StopAuto(); s2Step = Math.max(0, s2Step - 1); renderStage2(); }
+function s2Next()  { s2Step = (s2Step + 1) % S2_STEPS.length; renderStage2(); }
+function s2StopAuto() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; }
+    document.getElementById('s2AutoBtn').textContent = '▶ 自動播放';
+}
+function s2ToggleAuto() {
+    if (s2Timer) { s2StopAuto(); return; }
+    document.getElementById('s2AutoBtn').textContent = '⏸ 暫停播放';
+    s2Timer = setInterval(() => { s2Step = (s2Step + 1) % S2_STEPS.length; renderStage2(); }, 1800);
+}
+
+function renderStage2() {
+    const st = S2_STEPS[s2Step];
+    document.getElementById('s2StepBadge').textContent = `STEP ${s2Step} / ${S2_STEPS.length - 1}`;
+    document.getElementById('s2StepDesc').textContent = st.desc;
+
+    // Left 2D Canvas
+    const cv = document.getElementById('canvasStage2');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const pad = { l: 54, r: 20, t: 22, b: 44 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const xPx = x => pad.l + ((x - 150) / 200) * pw;
+    const pPy = p => pad.t + (1 - (p - 1) / 9) * ph;
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    for (const r of st.regions) {
+        const rx = xPx(r.x0), ry = pPy(r.p1), rw = xPx(r.x1) - rx, rh = pPy(r.p0) - ry;
+        ctx.fillStyle = r.cls === 1 ? `rgba(16,185,129,${r.alpha})` : `rgba(239,68,68,${r.alpha})`;
+        ctx.fillRect(rx, ry, rw, rh);
+    }
+    // Real test points projection
+    for (const pt of DATA.test_points.slice(0, 120)) {
+        ctx.beginPath(); ctx.arc(xPx(pt[0]), pPy(pt[1]), 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = pt[5] === 1 ? 'rgba(5,150,105,0.75)' : 'rgba(220,38,38,0.75)';
+        ctx.fill();
+    }
+    // Split lines & labels
+    for (const ln of st.lines) {
+        ctx.save(); ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2.8; ctx.setLineDash([7, 4]);
+        ctx.beginPath();
+        if (ln.type === 'v') { ctx.moveTo(xPx(ln.val), pPy(ln.to)); ctx.lineTo(xPx(ln.val), pPy(ln.from)); }
+        else { ctx.moveTo(xPx(ln.from), pPy(ln.val)); ctx.lineTo(xPx(ln.to), pPy(ln.val)); }
+        ctx.stroke(); ctx.restore();
+        if (ln.type === 'v') drawPillLabel(ctx, ln.lbl, xPx(ln.val) + 46, pad.t + 18, '#fff7ed', '#c2410c', '#ea580c');
+        else drawPillLabel(ctx, ln.lbl, xPx(295), pPy(ln.val) - 16, '#eff6ff', '#1d4ed8', '#3686c9');
+    }
+    for (const r of st.regions) {
+        const cx = (xPx(r.x0) + xPx(r.x1)) / 2;
+        const cy = (pPy(r.p0) + pPy(r.p1)) / 2;
+        drawPillLabel(ctx, r.label, cx, cy, 'rgba(255,255,255,0.92)', r.cls === 1 ? '#065f46' : '#991b1b', r.cls === 1 ? '#10b981' : '#ef4444');
+    }
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5; ctx.strokeRect(pad.l, pad.t, pw, ph);
+    ctx.fillStyle = '#334155'; ctx.font = '11.5px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+    for (let t = 150; t <= 350; t += 50) ctx.fillText(t, xPx(t), H - 22);
+    ctx.textAlign = 'right';
+    for (let p = 1; p <= 10; p += 3) ctx.fillText(p, pad.l - 8, pPy(p) + 4);
+    ctx.font = 'bold 12.5px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Temperature (°C)', pad.l + pw / 2, H - 5);
+    ctx.save(); ctx.translate(15, pad.t + ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Pressure (bar)', 0, 0); ctx.restore();
+
+    // Right SVG Tree
+    const nodesDef = [
+        { id: 0, x: 300, y: 48,  title: 'T <= 193.5°C', sub: 'N=1600 | Gini=0.493', bg: '#0f3460', fg: '#ffffff', bd: '#0f3460' },
+        { id: 1, x: 155, y: 155, title: 'Cat <= 1.73%', sub: 'N=367 | Fail 71.7%', bg: '#fee2e2', fg: '#991b1b', bd: '#ef4444' },
+        { id: 2, x: 445, y: 155, title: 'P <= 2.60 bar', sub: 'N=1233 | Succ 63.9%', bg: '#dcfce7', fg: '#065f46', bd: '#10b981' },
+        { id: 3, x: 82,  y: 270, title: 'T <= 151.1°C', sub: 'N=143 | Fail 81%', bg: '#fee2e2', fg: '#991b1b', bd: '#ef4444' },
+        { id: 4, x: 228, y: 270, title: 'Time <= 8.0 hr', sub: 'N=224 | Fail 66%', bg: '#ffedd5', fg: '#9a3412', bd: '#f97316' },
+        { id: 5, x: 372, y: 270, title: 'Cat <= 0.91%', sub: 'N=218 | Fail 67%', bg: '#fee2e2', fg: '#991b1b', bd: '#ef4444' },
+        { id: 6, x: 518, y: 270, title: 'Cat <= 2.60%', sub: 'N=1015 | Succ 71%', bg: '#dcfce7', fg: '#065f46', bd: '#10b981' },
+        { id: 7, x: 452, y: 370, title: 'Leaf: Success', sub: 'N=515 | 59.8%', bg: '#ecfdf5', fg: '#047857', bd: '#10b981' },
+        { id: 8, x: 552, y: 370, title: '黃金視窗 Succ', sub: 'N=500 | 81.8%!', bg: '#059669', fg: '#ffffff', bd: '#047857' }
+    ];
+    const edgesDef = [[0,1,'True'],[0,2,'False'],[1,3,'T'],[1,4,'F'],[2,5,'True'],[2,6,'False'],[6,7,'T'],[6,8,'F']];
+    const active = new Set(st.activeNodes);
+    let svg = '';
+    for (const [u, v, lbl] of edgesDef) {
+        if (!active.has(u) || !active.has(v)) continue;
+        const a = nodesDef[u], b = nodesDef[v];
+        svg += `<line x1="${a.x}" y1="${a.y+24}" x2="${b.x}" y2="${b.y-24}" stroke="#334155" stroke-width="2.2"/>`;
+        svg += `<text x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2 - 2}" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">${lbl}</text>`;
+    }
+    for (const nd of nodesDef) {
+        if (!active.has(nd.id)) continue;
+        const bw = nd.id >= 7 ? 92 : 128, bh = 46;
+        svg += `<rect x="${nd.x - bw/2}" y="${nd.y - bh/2}" width="${bw}" height="${bh}" rx="8" fill="${nd.bg}" stroke="${nd.bd}" stroke-width="2"/>`;
+        svg += `<text x="${nd.x}" y="${nd.y - 4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${nd.fg}">${nd.title}</text>`;
+        svg += `<text x="${nd.x}" y="${nd.y + 13}" text-anchor="middle" font-size="10" font-weight="600" fill="${nd.fg}" opacity="0.9">${nd.sub}</text>`;
+    }
+    document.getElementById('svgStage2').innerHTML = svg;
+}
+
+// ==================== STAGE 3: 預剪枝與 CCP 後剪枝 ====================
+let s3SelectedAlphaIdx = 0;
+let s3ActiveModelKey = 'pruned';
+
+function initStage3() {
+    const curve = DATA.ccp_curve;
+    const slider = document.getElementById('s3AlphaSlider');
+    slider.max = curve.length - 1;
+    let bestI = 0;
+    curve.forEach((pt, i) => { if (Math.abs(pt.alpha - DATA.best_alpha) < 1e-7) bestI = i; });
+    s3SelectedAlphaIdx = bestI;
+    slider.value = bestI;
+
+    // Model buttons
+    const btnWrap = document.getElementById('s3ModelButtons');
+    btnWrap.innerHTML = DATA.models_summary.map(m =>
+        `<button onclick="selectS3Model('${m.key}')" id="s3Btn_${m.key}" class="px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">${m.name}</button>`
+    ).join('');
+
+    // Table
+    const sorted = DATA.models_summary.slice().sort((a, b) => b.test - a.test);
+    document.getElementById('s3TableBody').innerHTML = sorted.map((m, idx) => `
+        <tr class="${idx === 0 ? 'bg-emerald-50 font-bold text-emerald-900' : ''}">
+            <td class="py-1.5 font-sans">${idx + 1}. ${m.name}</td>
+            <td class="py-1.5 text-right">${(m.test * 100).toFixed(2)}%</td>
+            <td class="py-1.5 text-right">${m.auc.toFixed(4)}</td>
+            <td class="py-1.5 text-center">${m.leaves}</td>
+        </tr>
+    `).join('');
+    selectS3Model('pruned');
+}
+
+function snapS3BestAlpha() {
+    let bestI = 0;
+    DATA.ccp_curve.forEach((pt, i) => { if (Math.abs(pt.alpha - DATA.best_alpha) < 1e-7) bestI = i; });
+    document.getElementById('s3AlphaSlider').value = bestI;
+    s3SelectedAlphaIdx = bestI;
+    s3ActiveModelKey = 'pruned';
+    renderStage3();
+}
+
+function selectS3Model(key) {
+    s3ActiveModelKey = key;
+    if (key === 'full') { s3SelectedAlphaIdx = 0; document.getElementById('s3AlphaSlider').value = 0; }
+    else if (key === 'pruned') {
+        let bestI = 0;
+        DATA.ccp_curve.forEach((pt, i) => { if (Math.abs(pt.alpha - DATA.best_alpha) < 1e-7) bestI = i; });
+        s3SelectedAlphaIdx = bestI;
+        document.getElementById('s3AlphaSlider').value = bestI;
+    }
+    DATA.models_summary.forEach(m => {
+        const b = document.getElementById('s3Btn_' + m.key);
+        if (b) b.className = m.key === key
+            ? 'preset-btn-active px-3 py-1.5 rounded-lg text-xs font-bold border transition'
+            : 'px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
+    });
+    renderStage3();
+}
+
+function updateStage3FromSlider() {
+    s3SelectedAlphaIdx = parseInt(document.getElementById('s3AlphaSlider').value);
+    s3ActiveModelKey = null;
+    DATA.models_summary.forEach(m => {
+        const b = document.getElementById('s3Btn_' + m.key);
+        if (b) b.className = 'px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
+    });
+    renderStage3();
+}
+
+function renderStage3() {
+    const curve = DATA.ccp_curve;
+    const pt = curve[s3SelectedAlphaIdx];
+    const mod = s3ActiveModelKey ? DATA.models_summary.find(m => m.key === s3ActiveModelKey) : null;
+    const tr = mod ? mod.train : pt.train;
+    const te = mod ? mod.test  : pt.test;
+    const dp = mod ? mod.depth : pt.depth;
+    const lf = mod ? mod.leaves: pt.leaves;
+    const gap = tr - te;
+
+    document.getElementById('s3AlphaVal').textContent = pt.alpha.toFixed(6);
+    document.getElementById('s3TrainVal').textContent = (tr * 100).toFixed(2) + '%';
+    document.getElementById('s3TestVal').textContent  = (te * 100).toFixed(2) + '%';
+    document.getElementById('s3StructVal').textContent = `${dp} / ${lf}`;
+    document.getElementById('s3GapVal').textContent   = (gap >= 0 ? '+' : '') + (gap * 100).toFixed(2) + '%';
+
+    const card = document.getElementById('s3StatusCard');
+    if (gap > 0.15) {
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed bg-rose-50 border-rose-300 text-rose-950';
+        card.innerHTML = `<strong>🚨 嚴重過擬合區 (Overfitting)：</strong>葉節點高達 ${lf} 個，模型把訓練雜訊死背至 ${(tr*100).toFixed(1)}%，測試集卻跌到 ${(te*100).toFixed(2)}%！向右調高 <code>ccp_alpha</code> 立即見證後剪枝威力。`;
+    } else if (lf <= 3) {
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+        card.innerHTML = `<strong>🌱 過度剪枝區 (Underfitting)：</strong><code>ccp_alpha = ${pt.alpha.toFixed(6)}</code> 懲罰太重，樹被裁到只剩 ${lf} 片葉子，失去對多變數操作條件的辨識力。`;
+    } else {
+        card.className = 'rounded-xl p-4 border text-xs leading-relaxed bg-emerald-50 border-emerald-300 text-emerald-950';
+        card.innerHTML = `<strong>🎯 黃金剪枝平衡區${mod ? '（' + mod.name + '）' : ''}：</strong>以 ${lf} 個葉節點達成 <strong>${(te*100).toFixed(2)}%</strong> 測試準確率，較未剪枝完全樹大幅提升 <strong>+${((te - 0.61)*100).toFixed(2)}%</strong>，並保持合理過擬合差距（${(gap*100).toFixed(2)}%）。`;
+    }
+
+    // Draw CCP curve canvas (log-like or index-based x spacing for clear detail around alpha=0.001855)
+    const cv = document.getElementById('canvasStage3');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const pad = { l: 56, r: 22, t: 28, b: 46 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const iToX = i => pad.l + (i / (curve.length - 1)) * pw;
+    const aToY = v => pad.t + (1 - (v - 0.52) / 0.50) * ph;
+
+    // Grid
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let acc = 0.6; acc <= 1.0; acc += 0.1) {
+        const y = aToY(acc);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '11px "JetBrains Mono", sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText((acc * 100).toFixed(0) + '%', pad.l - 8, y + 4);
+    }
+
+    // Train curve (blue)
+    ctx.beginPath();
+    curve.forEach((c, i) => { const x = iToX(i), y = aToY(c.train); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.6; ctx.stroke();
+
+    // Test curve (red)
+    ctx.beginPath();
+    curve.forEach((c, i) => { const x = iToX(i), y = aToY(c.test); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2.8; ctx.stroke();
+
+    // Selected vertical line
+    const sx = iToX(s3SelectedAlphaIdx);
+    ctx.save(); ctx.strokeStyle = '#059669'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(sx, pad.t); ctx.lineTo(sx, pad.t + ph); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.arc(sx, aToY(pt.test), 7, 0, Math.PI * 2); ctx.fillStyle = '#059669'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx, aToY(pt.train), 5.5, 0, Math.PI * 2); ctx.fillStyle = '#2563eb'; ctx.fill(); ctx.stroke();
+
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.strokeRect(pad.l, pad.t, pw, ph);
+    ctx.fillStyle = '#334155'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CCP 剪枝路徑進度（左：α=0 完全樹 → 中：α=0.001855 最佳 → 右：單節點）', pad.l + pw / 2, H - 10);
+
+    drawPillLabel(ctx, `Test ${(pt.test*100).toFixed(2)}% (${pt.leaves} 葉)`, sx, aToY(pt.test) - 22, '#ecfdf5', '#065f46', '#059669');
+    drawPillLabel(ctx, '藍線: Train Acc | 紅線: Test Acc', pad.l + pw - 118, pad.t + 16, 'rgba(255,255,255,0.94)', '#0f3460', '#cbd5e1');
+}
+
+// ==================== STAGE 4: 真實 sklearn 樹推論模擬器 ====================
+let s4ModelKey = 'moderate';
+const FEAT_LABELS = ['Temperature_C', 'Pressure_bar', 'Catalyst_Conc_%', 'Reactant_Ratio', 'Reaction_Time_hr'];
+const FEAT_UNITS  = ['°C', 'bar', '%', '', 'hr'];
+
+function traverseRealTree(treeObj, vec) {
+    let nid = 0;
+    const path = [];
+    const nodes = treeObj.nodes;
+    while (true) {
+        const nd = nodes[nid];
+        if (nd.f === -2 || nd.l === -1) {
+            path.push({ leaf: true, node: nd });
+            return { leaf: nd, path };
+        }
+        const val = vec[nd.f];
+        const goLeft = val <= nd.th;
+        path.push({ leaf: false, node: nd, featName: FEAT_LABELS[nd.f], unit: FEAT_UNITS[nd.f], val, goLeft });
+        nid = goLeft ? nd.l : nd.r;
+    }
+}
+
+function initStage4() {
+    const bar = document.getElementById('s4PresetBar');
+    bar.innerHTML = DATA.test_samples_presets.map((p, idx) =>
+        `<button onclick="loadS4Preset(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-sky-50 text-slate-800 border border-slate-300 shadow-sm transition">${p.label}</button>`
+    ).join('');
+
+    // Importance bars
+    const impWrap = document.getElementById('s4ImportanceBars');
+    const items = DATA.features.map((f, i) => ({ f, v: DATA.feature_importance_moderate[i] })).sort((a, b) => b.v - a.v);
+    impWrap.innerHTML = items.map(it => `
+        <div>
+            <div class="flex justify-between font-mono-code text-[11px] mb-0.5"><span class="font-bold text-slate-700">${it.f}</span><span class="font-bold text-sky-700">${(it.v*100).toFixed(1)}%</span></div>
+            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden"><div class="bg-sky-600 h-full rounded-full" style="width:${(it.v*100/0.42).toFixed(1)}%"></div></div>
+        </div>
+    `).join('');
+    loadS4Preset(0);
+}
+
+function setS4Model(key) {
+    s4ModelKey = key;
+    ['moderate', 'simple', 'pruned'].forEach(k => {
+        const el = document.getElementById('s4Mod' + k.charAt(0).toUpperCase() + k.slice(1));
+        el.className = k === key ? 'preset-btn-active px-2.5 py-1 rounded text-xs font-bold' : 'px-2.5 py-1 rounded text-xs font-bold text-slate-700';
+    });
+    updateStage4();
+}
+
+function loadS4Preset(idx) {
+    const p = DATA.test_samples_presets[idx];
+    for (let i = 0; i < 5; i++) document.getElementById('s4f' + i).value = p.vals[i];
+    updateStage4();
+}
+
+function updateStage4() {
+    const vec = [0, 1, 2, 3, 4].map(i => parseFloat(document.getElementById('s4f' + i).value));
+    const fmts = [v => v.toFixed(2) + ' °C', v => v.toFixed(2) + ' bar', v => v.toFixed(2) + ' %', v => v.toFixed(2), v => v.toFixed(2) + ' hr'];
+    vec.forEach((v, i) => { document.getElementById('s4v' + i).textContent = fmts[i](v); });
+
+    // Extrapolation boundary check against design domain
+    const outBounds = [];
+    DATA.features.forEach((f, i) => {
+        const [lo, hi] = DATA.feature_ranges[f];
+        if (vec[i] < lo || vec[i] > hi) outBounds.push(`${f}=${vec[i].toFixed(2)}（設計域 [${lo}, ${hi}]）`);
+    });
+    const alertBox = document.getElementById('s4ExtrapAlert');
+    if (outBounds.length > 0) {
+        alertBox.classList.remove('hidden');
+        alertBox.innerHTML = `⚠️ <strong>外推警報 (Extrapolation Warning)：</strong>當前操作條件超出模型訓練設計域 → ${outBounds.join('、')}。決策樹不具外推能力，僅沿用邊界葉節點之常數機率，請勿直接用於超域放大！`;
+    } else {
+        alertBox.classList.add('hidden');
+    }
+
+    const treeObj = DATA.trees[s4ModelKey];
+    const res = traverseRealTree(treeObj, vec);
+    const lf = res.leaf;
+    const pSucc = lf.p1 * 100, pFail = (1 - lf.p1) * 100;
+
+    const banner = document.getElementById('s4PredBanner');
+    const lbl = document.getElementById('s4PredLabel');
+    if (lf.pred === 1) {
+        banner.className = 'rounded-xl p-4 border-2 text-center bg-emerald-50 border-emerald-400';
+        lbl.className = 'text-2xl font-black text-emerald-700 mt-1';
+        lbl.textContent = 'Success (1) ✓ 反應成功';
+    } else {
+        banner.className = 'rounded-xl p-4 border-2 text-center bg-rose-50 border-rose-400';
+        lbl.className = 'text-2xl font-black text-rose-700 mt-1';
+        lbl.textContent = 'Failure (0) ✕ 高失敗風險';
+    }
+    document.getElementById('s4ProbBarFail').style.width = pFail.toFixed(1) + '%';
+    document.getElementById('s4ProbBarSucc').style.width = pSucc.toFixed(1) + '%';
+    document.getElementById('s4ProbFail').textContent = `Failure: ${pFail.toFixed(1)}%`;
+    document.getElementById('s4ProbSucc').textContent = `Success: ${pSucc.toFixed(1)}%`;
+    document.getElementById('s4LeafMeta').textContent = `葉節點 #${lf.id} · 訓練樣本 ${lf.n} 筆 (Fail ${lf.c0} / Succ ${lf.c1}) · Gini=${lf.imp.toFixed(3)}`;
+
+    // Decision path cards
+    document.getElementById('s4PathLen').textContent = `經過 ${res.path.length} 節點`;
+    document.getElementById('s4PathList').innerHTML = res.path.map((st, idx) => {
+        if (st.leaf) {
+            return `<div class="p-3 rounded-xl border-2 ${st.node.pred === 1 ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-rose-50 border-rose-400 text-rose-950'} text-xs">
+                <div class="font-extrabold">步驟 ${idx + 1} · 抵達終端葉節點 #${st.node.id}</div>
+                <div class="font-mono-code mt-1">預測：<strong>${st.node.pred === 1 ? 'Success' : 'Failure'}</strong> (P_succ = ${(st.node.p1*100).toFixed(1)}%)</div>
+            </div>`;
+        }
+        const op = st.goLeft ? '<=' : '>';
+        const dir = st.goLeft ? '⬅️ 左子樹 (True)' : '➡️ 右子樹 (False)';
+        return `<div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
+            <div class="flex justify-between font-bold text-[#0F3460]"><span>步驟 ${idx + 1} · Node #${st.node.id}</span><span class="text-sky-700">${dir}</span></div>
+            <div class="font-mono-code text-slate-700 mt-1">${st.featName} = <strong>${st.val.toFixed(2)}</strong> ${op} ${st.node.th.toFixed(2)} ${st.unit}</div>
+        </div>`;
+    }).join('');
+
+    // 2D Temp-Pressure heatmap slice
+    const cv = document.getElementById('canvasStage4');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const pad = { l: 46, r: 16, t: 18, b: 38 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const nx = 44, ny = 36;
+    const cw = pw / nx, ch = ph / ny;
+    const probe = vec.slice();
+    for (let ix = 0; ix < nx; ix++) {
+        probe[0] = 150 + ((ix + 0.5) / nx) * 200;
+        for (let iy = 0; iy < ny; iy++) {
+            probe[1] = 1 + (1 - (iy + 0.5) / ny) * 9;
+            const out = traverseRealTree(treeObj, probe).leaf;
+            const p1 = out.p1;
+            const r = Math.round(239 * (1 - p1) + 16 * p1);
+            const g = Math.round(68  * (1 - p1) + 185 * p1);
+            const b = Math.round(68  * (1 - p1) + 129 * p1);
+            ctx.fillStyle = `rgba(${r},${g},${b},0.65)`;
+            ctx.fillRect(pad.l + ix * cw, pad.t + iy * ch, cw + 0.6, ch + 0.6);
+        }
+    }
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+    // Crosshair for current (T, P) clamped inside box for visibility
+    const cx = pad.l + Math.max(0, Math.min(1, (vec[0] - 150) / 200)) * pw;
+    const cy = pad.t + Math.max(0, Math.min(1, 1 - (vec[1] - 1) / 9)) * ph;
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, pad.t + ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l, cy); ctx.lineTo(pad.l + pw, cy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f59e0b'; ctx.fill(); ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = '#334155'; ctx.font = '10.5px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+    for (let t = 150; t <= 350; t += 50) ctx.fillText(t, pad.l + ((t - 150) / 200) * pw, H - 18);
+    ctx.textAlign = 'right';
+    for (let p = 1; p <= 10; p += 3) ctx.fillText(p, pad.l - 6, pad.t + (1 - (p - 1) / 9) * ph + 4);
+    ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Temperature (°C) ｜ 綠=Success / 紅=Failure', pad.l + pw / 2, H - 4);
+    drawPillLabel(ctx, `(${vec[0].toFixed(0)}°C, ${vec[1].toFixed(1)} bar)`, cx, cy - 22, 'rgba(255,255,255,0.94)', '#0f3460', '#0f3460');
+}
+
+// ==================== STAGE 5: 互動隨堂測驗 ====================
+const QUIZ_DATA = [
+    {
+        q: '1. 某反應分類節點含 100 筆樣本，其中 60 筆為 Success、40 筆為 Failure，該節點的 Gini 不純度為何？',
+        opts: ['0.24', '0.48', '0.50', '0.97'],
+        ans: 1,
+        exp: '依公式 Gini = 1 - (0.6² + 0.4²) = 1 - (0.36 + 0.16) = 0.48（0.97 則是該節點的 Entropy 資訊熵）。'
+    },
+    {
+        q: '2. 關於決策樹分類器是否需要做特徵標準化（StandardScaler），下列敘述何者正確？',
+        opts: ['必須標準化，否則溫度(300°C)會壓過壓力(5 bar)', '不需要，因為軸平行門檻分裂僅依賴單一特徵的數值排序', '只有使用 Entropy 時才需要標準化', '只有在做 CCP 後剪枝時才需要標準化'],
+        ans: 1,
+        exp: 'CART 每次分裂只比較單一特徵的單調排序門檻，無論單位是 °C 或 K，切出的左右子集與純度完全不變。'
+    },
+    {
+        q: '3. 在本單元實戰案例中，無限制完全生長樹（depth=21, 358 葉）出現 Train 100% 但 Test 僅 61.00% 的現象，根本原因為何？',
+        opts: ['學習率設定過小導致欠擬合', '類別極度不平衡', '樹過度細分、記憶了訓練樣本中的隨機雜訊（嚴重過擬合）', 'Gini 與 Entropy 公式選錯'],
+        ans: 2,
+        exp: '無剪枝約束會讓決策樹一路切分到葉節點幾乎只剩單一樣本，完美背誦訓練雜訊卻嚴重喪失測試泛化能力。'
+    },
+    {
+        q: '4. 為何本案例中 CCP 後剪枝（alpha=0.001855）將 358 葉精簡至 28 葉後，測試準確率達 73.25% 優於 GridSearchCV 的對稱預剪枝樹？',
+        opts: ['後剪枝可保留高訊號區深層交互分支，同時裁除雜訊區的淺層多餘分支', '後剪枝自動把決策樹轉換成隨機森林', '後剪枝移除了所有溫度特徵', '後剪枝直接修改了測試集標籤'],
+        ans: 0,
+        exp: '預剪枝有「短視效應」且受限對稱最大深度；CCP 先完整生長再由底向上裁除最弱子樹，可形成更精準的非對稱結構。'
+    },
+    {
+        q: '5. 若本案例直接用測試集準確率曲線挑出 ccp_alpha=0.001855（73.25%），但該 alpha 在訓練集 5-Fold CV 僅 67.31%，這提醒我們什麼工程紀律？',
+        opts: ['交叉驗證沒必要做', '直接用測試集挑選超參數會造成樂觀選擇偏差（資料洩漏），正式部署須於訓練集內用 CV 挑參', '應該把 ccp_alpha 設成負數', '測試集樣本越少越準'],
+        ans: 1,
+        exp: '任何超參數（包含 ccp_alpha）皆必須於訓練集內透過驗證集或 K-Fold CV 決定，獨立測試集只能用於最終一次性無偏評估。'
+    },
+    {
+        q: '6. 在石化廠品質管制中，若「誤判失敗批次為成功（FP）」會造成高昂原料報廢與安全事故，應如何調整 ROC 決策閾值？',
+        opts: ['調低閾值至 0.25，讓更多批次判為 Success', '維持預設 0.50 絕不可更改', '調高閾值（如 0.70–0.80），嚴格壓低偽陽性率 FPR', '改用無限制完全樹'],
+        ans: 2,
+        exp: '調高分類閾值會要求模型在極高信心下才放行 Success，能有效降低 FP 風險，符合化工安全與成本導向決策。'
+    }
+];
+
+let quizAnswers = new Array(QUIZ_DATA.length).fill(null);
+
+function renderQuiz() {
+    const wrap = document.getElementById('quizContainer');
+    let score = 0;
+    wrap.innerHTML = QUIZ_DATA.map((item, qi) => {
+        const chosen = quizAnswers[qi];
+        if (chosen === item.ans) score++;
+        const optsHtml = item.opts.map((opt, oi) => {
+            let cls = 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-800';
+            if (chosen !== null) {
+                if (oi === item.ans) cls = 'bg-emerald-100 border-emerald-500 text-emerald-950 font-bold';
+                else if (oi === chosen) cls = 'bg-rose-100 border-rose-500 text-rose-950 font-bold';
+                else cls = 'bg-slate-50 border-slate-200 text-slate-400';
+            }
+            return `<button onclick="answerQuiz(${qi}, ${oi})" class="w-full text-left px-3.5 py-2 rounded-lg border text-xs transition ${cls}">${String.fromCharCode(65 + oi)}. ${opt}</button>`;
+        }).join('');
+        const expHtml = chosen !== null
+            ? `<div class="mt-2.5 p-2.5 rounded-lg text-xs ${chosen === item.ans ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-900 border border-rose-200'}"><strong>${chosen === item.ans ? '✓ 答對！' : '✕ 再想想：'}</strong>${item.exp}</div>`
+            : '';
+        return `<div class="bg-white border border-slate-200 rounded-xl p-4"><div class="text-sm font-bold text-[#0F3460] mb-2.5">${item.q}</div><div class="space-y-1.5">${optsHtml}</div>${expHtml}</div>`;
+    }).join('');
+    document.getElementById('quizScore').textContent = score;
+}
+
+function answerQuiz(qi, oi) { quizAnswers[qi] = oi; renderQuiz(); }
+function resetQuiz() { quizAnswers.fill(null); renderQuiz(); }
+
+// ==================== 初始化 ====================
+window.addEventListener('DOMContentLoaded', () => {
+    initStage0Data();
+    buildS1Scan();
+    initStage3();
+    initStage4();
+    renderQuiz();
+
+    // Click to add point on Stage 0 canvas
+    const cv0 = document.getElementById('canvasStage0');
+    cv0.addEventListener('click', (e) => {
+        const rect = cv0.getBoundingClientRect();
+        const scaleX = cv0.width / rect.width, scaleY = cv0.height / rect.height;
+        const px = (e.clientX - rect.left) * scaleX, py = (e.clientY - rect.top) * scaleY;
+        const pad = { l: 58, r: 22, t: 24, b: 46 };
+        const pw = cv0.width - pad.l - pad.r, ph = cv0.height - pad.t - pad.b;
+        if (px < pad.l || px > pad.l + pw || py < pad.t || py > pad.t + ph) return;
+        const tVal = 150 + ((px - pad.l) / pw) * 200;
+        const pVal = 1 + (1 - (py - pad.t) / ph) * 9;
+        s0TrainPts.push({ x: tVal, p: pVal, y: s0AddClass, user: true });
+        updateStage0();
+    });
+
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+    switchStage(0);
+});
+</script>
+</body>
+</html>

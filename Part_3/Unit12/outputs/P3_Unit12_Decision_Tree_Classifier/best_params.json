@@ -1,6 +1,15 @@
 {
-  "criterion": "entropy",
-  "max_depth": 5,
-  "min_samples_leaf": 20,
-  "min_samples_split": 2
+  "gridsearch_best_params": {
+    "criterion": "entropy",
+    "max_depth": 5,
+    "min_samples_leaf": 20,
+    "min_samples_split": 2
+  },
+  "gridsearch_cv_accuracy": 0.69,
+  "gridsearch_test_accuracy": 0.695,
+  "ccp_best_alpha": 0.001855,
+  "ccp_test_accuracy": 0.7325,
+  "ccp_test_auc": 0.7608,
+  "ccp_tree_depth": 10,
+  "ccp_n_leaves": 28
 }

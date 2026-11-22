@@ -1,0 +1,6 @@
+﻿Strategy,Temperature(°C),Pressure(bar),Catalyst(wt%),GPR_Mean(%),GPR_Std(%),True_Conversion(%)
+Max Mean (Exploitation),215.0,31.62,5.0,95.48,4.48,93.09
+UCB (kappa=2.0),215.0,31.62,5.0,95.48,4.48,93.09
+Expected Improvement (EI),215.0,31.62,5.0,95.48,4.48,93.09
+Max Uncertainty (Pure Exploration),300.0,50.0,0.5,55.83,8.65,39.32
+True Physics Optimum,220.0,50.0,5.0,93.49,4.88,94.93

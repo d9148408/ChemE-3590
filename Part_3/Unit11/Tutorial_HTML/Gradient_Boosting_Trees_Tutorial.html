@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：梯度提升樹回歸 (Gradient Boosting Trees) 原理與化工實戰 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #0f3460;
+            cursor: pointer;
+            margin-top: -6px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.16);
+            background: #2563eb;
+        }
+
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%) !important;
+            color: #ffffff !important;
+            box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38);
+            border-color: transparent !important;
+        }
+        .step-tab-active * {
+            color: #ffffff !important;
+        }
+        .step-tab-idle {
+            background: #f8fafc !important;
+            color: #334155 !important;
+        }
+        .step-tab-idle:hover {
+            background: #f1f5f9 !important;
+        }
+
+        .step-tab-active .tab-num {
+            background: rgba(255, 255, 255, 0.24) !important;
+            color: #ffffff !important;
+        }
+
+        .canvas-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05);
+        }
+
+        .lr-pill-active {
+            background: #0f3460 !important;
+            color: #ffffff !important;
+            border-color: #0f3460 !important;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen py-6 px-3 md:px-8">
+
+    <div class="max-w-7xl mx-auto">
+
+        <!-- ==================== 頂部課程標題橫幅 ==================== -->
+        <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <div>
+                    <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                        <span>ChemE 3590 · AI 在化工上之應用</span>
+                        <span>｜</span>
+                        <span>Unit 11 互動式原理實驗室</span>
+                    </div>
+                    <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                        🚀 梯度提升樹回歸 (Gradient Boosting Trees) 逐步互動教學
+                    </h1>
+                    <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                        梯度提升樹就像化工廠的<strong>多段串聯誤差修正器</strong>：每一棵新建立的淺層決策樹都不從零學起，而是專攻前一輪留下的<strong>預測殘差</strong>，並乘上溫和學習率 $\eta$ 逐步逼近真實物理曲面！透過以下 <strong>6 個循序漸進的互動實驗</strong>，親手體驗殘差疊加、逐步觀看負梯度修正動畫、實測 MSE 與 Huber 抗異常值差異，並操作內建 <strong>100 棵真實 sklearn 樹</strong> 的催化反應器模擬器！
+                    </p>
+                </div>
+
+                <!-- 核心權衡對照小卡 -->
+                <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[465px] shrink-0 backdrop-blur-sm">
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 梯度提升樹核心平衡三角</div>
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                        <div class="bg-amber-950/60 p-2.5 rounded-lg border border-amber-400/50">
+                            <div class="font-bold text-amber-300 mb-1">🐢 步長過小 / 樹太少</div>
+                            <p class="text-amber-100/90 leading-snug">如 <code>lr=0.01</code> 僅 200 樹，尚未收斂，<strong>欠擬合偏高偏差</strong>。</p>
+                        </div>
+                        <div class="bg-emerald-950/65 p-2.5 rounded-lg border border-emerald-400/60">
+                            <div class="font-bold text-emerald-300 mb-1">🎯 黃金正則化</div>
+                            <p class="text-emerald-100/95 leading-snug"><code>lr=0.05</code> + 淺樹 + 早停，測試 <strong>R²=0.7694</strong> 逼近上限！</p>
+                        </div>
+                        <div class="bg-rose-950/65 p-2.5 rounded-lg border border-rose-400/55">
+                            <div class="font-bold text-rose-300 mb-1">🔥 步長過大 / 樹過深</div>
+                            <p class="text-rose-100/95 leading-snug">如 <code>lr=0.30</code>，Train R²=0.997 卻<strong>嚴重記憶雜訊</strong>！</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ==================== 6 階段互動導覽列 ==================== -->
+        <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+            <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+                <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                    <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                        <div>
+                            <div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">殘差疊加與外推</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(1)" id="tabBtn1" class="step-tab-idle flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 1 · 序列演繹</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">逐樹殘差修正動畫</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(2)" id="tabBtn2" class="step-tab-idle flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 2 · 函數梯度</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">MSE vs Huber 抗噪</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(3)" id="tabBtn3" class="step-tab-idle flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 3 · 調參實驗</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">學習率、早停與對照</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(4)" id="tabBtn4" class="step-tab-idle flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">100 樹反應器模擬</div>
+                        </div>
+                    </button>
+                    <button onclick="switchStage(5)" id="tabBtn5" class="step-tab-idle flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                        <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                        <div>
+                            <div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念檢測</div>
+                            <div class="text-xs md:text-sm font-bold leading-tight">互動測驗與守則</div>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 border-t xl:border-t-0 xl:border-l border-slate-200 pt-2 xl:pt-0 xl:pl-3 shrink-0">
+                    <button onclick="toggleViewAll()" id="btnViewAll" class="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                        📖 展開全部單元
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- ==================== STEP 0: 直覺入門 ==================== -->
+        <section id="stage0" class="mb-8">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-sky-50 via-blue-50 to-orange-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-[#0F3460] text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 0 · 直覺入門</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">多棵淺樹如何接力逼近倒 U 型反應曲線？</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 操作：<strong>拖曳樹數 / 學習率 / 樹深</strong>、<strong>點擊畫布新增實驗點</strong>，或勾選<strong>外推禁區</strong>！
+                    </div>
+                </div>
+                <div class="p-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                        <div class="bg-sky-50/80 border border-sky-200 rounded-xl p-3.5 text-xs leading-relaxed">
+                            <div class="font-extrabold text-sky-900 text-sm mb-1">① 淺樹加權疊加（ $F_M(x) = F_0 + \eta \sum h_m(x)$ ）</div>
+                            <p class="text-slate-700">即使單棵樹深度只有 <code>max_depth=2</code>，只要串聯 20–40 棵淺樹並以小步長 $\eta$ 疊加，就能把粗糙階梯雕琢出細緻的倒 U 型溫度響應！</p>
+                        </div>
+                        <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 text-xs leading-relaxed">
+                            <div class="font-extrabold text-amber-900 text-sm mb-1">② 步長太大立刻記憶雜訊</div>
+                            <p class="text-slate-700">試著把 <code>learning_rate</code> 拉到 <strong>0.50</strong> 且樹數拉滿 <strong>50</strong>：曲線開始瘋狂追逐每一顆雜訊點，呈現劇烈鋸齒過擬合！</p>
+                        </div>
+                        <div class="bg-rose-50/80 border border-rose-200 rounded-xl p-3.5 text-xs leading-relaxed">
+                            <div class="font-extrabold text-rose-900 text-sm mb-1">③ 樹模型共通紅線：無法外推</div>
+                            <p class="text-slate-700">勾選「顯示外推禁區」可見：溫度超過 250°C 或低於 150°C 時，所有樹都落回最邊緣葉節點，預測值鎖成<strong>水平常數</strong>！</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <div class="lg:col-span-8 canvas-card p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                <span class="text-xs font-bold text-slate-700">📈 1D 催化反應溫度–產率 GBT 擬合畫布（點擊空白處可直接新增量測點）</span>
+                                <div class="flex flex-wrap gap-2">
+                                    <button onclick="s0AddOutlier()" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300">💥 加 1 筆感測突波點</button>
+                                    <button onclick="s0Reset()" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重設數據</button>
+                                </div>
+                            </div>
+                            <canvas id="canvasS0" width="760" height="400" class="w-full h-auto rounded-lg border border-slate-200 cursor-crosshair bg-slate-50/40"></canvas>
+                        </div>
+
+                        <div class="lg:col-span-4 flex flex-col gap-4">
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span>🌳 樹的數量 <code>n_estimators</code> ($M$)</span>
+                                        <span id="s0MVal" class="font-mono-code text-blue-700 text-sm">20</span>
+                                    </div>
+                                    <input type="range" id="s0MSlider" min="1" max="50" step="1" value="20" oninput="renderS0()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span>⚡ 學習率 <code>learning_rate</code> ($\eta$)</span>
+                                        <span id="s0LrVal" class="font-mono-code text-orange-700 text-sm">0.10</span>
+                                    </div>
+                                    <input type="range" id="s0LrSlider" class="slider-orange" min="0.02" max="0.50" step="0.02" value="0.10" oninput="renderS0()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span>📐 單樹深度 <code>max_depth</code></span>
+                                        <span id="s0DepthVal" class="font-mono-code text-emerald-700 text-sm">2</span>
+                                    </div>
+                                    <input type="range" id="s0DepthSlider" class="slider-emerald" min="1" max="4" step="1" value="2" oninput="renderS0()">
+                                </div>
+                                <div class="pt-2 border-t border-slate-200 space-y-1.5 text-xs">
+                                    <label class="flex items-center gap-2 cursor-pointer font-medium"><input type="checkbox" id="s0ShowTrue" checked onchange="renderS0()"> 顯示真實物理倒 U 曲線</label>
+                                    <label class="flex items-center gap-2 cursor-pointer font-medium"><input type="checkbox" id="s0ShowRes" onchange="renderS0()"> 顯示每個點的殘差垂線</label>
+                                    <label class="flex items-center gap-2 cursor-pointer font-medium text-rose-700"><input type="checkbox" id="s0ShowExtrap" onchange="renderS0()"> 顯示操作域外推禁區（&lt;150 或 &gt;250°C）</label>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                                    <div class="text-[11px] font-bold text-blue-700">訓練集 R²</div>
+                                    <div id="s0R2" class="text-2xl font-black font-mono-code text-blue-900">0.000</div>
+                                </div>
+                                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                                    <div class="text-[11px] font-bold text-emerald-700">對真實曲線 RMSE</div>
+                                    <div id="s0TrueRmse" class="text-2xl font-black font-mono-code text-emerald-900">0.00%</div>
+                                </div>
+                            </div>
+
+                            <div id="s0Diag" class="bg-emerald-50 border-l-4 border-emerald-500 rounded-lg p-3 text-xs leading-relaxed text-slate-700"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 1: 逐樹殘差修正動畫 ==================== -->
+        <section id="stage1" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-indigo-50 via-sky-50 to-amber-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-indigo-800 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 1 · 序列演繹</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">一步一步看懂 Boosting：殘差 $r_m$ 如何被新樹 $h_m(x)$ 逐輪吞噬？</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 按下<strong>「▶ 下一步」</strong>或<strong>「⏯ 自動播放」</strong>，同步觀察上方累積預測與下方殘差收斂！
+                    </div>
+                </div>
+                <div class="p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5 mb-5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="s1StepSet(0)" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold">⏮ 重設 m=0</button>
+                            <button onclick="s1StepDelta(-1)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold">◀ 退一步</button>
+                            <button onclick="s1StepDelta(1)" class="px-3.5 py-1.5 rounded-lg bg-[#0F3460] hover:bg-blue-800 text-white text-xs font-bold">▶ 下一步 (加 1 棵樹)</button>
+                            <button onclick="s1TogglePlay()" id="s1PlayBtn" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">⏯ 自動播放</button>
+                        </div>
+                        <div class="flex items-center gap-4 text-xs">
+                            <span class="font-bold text-slate-700">當前迭代：<span id="s1StepLabel" class="font-mono-code text-base text-indigo-700">m = 0 / 15</span></span>
+                            <label class="flex items-center gap-2 font-bold text-slate-700">
+                                學習率 $\eta$:
+                                <select id="s1LrSelect" onchange="s1Rebuild()" class="border border-slate-300 rounded px-2 py-1 bg-white font-mono-code">
+                                    <option value="0.15">0.15 (溫和)</option>
+                                    <option value="0.30" selected>0.30 (清晰示範)</option>
+                                    <option value="0.60">0.60 (激進步長)</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <div class="lg:col-span-8 space-y-4">
+                            <div class="canvas-card p-3.5">
+                                <div class="text-xs font-bold text-slate-700 mb-1.5">上圖：累積加法模型 $F_m(x) = F_{m-1}(x) + \eta \cdot h_m(x)$ 逼近實驗點</div>
+                                <canvas id="canvasS1Top" width="760" height="240" class="w-full h-auto rounded-lg border border-slate-200"></canvas>
+                            </div>
+                            <div class="canvas-card p-3.5">
+                                <div class="text-xs font-bold text-slate-700 mb-1.5">下圖：本輪偽殘差 $r_m = y - F_{m-1}(x)$（橘點）與新淺樹 $h_m(x)$ 擬合線（紫線）</div>
+                                <canvas id="canvasS1Bot" width="760" height="210" class="w-full h-auto rounded-lg border border-slate-200"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-4 flex flex-col gap-4">
+                            <div class="bg-[#0F3460] text-white rounded-xl p-4 shadow">
+                                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">🧮 即時數值拆解板（追蹤焦點樣本 ★）</div>
+                                <div id="s1FormulaBoard" class="text-xs space-y-2 font-mono-code leading-relaxed"></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-center">
+                                    <div class="text-[11px] font-bold text-indigo-700">當前訓練 MSE</div>
+                                    <div id="s1MseVal" class="text-2xl font-black font-mono-code text-indigo-900">0.00</div>
+                                </div>
+                                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                                    <div class="text-[11px] font-bold text-emerald-700">相較 F₀ 誤差降幅</div>
+                                    <div id="s1DropVal" class="text-2xl font-black font-mono-code text-emerald-900">0.0%</div>
+                                </div>
+                            </div>
+                            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs leading-relaxed text-slate-700">
+                                <div class="font-extrabold text-amber-900 mb-1">💡 觀察重點</div>
+                                <p>請看下方橘色殘差點的縱軸跨度：剛開始 $m=0$ 時殘差高達 $\pm 12\%$ ，隨著每加一棵 <code>depth=2</code> 淺樹，下方殘差迅速壓縮向 0 軸靠攏，上方藍色預測線也越貼近倒 U 型峰頂！</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 2: 函數梯度 MSE vs MAE vs Huber ==================== -->
+        <section id="stage2" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-rose-50 via-amber-50 to-emerald-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-rose-700 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 2 · 函數梯度</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">當化工感測器出現突波：MSE vs MAE vs Huber 負梯度大對決</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 拖曳<strong>感測器異常突波高度</strong>與 <strong>Huber 閾值 $\delta$</strong>，親眼見證負梯度如何影響下一棵樹的修正方向！
+                    </div>
+                </div>
+                <div class="p-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5 text-xs">
+                        <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5">
+                            <div class="font-extrabold text-rose-900 text-sm mb-1">MSE (<code>squared_error</code>)</div>
+                            <p class="text-slate-700 mb-1">損失： $\frac{1}{2}(y-F)^2$ ；負梯度： $r = y - F$</p>
+                            <p class="text-rose-800">誤差愈大、拉力呈線性無上限暴增 → 單一異常值就能把新樹整片拉歪！</p>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+                            <div class="font-extrabold text-emerald-900 text-sm mb-1">MAE (<code>absolute_error</code>)</div>
+                            <p class="text-slate-700 mb-1">損失： $|y-F|$ ；負梯度： $r = \mathrm{sign}(y-F)$</p>
+                            <p class="text-emerald-800">無論突波多誇張，負梯度永遠限制在 $\pm 1$ → 極度抗噪，但小誤差收斂較粗！</p>
+                        </div>
+                        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3.5">
+                            <div class="font-extrabold text-blue-900 text-sm mb-1">Huber (<code>loss='huber'</code>)</div>
+                            <p class="text-slate-700 mb-1">小誤差採 MSE，超過閾值 $\delta$ 截斷為 $\pm \delta$</p>
+                            <p class="text-blue-800">化工廠首選防噪折衷方案：正常點精準平滑、突波點自動截斷限幅！</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <div class="lg:col-span-6 canvas-card p-4">
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">左圖：三種損失函數之「負梯度（偽殘差拉力）」隨誤差 $(y - F)$ 的變化</div>
+                            <canvas id="canvasS2Grad" width="560" height="340" class="w-full h-auto rounded-lg border border-slate-200"></canvas>
+                        </div>
+                        <div class="lg:col-span-6 canvas-card p-4">
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">右圖：受單筆感測突波干擾時，三種損失訓練出的 1D GBT 曲線對比</div>
+                            <canvas id="canvasS2Fit" width="560" height="340" class="w-full h-auto rounded-lg border border-slate-200"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>💥 突波異常點產率讀數（T = 200°C）</span>
+                                <span id="s2SpikeVal" class="font-mono-code text-rose-700 text-sm">42.0%</span>
+                            </div>
+                            <input type="range" id="s2SpikeSlider" class="slider-rose" min="35" max="115" step="1" value="42" oninput="renderS2()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>🛡️ Huber 截斷閾值 $\delta$</span>
+                                <span id="s2DeltaVal" class="font-mono-code text-blue-700 text-sm">4.0%</span>
+                            </div>
+                            <input type="range" id="s2DeltaSlider" min="1.5" max="12.0" step="0.5" value="4.0" oninput="renderS2()">
+                        </div>
+                        <div id="s2ImpactBox" class="text-xs bg-white border border-slate-200 rounded-lg p-3 leading-relaxed"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 3: 調參、學習率與早停實驗室 ==================== -->
+        <section id="stage3" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-amber-50 via-orange-50 to-sky-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-amber-700 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 3 · 調參實驗</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">學習率、早停與四模型對照（100% 同步 Notebook 實測曲線）</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 點選下方<strong>四組學習率</strong>並拖曳<strong>迭代樹數 $m$ 掃描線</strong>，立即觀察 Train/Test 曲線分叉與過擬合危機！
+                    </div>
+                </div>
+                <div class="p-6">
+                    <!-- 學習率切換與掃描條 -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                        <div class="lg:col-span-5">
+                            <div class="text-xs font-bold text-slate-600 mb-2">① 選擇學習率配置（200 棵樹實測 / 最佳正則化模型）</div>
+                            <div class="flex flex-wrap gap-2">
+                                <button onclick="s3SelectLr('0.01')" id="s3Btn_0.01" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold font-mono-code">lr=0.01</button>
+                                <button onclick="s3SelectLr('0.05')" id="s3Btn_0.05" class="lr-pill-active px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold font-mono-code">lr=0.05 ★</button>
+                                <button onclick="s3SelectLr('0.10')" id="s3Btn_0.10" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold font-mono-code">lr=0.10</button>
+                                <button onclick="s3SelectLr('0.30')" id="s3Btn_0.30" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold font-mono-code">lr=0.30 🔥</button>
+                                <button onclick="s3SelectLr('best')" id="s3Btn_best" class="px-3 py-1.5 rounded-lg border border-emerald-400 bg-emerald-50 text-emerald-900 text-xs font-bold">🏆 Best (d=4, leaf=15)</button>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-4">
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>② 檢視迭代樹數 $m$</span>
+                                <span id="s3TreeLabel" class="font-mono-code text-blue-700">100 棵樹</span>
+                            </div>
+                            <input type="range" id="s3TreeSlider" min="2" max="200" step="2" value="100" oninput="renderS3()">
+                        </div>
+                        <div class="lg:col-span-3 grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-white border border-slate-200 rounded-lg p-2">
+                                <div class="text-[10px] font-bold text-slate-500">Train R²</div>
+                                <div id="s3TrVal" class="font-mono-code font-black text-blue-700 text-sm">0.0000</div>
+                            </div>
+                            <div class="bg-white border border-slate-200 rounded-lg p-2">
+                                <div class="text-[10px] font-bold text-slate-500">Test R²</div>
+                                <div id="s3TeVal" class="font-mono-code font-black text-orange-600 text-sm">0.0000</div>
+                            </div>
+                            <div class="bg-white border border-slate-200 rounded-lg p-2">
+                                <div class="text-[10px] font-bold text-slate-500">Gap</div>
+                                <div id="s3GapVal" class="font-mono-code font-black text-rose-700 text-sm">0.0000</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+                        <div class="lg:col-span-7 canvas-card p-4">
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">左圖：Notebook 實測學習曲線（Train R² vs Test R² 隨樹數變化）</div>
+                            <canvas id="canvasS3Curve" width="640" height="330" class="w-full h-auto rounded-lg border border-slate-200"></canvas>
+                        </div>
+                        <div class="lg:col-span-5 canvas-card p-4">
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">右圖：最佳 GBT 模型 300 筆真實測試集 Parity Plot（R² = 0.7694）</div>
+                            <canvas id="canvasS3Parity" width="460" height="330" class="w-full h-auto rounded-lg border border-slate-200"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- 講義四模型實測對照表 -->
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-[#0F3460] text-white">
+                                <tr>
+                                    <th class="px-4 py-2.5">模型配置（同 700 訓練 / 300 測試分割）</th>
+                                    <th class="px-3 py-2.5 text-right">Train R²</th>
+                                    <th class="px-3 py-2.5 text-right">Test R²</th>
+                                    <th class="px-3 py-2.5 text-right">過擬合差距</th>
+                                    <th class="px-3 py-2.5 text-right">Test RMSE</th>
+                                    <th class="px-3 py-2.5 text-right">Test MAE</th>
+                                    <th class="px-3 py-2.5 text-right">訓練耗時</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 bg-white font-mono-code">
+                                <tr>
+                                    <td class="px-4 py-2 font-sans font-bold text-slate-700">隨機森林 RF (300 trees, max_depth=12)</td>
+                                    <td class="px-3 py-2 text-right">0.8671</td>
+                                    <td class="px-3 py-2 text-right">0.7216</td>
+                                    <td class="px-3 py-2 text-right text-amber-700">0.1455</td>
+                                    <td class="px-3 py-2 text-right">3.58%</td>
+                                    <td class="px-3 py-2 text-right">2.98%</td>
+                                    <td class="px-3 py-2 text-right">0.561s</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-4 py-2 font-sans font-bold text-slate-700">梯度提升樹 GBT 基礎 (100 trees, lr=0.10, depth=5)</td>
+                                    <td class="px-3 py-2 text-right">0.9150</td>
+                                    <td class="px-3 py-2 text-right">0.7558</td>
+                                    <td class="px-3 py-2 text-right text-rose-700">0.1591</td>
+                                    <td class="px-3 py-2 text-right">3.35%</td>
+                                    <td class="px-3 py-2 text-right">2.76%</td>
+                                    <td class="px-3 py-2 text-right">0.134s</td>
+                                </tr>
+                                <tr class="bg-amber-50/70">
+                                    <td class="px-4 py-2 font-sans font-bold text-amber-900">梯度提升樹 GBT 早停 (實際 105 trees, 省 65% 迭代)</td>
+                                    <td class="px-3 py-2 text-right">0.8365</td>
+                                    <td class="px-3 py-2 text-right font-bold text-amber-800">0.7687</td>
+                                    <td class="px-3 py-2 text-right font-bold text-emerald-700">0.0678</td>
+                                    <td class="px-3 py-2 text-right">3.26%</td>
+                                    <td class="px-3 py-2 text-right font-bold text-emerald-700">2.67%</td>
+                                    <td class="px-3 py-2 text-right">0.192s</td>
+                                </tr>
+                                <tr class="bg-emerald-50 font-bold text-emerald-950">
+                                    <td class="px-4 py-2 font-sans font-extrabold">🏆 梯度提升樹 GBT 最佳 (100 trees, lr=0.05, d=4, leaf=15)</td>
+                                    <td class="px-3 py-2 text-right">0.8411</td>
+                                    <td class="px-3 py-2 text-right text-emerald-700">0.7694 (+6.63%)</td>
+                                    <td class="px-3 py-2 text-right text-emerald-700">0.0718</td>
+                                    <td class="px-3 py-2 text-right text-emerald-700">3.25%</td>
+                                    <td class="px-3 py-2 text-right">2.68%</td>
+                                    <td class="px-3 py-2 text-right">0.183s</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 4: 100 樹化工實戰反應器模擬器 ==================== -->
+        <section id="stage4" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-emerald-50 via-teal-50 to-sky-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-emerald-800 text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 4 · 化工實戰</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">催化反應器產率模擬器（瀏覽器直跑 100 棵真實 sklearn 最佳樹！）</h2>
+                    </div>
+                    <div class="text-xs text-slate-600 font-medium">
+                        👉 拖曳溫／壓／催化劑滑桿，或<strong>直接點擊 2D 產率熱圖</strong>，同步體驗外推禁區防呆警報！
+                    </div>
+                </div>
+                <div class="p-6">
+                    <!-- 快捷工況按鈕列 -->
+                    <div class="flex flex-wrap items-center gap-2 mb-5">
+                        <span class="text-xs font-bold text-slate-600 mr-1">⚡ 一鍵套用典型工況：</span>
+                        <button onclick="s4Preset(194.9, 4.92, 1.50)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300">🎯 2D 經濟最佳 (194.9°C, 4.92 bar, 1.50 g)</button>
+                        <button onclick="s4Preset(194.9, 4.92, 1.90)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300">🚀 3D 全域最高 (194.9°C, 4.92 bar, 1.90 g)</button>
+                        <button onclick="s4Preset(240.0, 3.00, 1.20)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">🔥 高溫降解區 (240°C, 3.0 bar, 1.2 g)</button>
+                        <button onclick="s4Preset(160.0, 1.30, 0.70)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300">❄️ 低溫低壓低產區 (160°C, 1.3 bar, 0.7 g)</button>
+                        <button onclick="s4Preset(268.0, 5.80, 1.50)" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300">⚠️ 越界外推測試 (268°C, 5.8 bar)</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <!-- 左：2D 溫壓產率熱圖 -->
+                        <div class="lg:col-span-7 canvas-card p-4">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-xs font-bold text-slate-700">🗺️ 2D 溫壓產率熱圖（固定當前催化劑 <span id="s4HeatCat" class="font-mono-code text-emerald-700">1.50 g</span>，點擊可切換操作點）</span>
+                                <span class="text-[11px] font-mono-code text-slate-500">100 trees live</span>
+                            </div>
+                            <canvas id="canvasS4Heat" width="640" height="420" class="w-full h-auto rounded-lg border border-slate-200 cursor-pointer"></canvas>
+                        </div>
+
+                        <!-- 右：滑桿、即時預測與外推警報、特徵重要性 -->
+                        <div class="lg:col-span-5 flex flex-col gap-4">
+                            <!-- 預測結果大卡 -->
+                            <div id="s4ResultCard" class="bg-gradient-to-br from-[#0F3460] to-[#1E6091] text-white rounded-xl p-4 shadow">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <div class="text-xs text-sky-200 font-bold">最佳 100 樹 GBT 實時預測產率</div>
+                                        <div id="s4PredVal" class="text-4xl font-black font-mono-code mt-1">87.07%</div>
+                                    </div>
+                                    <div class="text-right text-xs">
+                                        <div class="text-sky-200">無雜訊理論參考</div>
+                                        <div id="s4TrueVal" class="text-lg font-extrabold font-mono-code text-amber-300">85.12%</div>
+                                    </div>
+                                </div>
+                                <div id="s4StatusBadge" class="mt-2.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-500/25 border border-emerald-300/50 text-emerald-100">
+                                    ✅ 操作點位於安全訓練設計域內 [150–250°C, 1.0–5.0 bar, 0.5–2.0 g]
+                                </div>
+                            </div>
+
+                            <!-- 紅框外推警報（超出設計域時顯示） -->
+                            <div id="s4ExtrapAlert" class="hidden bg-rose-50 border-2 border-rose-500 rounded-xl p-3.5 text-xs text-rose-900 leading-relaxed">
+                                <div class="font-extrabold text-sm text-rose-700 mb-1">🚨 外推紅線警報（Out-of-Domain Extrapolation）</div>
+                                <p id="s4ExtrapMsg"></p>
+                            </div>
+
+                            <!-- 操縱變數滑桿 -->
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span>🌡️ 反應溫度 Temperature（設計域 150–250°C）</span>
+                                        <span id="s4TVal" class="font-mono-code text-orange-700">194.9°C</span>
+                                    </div>
+                                    <input type="range" id="s4TSlider" class="slider-orange" min="130" max="270" step="0.1" value="194.9" oninput="renderS4(false)">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span>⚙️ 操作壓力 Pressure（設計域 1.0–5.0 bar）</span>
+                                        <span id="s4PVal" class="font-mono-code text-blue-700">4.92 bar</span>
+                                    </div>
+                                    <input type="range" id="s4PSlider" min="0.5" max="6.0" step="0.02" value="4.92" oninput="renderS4(false)">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1">
+                                        <span>🧪 催化劑用量 Catalyst（設計域 0.5–2.0 g）</span>
+                                        <span id="s4CVal" class="font-mono-code text-emerald-700">1.50 g</span>
+                                    </div>
+                                    <input type="range" id="s4CSlider" class="slider-emerald" min="0.2" max="2.5" step="0.05" value="1.50" oninput="renderS4(true)">
+                                </div>
+                            </div>
+
+                            <!-- 特徵重要性 vs Pearson r 三維對照卡 -->
+                            <div class="bg-white border border-slate-200 rounded-xl p-3.5 text-xs">
+                                <div class="font-extrabold text-slate-800 mb-2">📊 變數影響力反轉對照（GBT vs RF vs 線性相關 r）</div>
+                                <div class="space-y-2">
+                                    <div>
+                                        <div class="flex justify-between font-bold mb-0.5"><span>Temperature</span><span class="font-mono-code text-orange-700">GBT 41.4% ｜ RF 36.1% ｜ r = 0.132</span></div>
+                                        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-orange-500" style="width:41.4%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between font-bold mb-0.5"><span>Pressure</span><span class="font-mono-code text-blue-700">GBT 35.7% ｜ RF 36.5% ｜ r = 0.546</span></div>
+                                        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-blue-600" style="width:35.7%"></div></div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between font-bold mb-0.5"><span>Catalyst</span><span class="font-mono-code text-emerald-700">GBT 22.9% ｜ RF 27.3% ｜ r = 0.412</span></div>
+                                        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-600" style="width:22.9%"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 5: 互動隨堂測驗與五大守則 ==================== -->
+        <section id="stage5" class="mb-8 hidden">
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-gradient-to-r from-slate-100 via-sky-50 to-emerald-50 border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                    <div>
+                        <span class="inline-block bg-[#0F3460] text-white text-xs font-bold px-2.5 py-0.5 rounded mr-2">STEP 5 · 觀念檢測</span>
+                        <h2 class="inline text-xl md:text-2xl font-extrabold text-slate-800">隨堂觀念測驗與五大化工實務黃金守則</h2>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs font-bold bg-white border border-slate-300 rounded-lg px-3 py-1.5">得分：<span id="quizScore" class="font-mono-code text-emerald-700 text-sm">0 / 6</span></span>
+                        <button onclick="resetQuiz()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800">↺ 重新作答</button>
+                    </div>
+                </div>
+                <div class="p-6">
+                    <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
+
+                    <!-- 五大黃金守則速查卡 -->
+                    <div class="bg-[#0F3460] text-white rounded-2xl p-5">
+                        <div class="text-sm font-extrabold text-amber-300 uppercase tracking-wider mb-3">🛡️ ChemE-3590 梯度提升樹化工實務五大黃金守則</div>
+                        <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+                            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                                <div class="font-extrabold text-amber-300 mb-1">1. 淺樹為王</div>
+                                <p class="text-slate-100/90 leading-relaxed">控制 <code>max_depth=3–5</code>（本案 4），防止單棵樹記憶雜訊。</p>
+                            </div>
+                            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                                <div class="font-extrabold text-sky-300 mb-1">2. 小步長配早停</div>
+                                <p class="text-slate-100/90 leading-relaxed">以 <code>lr=0.05</code> 掛載 <code>n_iter_no_change=15</code>，省下 65% 迭代。</p>
+                            </div>
+                            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                                <div class="font-extrabold text-emerald-300 mb-1">3. 葉樣本＋子採樣</div>
+                                <p class="text-slate-100/90 leading-relaxed"><code>min_samples_leaf=15</code> 與 <code>subsample=0.8</code> 是抗量測雜訊防線。</p>
+                            </div>
+                            <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                                <div class="font-extrabold text-orange-300 mb-1">4. 勿迷信線性 r</div>
+                                <p class="text-slate-100/90 leading-relaxed">溫度 Pearson r 僅 0.132 卻是第一主控變數（41.4%），須看 PDP。</p>
+                            </div>
+                            <div class="bg-rose-950/60 border border-rose-400/50 rounded-xl p-3">
+                                <div class="font-extrabold text-rose-300 mb-1">5. 嚴禁區間外推</div>
+                                <p class="text-rose-100/95 leading-relaxed">樹模型超界只停在常數葉節點，廠區部署務必加操作域紅線！</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 頁尾 ==================== -->
+        <footer class="text-center text-xs text-slate-500 py-4 border-t border-slate-300/70">
+            <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 11 梯度提升樹回歸 (Gradient Boosting Trees Regression)</div>
+            <div class="mt-1">逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+        </footer>
+    </div>
+
+    <script>
+// ==================== 嵌入式真實 Notebook 數據與 100 棵 sklearn 樹 ====================
+const GBT_DATA = {"meta":{"init_pred":75.78004,"learning_rate":0.05,"n_estimators":100,"max_depth":4,"min_samples_leaf":15,"subsample":0.8,"train_r2":0.8411,"test_r2":0.7694,"cv_r2":0.7305,"test_rmse":3.25,"test_mae":2.68,"rf_test_r2":0.7216,"rf_test_rmse":3.58,"es_trees":105,"es_test_r2":0.7687,"opt_temp":194.9,"opt_press":4.92,"opt_cat":1.5,"opt_yield":87.07,"importances":[0.414,0.3568,0.2292],"rf_importances":[0.3612,0.3654,0.2734],"pearson_r":[0.132,0.546,0.412]},"trees":[[[1,2.2964,1,8],[0,160.0479,2,3],[-1,-10.23956],[0,236.2678,4,7],[2,0.7121,5,6],[-1,-6.72245],[-1,-1.78505],[-1,-9.52179],[0,166.2776,9,16],[2,1.1778,10,13],[1,3.7456,11,12],[-1,-8.08169],[-1,-4.71787],[1,3.6169,14,15],[-1,-2.5985],[-1,-0.06957],[2,1.0927,17,20],[0,228.2872,18,19],[-1,1.7262],[-1,-2.78011],[0,230.0388,21,22],[-1,5.93377],[-1,1.61365]],[[1,2.4983,1,8],[0,161.4155,2,3],[-1,-8.87055],[0,231.4965,4,7],[2,0.9433,5,6],[-1,-4.30112],[-1,-0.58064],[-1,-7.67321],[0,167.383,9,14],[2,0.8854,10,11],[-1,-7.54422],[2,1.548,12,13],[-1,-3.091],[-1,-0.02914],[0,226.5976,15,18],[2,0.9401,16,17],[-1,1.23858],[-1,5.98074],[2,0.7588,19,20],[-1,-4.13227],[-1,1.14534]],[[1,2.6006,1,12],[0,161.4155,2,5],[1,1.6008,3,4],[-1,-11.07606],[-1,-6.83657],[0,230.1764,6,9],[2,1.248,7,8],[-1,-3.6908],[-1,-0.25533],[1,1.9884,10,11],[-1,-7.05349],[-1,-5.35225],[2,0.9348,13,18],[0,165.357,14,15],[-1,-7.21857],[2,0.703,16,17],[-1,-2.74217],[-1,1.31383],[0,174.02,19,22],[0,161.9206,20,21],[-1,-2.08366],[-1,1.25186],[0,226.2039,23,24],[-1,6.376],[-1,1.75176]],[[1,2.5767,1,10],[0,161.4155,2,3],[-1,-8.45606],[0,231.577,4,7],[2,1.5798,5,6],[-1,-2.81841],[-1,1.49942],[2,1.1042,8,9],[-1,-8.68099],[-1,-5.56391],[0,168.6544,11,16],[2,0.8854,12,13],[-1,-7.54246],[0,162.3168,14,15],[-1,-2.58342],[-1,0.51839],[0,232.1559,17,20],[2,0.9401,18,19],[-1,1.4172],[-1,5.73451],[2,0.7488,21,22],[-1,-4.49287],[-1,0.6469]],[[1,2.6307,1,12],[0,172.1158,2,5],[2,1.3069,3,4],[-1,-8.44183],[-1,-3.88603],[0,234.5526,6,9],[1,1.5294,7,8],[-1,-3.39921],[-1,-0.02025],[2,1.3654,10,11],[-1,-8.08056],[-1,-4.97075],[0,168.6544,13,18],[2,0.9267,14,15],[-1,-6.44145],[2,1.548,16,17],[-1,-2.83211],[-1,0.21837],[2,0.7497,19,22],[0,215.5335,20,21],[-1,-0.01062],[-1,-3.68646],[0,223.9509,23,24],[-1,5.4814],[-1,1.49542]],[[1,2.4313,1,12],[0,231.4628,2,9],[0,173.9164,3,6],[1,1.4858,4,5],[-1,-8.79959],[-1,-3.65276],[2,0.6779,7,8],[-1,-5.82997],[-1,-0.376],[0,241.7041,10,11],[-1,-5.12287],[-1,-8.75752],[0,167.7212,13,18],[1,4.2245,14,17],[2,1.2203,15,16],[-1,-5.74246],[-1,-2.00303],[-1,0.2501],[2,1.0727,19,22],[0,226.6266,20,21],[-1,1.53043],[-1,-1.83285],[1,4.2739,23,24],[-1,3.12952],[-1,6.7183]],[[1,2.4983,1,10],[0,161.6669,2,5],[1,1.587,3,4],[-1,-9.11999],[-1,-5.79565],[0,231.4965,6,9],[2,0.7095,7,8],[-1,-5.30259],[-1,-0.64013],[-1,-6.47885],[0,173.8394,11,16],[2,0.8664,12,13],[-1,-5.50504],[0,161.9206,14,15],[-1,-2.2352],[-1,0.69415],[0,225.2876,17,20],[2,1.2588,18,19],[-1,2.45554],[-1,6.1692],[2,1.0269,21,22],[-1,-2.10457],[-1,1.8179]],[[1,2.5767,1,12],[0,161.4155,2,5],[1,1.5447,3,4],[-1,-8.31774],[-1,-4.90263],[2,0.8423,6,9],[1,1.9115,7,8],[-1,-6.56039],[-1,-2.49736],[0,230.3577,10,11],[-1,-0.55389],[-1,-4.54441],[2,0.9348,13,18],[0,165.3847,14,15],[-1,-5.95498],[0,215.5557,16,17],[-1,0.87337],[-1,-2.60004],[0,174.4669,19,22],[0,161.9206,20,21],[-1,-1.5323],[-1,0.93786],[0,232.1559,23,24],[-1,4.86158],[-1,0.44922]],[[1,2.4983,1,12],[2,0.9427,2,5],[1,1.8491,3,4],[-1,-7.00686],[-1,-3.5918],[0,169.7253,6,9],[2,1.3069,7,8],[-1,-5.84689],[-1,-3.19951],[1,1.5058,10,11],[-1,-3.07909],[-1,0.39967],[2,0.7466,13,18],[1,4.2277,14,17],[0,175.6467,15,16],[-1,-4.86136],[-1,-2.61182],[-1,-0.20993],[0,165.9544,19,22],[1,4.2245,20,21],[-1,-3.13484],[-1,0.43434],[1,4.3558,23,24],[-1,1.98298],[-1,5.62846]],[[1,2.4983,1,10],[0,161.4155,2,3],[-1,-5.90995],[0,230.3577,4,7],[2,0.7095,5,6],[-1,-4.40687],[-1,-0.72262],[1,1.7751,8,9],[-1,-6.19881],[-1,-3.53696],[2,0.7488,11,16],[1,4.2277,12,15],[0,173.83,13,14],[-1,-6.25708],[-1,-2.64998],[-1,-0.20604],[0,175.5341,17,20],[1,4.2245,18,19],[-1,-1.71035],[-1,1.65229],[0,232.1559,21,22],[-1,4.31136],[-1,-0.09664]],[[1,3.5376,1,14],[1,1.5058,2,7],[0,173.6854,3,4],[-1,-7.04559],[0,207.175,5,6],[-1,-1.37014],[-1,-5.5884],[2,1.2266,8,11],[0,237.5525,9,10],[-1,-1.76598],[-1,-6.72508],[0,175.5022,12,13],[-1,-1.20383],[-1,2.1098],[0,173.5318,15,20],[2,1.583,16,19],[1,4.2251,17,18],[-1,-3.29943],[-1,-0.57029],[-1,1.75124],[2,1.3282,21,24],[0,240.2179,22,23],[-1,2.45188],[-1,-2.13492],[0,231.7333,25,26],[-1,6.25057],[-1,3.05304]],[[1,2.5695,1,12],[1,1.5324,2,7],[2,0.9213,3,4],[-1,-6.17969],[1,1.2362,5,6],[-1,-4.75434],[-1,-2.86448],[0,231.4132,8,11],[0,164.4706,9,10],[-1,-4.26459],[-1,0.13861],[-1,-4.71259],[2,0.9424,13,18],[0,165.3847,14,15],[-1,-6.0199],[0,228.2872,16,17],[-1,0.42085],[-1,-3.19251],[0,167.4333,19,22],[2,1.5174,20,21],[-1,-2.28077],[-1,0.15097],[0,224.0724,23,24],[-1,4.06505],[-1,0.79206]],[[1,2.9208,1,14],[0,169.7253,2,7],[2,1.3069,3,6],[0,159.5908,4,5],[-1,-7.18216],[-1,-5.18669],[-1,-2.19389],[0,236.1547,8,11],[2,1.7545,9,10],[-1,-0.91168],[-1,3.15753],[1,2.0032,12,13],[-1,-6.50254],[-1,-3.76974],[0,171.7255,15,20],[2,0.8558,16,17],[-1,-4.344],[0,162.3168,18,19],[-1,-1.76854],[-1,0.77278],[0,216.136,21,24],[2,1.3562,22,23],[-1,2.46413],[-1,5.45232],[0,240.8885,25,26],[-1,1.39271],[-1,-1.53864]],[[1,3.7812,1,14],[2,1.3508,2,9],[0,174.6653,3,6],[2,0.9295,4,5],[-1,-6.79017],[-1,-3.4609],[0,238.1921,7,8],[-1,-0.71408],[-1,-5.65866],[0,165.0212,10,11],[-1,-3.04532],[0,223.3452,12,13],[-1,2.14466],[-1,-1.15323],[2,1.3149,15,20],[0,236.777,16,19],[0,167.9896,17,18],[-1,-1.889],[-1,2.17314],[-1,-1.65607],[0,170.2329,21,22],[-1,0.77338],[1,4.5151,23,24],[-1,3.7877],[-1,6.54625]],[[1,3.7812,1,16],[2,0.9364,2,9],[0,175.6467,3,6],[0,162.076,4,5],[-1,-7.22778],[-1,-4.88523],[0,228.2872,7,8],[-1,-1.33817],[-1,-3.91516],[1,1.6556,10,13],[0,167.488,11,12],[-1,-4.69228],[-1,-2.33284],[0,237.5525,14,15],[-1,1.21946],[-1,-2.48095],[0,161.296,17,18],[-1,-2.27145],[0,240.7369,19,22],[2,1.0923,20,21],[-1,1.70741],[-1,4.25009],[-1,-0.59991]],[[1,2.4983,1,8],[0,160.0479,2,3],[-1,-6.10903],[0,237.5476,4,7],[1,1.5094,5,6],[-1,-2.84425],[-1,-0.25705],[-1,-5.49329],[0,173.5887,9,14],[2,0.8748,10,11],[-1,-4.2958],[0,161.9206,12,13],[-1,-1.72173],[-1,0.41225],[0,216.4367,15,18],[2,1.2098,16,17],[-1,1.83403],[-1,4.08012],[2,0.7338,19,20],[-1,-3.536],[-1,0.99574]],[[1,3.5942,1,14],[0,175.8066,2,7],[2,0.9008,3,4],[-1,-5.96367],[0,155.4063,5,6],[-1,-5.06928],[-1,-1.78483],[0,218.934,8,11],[2,0.683,9,10],[-1,-2.43279],[-1,1.80787],[0,242.0349,12,13],[-1,-1.57003],[-1,-5.22646],[0,161.4713,15,16],[-1,-1.58291],[2,1.4996,17,20],[0,241.1431,18,19],[-1,1.80544],[-1,-1.94655],[1,4.4718,21,22],[-1,3.0125],[-1,5.53242]],[[1,4.3558,1,14],[0,165.2107,2,7],[2,0.9341,3,4],[-1,-5.88903],[0,155.4063,5,6],[-1,-4.15814],[-1,-1.77234],[0,236.8534,8,11],[2,0.7095,9,10],[-1,-2.33038],[-1,0.90829],[1,2.3132,12,13],[-1,-4.76729],[-1,-1.39225],[0,171.7255,15,16],[-1,0.49956],[2,1.2183,17,20],[0,225.3756,18,19],[-1,2.73646],[-1,0.70529],[0,211.8859,21,22],[-1,5.87678],[-1,4.30951]],[[1,2.4983,1,12],[2,1.425,2,7],[0,159.5908,3,4],[-1,-5.74423],[0,230.3577,5,6],[-1,-2.01064],[-1,-4.58309],[1,1.6044,8,9],[-1,-1.938],[1,2.0382,10,11],[-1,2.08212],[-1,-0.52012],[2,0.8892,13,18],[0,170.7523,14,15],[-1,-4.11299],[0,225.0494,16,17],[-1,0.61693],[-1,-2.11193],[0,175.8074,19,22],[1,4.2986,20,21],[-1,-0.86922],[-1,1.01669],[0,240.5853,23,24],[-1,2.76316],[-1,-1.00503]],[[1,1.5324,1,8],[0,167.71,2,3],[-1,-5.34913],[0,218.9091,4,7],[2,1.2337,5,6],[-1,-2.79242],[-1,-0.51622],[-1,-4.59275],[2,1.2146,9,16],[0,163.8072,10,13],[2,0.9176,11,12],[-1,-4.35799],[-1,-3.06918],[0,231.3634,14,15],[-1,0.40823],[-1,-2.55124],[0,175.8074,17,20],[0,157.0879,18,19],[-1,-1.37035],[-1,0.16619],[0,216.4287,21,22],[-1,3.48777],[-1,0.50331]],[[1,3.5459,1,16],[2,1.2078,2,9],[0,174.8512,3,6],[2,0.9028,4,5],[-1,-5.48911],[-1,-2.95655],[0,239.1468,7,8],[-1,-0.97452],[-1,-5.63364],[1,1.5058,10,13],[0,207.4666,11,12],[-1,-1.27731],[-1,-3.38956],[0,184.1443,14,15],[-1,-0.75337],[-1,1.51262],[2,1.3149,17,22],[0,164.6195,18,19],[-1,-2.85794],[0,231.733,20,21],[-1,1.39953],[-1,-1.30326],[0,182.0415,23,26],[0,165.0601,24,25],[-1,0.1404],[-1,1.41835],[0,240.5911,27,28],[-1,4.36365],[-1,0.88926]],[[1,2.2966,1,14],[2,1.4221,2,9],[2,0.8832,3,6],[1,1.487,4,5],[-1,-4.95539],[-1,-3.06652],[0,225.6044,7,8],[-1,-1.5135],[-1,-3.63848],[1,1.4277,10,11],[-1,-2.15975],[0,211.951,12,13],[-1,1.74379],[-1,-1.02167],[0,167.383,15,20],[1,4.2251,16,19],[2,1.4312,17,18],[-1,-3.32627],[-1,-1.06543],[-1,1.10477],[2,0.7094,21,24],[0,215.5335,22,23],[-1,-0.18529],[-1,-2.82556],[1,4.3536,25,26],[-1,1.3705],[-1,3.49608]],[[1,2.2534,1,8],[0,161.2638,2,3],[-1,-4.71764],[0,230.0984,4,7],[2,1.7513,5,6],[-1,-1.13055],[-1,1.99726],[-1,-3.83829],[2,1.2488,9,16],[1,4.1251,10,13],[0,163.8072,11,12],[-1,-3.4702],[-1,-0.54917],[2,0.7954,14,15],[-1,-0.28837],[-1,1.86868],[0,184.1443,17,20],[1,3.5253,18,19],[-1,-0.52129],[-1,1.1293],[0,238.9424,21,22],[-1,3.4936],[-1,0.06075]],[[1,2.6006,1,12],[0,173.9164,2,5],[2,1.3124,3,4],[-1,-4.19238],[-1,-1.59128],[0,230.1668,6,9],[1,1.1589,7,8],[-1,-3.16522],[-1,0.14258],[1,1.8354,10,11],[-1,-3.91308],[-1,-1.68575],[0,178.0949,13,20],[2,1.548,14,17],[1,4.2277,15,16],[-1,-2.43368],[-1,0.13609],[0,161.152,18,19],[-1,-0.89123],[-1,1.61584],[0,219.3456,21,24],[2,1.3579,22,23],[-1,1.67452],[-1,3.77608],[1,3.6152,25,26],[-1,-1.45681],[-1,0.93357]],[[2,1.8643,1,12],[1,3.8685,2,7],[0,246.3411,3,6],[0,162.8603,4,5],[-1,-2.75781],[-1,-0.44847],[-1,-5.36781],[0,161.4713,8,9],[-1,-1.85344],[0,241.1431,10,11],[-1,1.95901],[-1,-0.78369],[2,1.926,13,14],[-1,5.28546],[-1,2.04504]],[[2,0.7121,1,8],[1,3.517,2,7],[1,1.8809,3,4],[-1,-4.73965],[1,2.9216,5,6],[-1,-1.68852],[-1,-3.9234],[-1,-0.73856],[1,2.69,9,14],[0,156.5774,10,11],[-1,-4.25557],[0,222.8203,12,13],[-1,0.0466],[-1,-2.27335],[0,167.7212,15,18],[2,1.548,16,17],[-1,-1.88254],[-1,0.2399],[0,241.1375,19,20],[-1,2.04302],[-1,-0.81789]],[[2,1.3149,1,10],[0,241.9078,2,9],[0,174.6653,3,6],[1,4.2251,4,5],[-1,-3.10411],[-1,0.55543],[1,2.3001,7,8],[-1,-0.77738],[-1,0.896],[-1,-3.91173],[1,1.6389,11,14],[1,1.269,12,13],[-1,-1.80088],[-1,-0.34794],[0,177.4763,15,18],[2,1.5707,16,17],[-1,-1.08505],[-1,0.78479],[0,216.136,19,20],[-1,2.99931],[-1,0.77553]],[[1,2.52,1,12],[2,1.4221,2,7],[2,0.6663,3,4],[-1,-4.20558],[0,224.5502,5,6],[-1,-1.46637],[-1,-3.33751],[1,1.4277,8,9],[-1,-1.50347],[0,215.1297,10,11],[-1,0.91093],[-1,-0.95516],[2,0.7488,13,20],[1,3.6316,14,17],[2,0.6139,15,16],[-1,-1.16509],[-1,-3.31435],[2,0.6546,18,19],[-1,-1.12033],[-1,0.34201],[0,175.8074,21,24],[1,4.302,22,23],[-1,-1.01747],[-1,0.84266],[0,225.2876,25,26],[-1,2.43057],[-1,0.14026]],[[2,1.0927,1,10],[0,163.5393,2,3],[-1,-3.88608],[1,2.3001,4,7],[0,218.9091,5,6],[-1,-1.8033],[-1,-3.69052],[2,0.7094,8,9],[-1,-1.24901],[-1,0.37516],[1,1.6556,11,16],[0,210.0907,12,15],[0,182.0062,13,14],[-1,-2.18397],[-1,0.75572],[-1,-2.60875],[0,184.2935,17,20],[1,4.5443,18,19],[-1,-0.39706],[-1,1.3649],[0,216.136,21,22],[-1,2.67033],[-1,0.73289]],[[1,3.9,1,12],[0,240.5257,2,9],[1,1.4858,3,6],[0,178.7586,4,5],[-1,-3.97344],[-1,-1.12442],[2,1.4138,7,8],[-1,-0.62864],[-1,1.0722],[2,1.3478,10,11],[-1,-4.52456],[-1,-2.00304],[0,161.296,13,14],[-1,-0.74565],[2,1.1005,15,18],[1,4.3558,16,17],[-1,0.11878],[-1,0.88589],[0,240.1702,19,20],[-1,2.48596],[-1,0.88785]],[[1,2.52,1,8],[0,158.4745,2,3],[-1,-3.72521],[2,1.8511,4,7],[0,230.1764,5,6],[-1,-0.77959],[-1,-2.39919],[-1,1.8067],[0,245.4458,9,16],[0,176.1553,10,13],[2,0.8664,11,12],[-1,-2.05265],[-1,0.03827],[0,217.1733,14,15],[-1,1.89054],[-1,0.47326],[-1,-2.41328]],[[1,4.3558,1,14],[2,1.3716,2,9],[1,1.5324,3,6],[0,181.9096,4,5],[-1,-3.78512],[-1,-2.05899],[0,240.4454,7,8],[-1,-0.57605],[-1,-2.89469],[1,1.4253,10,11],[-1,-1.80992],[0,223.079,12,13],[-1,1.20771],[-1,-0.42784],[0,182.0527,15,18],[1,4.7398,16,17],[-1,0.05583],[-1,1.54356],[2,1.2365,19,22],[0,209.5843,20,21],[-1,2.02334],[-1,0.63149],[0,210.2369,23,24],[-1,4.91372],[-1,3.0885]],[[2,1.3139,1,10],[0,163.5393,2,5],[2,0.9274,3,4],[-1,-3.69172],[-1,-2.01599],[0,241.9078,6,9],[2,0.7088,7,8],[-1,-1.40583],[-1,0.37877],[-1,-3.11839],[1,3.5211,11,16],[1,1.249,12,13],[-1,-2.21123],[0,223.038,14,15],[-1,1.01219],[-1,-0.92709],[0,168.842,17,18],[-1,-0.28952],[1,4.4718,19,20],[-1,1.9032],[-1,3.53423]],[[2,0.9401,1,12],[1,3.5154,2,7],[0,163.7094,3,4],[-1,-3.68207],[2,0.7463,5,6],[-1,-2.04703],[-1,-0.4054],[0,171.6969,8,9],[-1,-1.17092],[0,209.1533,10,11],[-1,1.41555],[-1,0.06499],[1,4.5219,13,20],[0,184.1443,14,17],[0,155.4063,15,16],[-1,-2.2232],[-1,-0.33325],[0,230.0888,18,19],[-1,1.47114],[-1,-0.63054],[0,178.8928,21,22],[-1,1.22023],[0,210.0331,23,24],[-1,4.21906],[-1,1.99516]],[[1,3.5161,1,10],[0,240.5257,2,9],[0,169.7253,3,6],[2,1.2764,4,5],[-1,-2.32191],[-1,-0.98952],[0,218.7563,7,8],[-1,0.36866],[-1,-0.98334],[-1,-2.82127],[2,1.6595,11,18],[0,174.4669,12,15],[1,4.2251,13,14],[-1,-2.04516],[-1,-0.00582],[0,225.2876,16,17],[-1,1.48315],[-1,0.0664],[0,191.432,19,20],[-1,1.28962],[2,1.8623,21,22],[-1,2.428],[-1,4.35914]],[[1,3.7773,1,14],[2,0.7075,2,7],[0,177.6172,3,4],[-1,-3.43106],[0,208.8816,5,6],[-1,-1.05228],[-1,-3.01103],[0,237.5476,8,11],[0,184.6961,9,10],[-1,-1.13202],[-1,0.82299],[2,1.3589,12,13],[-1,-3.37382],[-1,-1.33388],[0,168.2615,15,18],[2,1.6139,16,17],[-1,-1.07714],[-1,0.9985],[0,239.6428,19,22],[2,1.0727,20,21],[-1,0.73999],[-1,2.28224],[-1,-0.29962]],[[1,4.3558,1,16],[2,1.4158,2,9],[0,174.6653,3,6],[1,1.5582,4,5],[-1,-3.66332],[-1,-1.7417],[0,225.1669,7,8],[-1,0.13311],[-1,-1.63223],[2,1.7901,10,13],[2,1.5132,11,12],[-1,0.8553],[-1,-0.33855],[1,3.4992,14,15],[-1,0.63415],[-1,2.46589],[2,0.8281,17,18],[-1,0.00671],[0,182.9535,19,22],[2,1.6869,20,21],[-1,1.10768],[-1,0.01441],[0,210.8458,23,24],[-1,3.3934],[-1,1.6478]],[[0,164.929,1,8],[1,4.2277,2,7],[2,0.9268,3,4],[-1,-3.09572],[0,156.0729,5,6],[-1,-2.2471],[-1,-0.57543],[-1,0.04143],[2,1.7914,9,14],[0,246.2548,10,13],[1,3.9485,11,12],[-1,-0.2765],[-1,1.06448],[-1,-3.79752],[1,2.7077,15,16],[-1,0.72351],[0,208.4811,17,18],[-1,3.3618],[-1,2.00039]],[[1,4.3558,1,14],[2,1.4158,2,9],[0,174.6653,3,6],[2,0.7069,4,5],[-1,-3.35593],[-1,-1.49643],[0,219.2443,7,8],[-1,0.17266],[-1,-1.23458],[0,163.8601,10,11],[-1,-1.56152],[0,216.0608,12,13],[-1,1.39574],[-1,-0.30893],[0,161.7732,15,16],[-1,-0.20915],[2,0.9569,17,18],[-1,0.21029],[1,4.5177,19,20],[-1,1.3319],[-1,2.41959]],[[1,1.1029,1,2],[-1,-3.55945],[0,246.9894,3,10],[0,175.8066,4,7],[1,4.2251,5,6],[-1,-1.00374],[-1,0.46164],[2,0.6546,8,9],[-1,-1.03057],[-1,0.81204],[-1,-3.30434]],[[1,1.5324,1,8],[1,1.1029,2,3],[-1,-3.83026],[0,182.0062,4,5],[-1,-2.19139],[0,208.934,6,7],[-1,0.61372],[-1,-1.76082],[0,246.9894,9,16],[2,1.3692,10,13],[0,174.4669,11,12],[-1,-1.20057],[-1,0.06318],[0,174.2821,14,15],[-1,-0.11235],[-1,1.36259],[-1,-3.39646]],[[1,4.3318,1,12],[2,1.7939,2,7],[0,245.2321,3,6],[0,155.5532,4,5],[-1,-2.19812],[-1,-0.35071],[-1,-3.47042],[0,176.1272,8,9],[-1,-0.32314],[0,222.5905,10,11],[-1,2.06054],[-1,0.68705],[0,183.4093,13,16],[1,4.7467,14,15],[-1,-0.08594],[-1,1.49963],[2,1.2098,17,18],[-1,0.55898],[0,210.9465,19,20],[-1,3.40316],[-1,2.03846]],[[2,0.7088,1,8],[1,3.517,2,7],[1,2.9216,3,6],[1,1.8809,4,5],[-1,-2.92876],[-1,-0.82606],[-1,-3.02391],[-1,-0.46037],[1,1.5058,9,14],[0,182.0062,10,11],[-1,-2.193],[0,208.8586,12,13],[-1,0.17713],[-1,-1.2807],[0,166.2078,15,18],[2,1.5047,16,17],[-1,-1.19534],[-1,0.07999],[0,230.1668,19,20],[-1,1.13142],[-1,-0.38051]],[[1,1.4253,1,6],[0,176.1272,2,3],[-1,-2.81575],[0,215.8209,4,5],[-1,-0.0367],[-1,-2.0865],[2,1.2153,7,14],[1,3.8261,8,11],[0,217.2327,9,10],[-1,-0.38539],[-1,-1.65353],[2,0.7495,12,13],[-1,-0.47127],[-1,0.82097],[0,184.1443,15,18],[1,4.5143,16,17],[-1,-0.05986],[-1,0.94943],[0,198.6988,19,20],[-1,2.56645],[-1,0.76558]],[[1,1.622,1,8],[2,0.8405,2,3],[-1,-3.10182],[0,182.0062,4,5],[-1,-1.63288],[0,209.2181,6,7],[-1,0.42654],[-1,-1.246],[0,246.2835,9,16],[2,1.3692,10,13],[1,4.3558,11,12],[-1,-0.21078],[-1,0.99775],[0,187.3961,14,15],[-1,0.37704],[-1,1.4949],[-1,-2.80274]],[[1,3.5154,1,10],[0,238.3818,2,7],[0,155.9068,3,4],[-1,-2.20037],[2,0.5983,5,6],[-1,-1.55282],[-1,0.15519],[0,244.5321,8,9],[-1,-1.879],[-1,-2.46584],[2,1.8645,11,16],[0,158.989,12,13],[-1,-0.83318],[2,0.6546,14,15],[-1,-0.67878],[-1,0.83101],[-1,2.22853]],[[1,1.1575,1,2],[-1,-2.09669],[0,175.8074,3,10],[1,4.2251,4,7],[0,153.9038,5,6],[-1,-2.30179],[-1,-0.56705],[2,1.3768,8,9],[-1,1.09507],[-1,0.09549],[0,216.0723,11,14],[2,1.8704,12,13],[-1,0.75599],[-1,2.09938],[1,3.7423,15,16],[-1,-0.56446],[-1,0.50203]],[[2,1.3139,1,12],[0,230.9618,2,9],[0,174.4669,3,6],[1,1.5582,4,5],[-1,-2.49999],[-1,-0.80689],[1,3.6258,7,8],[-1,-0.3258],[-1,0.85886],[1,3.489,10,11],[-1,-2.56578],[-1,-0.99973],[0,187.4442,13,20],[1,3.159,14,17],[2,1.6824,15,16],[-1,-0.13584],[-1,-1.64947],[1,4.007,18,19],[-1,0.97493],[-1,0.11409],[0,198.5977,21,22],[-1,2.74535],[1,1.5132,23,24],[-1,-0.70788],[-1,0.77735]],[[0,246.9444,1,16],[0,184.0935,2,9],[1,4.2251,3,6],[2,1.4194,4,5],[-1,-1.37719],[-1,0.02777],[2,1.3172,7,8],[-1,0.93447],[-1,-0.30374],[2,0.6779,10,13],[1,2.3992,11,12],[-1,-1.97194],[-1,-0.68493],[0,219.3456,14,15],[-1,1.07298],[-1,-0.07857],[-1,-3.05194]],[[1,1.5945,1,10],[2,0.8942,2,3],[-1,-2.93648],[0,182.0062,4,7],[0,166.6974,5,6],[-1,-0.77693],[-1,-1.75499],[0,209.3862,8,9],[-1,0.44246],[-1,-1.3721],[2,0.7094,11,16],[1,3.7662,12,15],[2,0.5621,13,14],[-1,-0.21807],[-1,-2.29375],[-1,-0.03906],[0,165.2107,17,20],[2,1.548,18,19],[-1,-1.07022],[-1,-0.17617],[0,225.1996,21,22],[-1,0.96447],[-1,-0.10161]],[[0,241.4355,1,16],[0,187.4405,2,9],[1,3.7591,3,6],[2,0.9398,4,5],[-1,-1.74207],[-1,-0.71404],[1,4.7467,7,8],[-1,-0.13725],[-1,0.97602],[2,0.9332,10,13],[0,225.1669,11,12],[-1,0.23171],[-1,-0.9543],[1,4.5084,14,15],[-1,0.76092],[-1,2.28159],[0,246.9894,17,20],[0,243.9666,18,19],[-1,-1.99681],[-1,-0.36089],[-1,-2.72448]],[[0,241.4355,1,12],[0,184.8127,2,7],[1,4.7467,3,6],[2,1.4812,4,5],[-1,-0.92501],[-1,-0.09151],[-1,0.95105],[2,0.6144,8,9],[-1,-1.31765],[1,1.4277,10,11],[-1,-0.67239],[-1,0.8612],[1,3.5177,13,14],[-1,-2.44816],[-1,-1.07669]],[[0,161.4197,1,6],[2,1.1735,2,3],[-1,-2.10331],[2,1.6891,4,5],[-1,-0.06812],[-1,-1.37071],[2,1.8629,7,12],[0,246.9444,8,11],[1,2.4007,9,10],[-1,-0.33459],[-1,0.4355],[-1,-2.16364],[2,1.9257,13,14],[-1,3.57959],[-1,1.24094]],[[1,1.1575,1,2],[-1,-2.00726],[2,1.8774,3,10],[1,4.6795,4,7],[0,245.2321,5,6],[-1,0.05032],[-1,-1.42954],[2,1.2132,8,9],[-1,0.3508],[-1,1.80169],[2,1.9263,11,12],[-1,2.84141],[1,3.1878,13,14],[-1,-0.31876],[-1,1.30782]],[[1,4.5219,1,10],[0,155.4063,2,3],[-1,-1.87293],[1,1.622,4,7],[2,1.4221,5,6],[-1,-1.21721],[-1,-0.25972],[0,237.5525,8,9],[-1,0.25328],[-1,-0.64253],[2,1.2183,11,12],[-1,0.50334],[2,1.564,13,14],[-1,2.63],[-1,1.56166]],[[1,2.2964,1,12],[2,0.9309,2,5],[0,183.7817,3,4],[-1,-2.30406],[-1,-1.08785],[0,215.8209,6,9],[0,187.5855,7,8],[-1,-0.3535],[-1,0.83802],[0,237.101,10,11],[-1,-1.51718],[-1,-0.46871],[1,4.5219,13,20],[0,238.2053,14,17],[0,163.9564,15,16],[-1,-0.56104],[-1,0.5347],[1,3.6579,18,19],[-1,-1.48238],[-1,-0.04703],[0,177.0296,21,22],[-1,0.14837],[0,198.8574,23,24],[-1,2.41571],[-1,1.04939]],[[1,2.4983,1,8],[0,158.4745,2,3],[-1,-2.13388],[2,1.8511,4,7],[2,0.6045,5,6],[-1,-1.72],[-1,-0.39276],[-1,1.11571],[2,1.2183,9,14],[2,1.1453,10,13],[2,0.6551,11,12],[-1,-0.79099],[-1,0.29551],[-1,-1.14305],[0,178.0868,15,18],[1,3.4424,16,17],[-1,-1.36007],[-1,0.3102],[0,198.6988,19,20],[-1,1.81843],[-1,0.6374]],[[0,246.2548,1,14],[2,1.4147,2,7],[1,4.7758,3,6],[0,181.6666,4,5],[-1,-0.78022],[-1,-0.04942],[-1,1.3003],[0,187.8705,8,11],[1,1.6886,9,10],[-1,-0.91445],[-1,0.19187],[0,200.5994,12,13],[-1,2.23153],[-1,0.58379],[-1,-2.1366]],[[0,181.849,1,10],[1,1.4794,2,3],[-1,-1.56154],[2,1.6475,4,7],[1,2.9857,5,6],[-1,-0.41883],[-1,-1.08417],[2,1.7432,8,9],[-1,1.08481],[-1,-0.51368],[0,217.2327,11,16],[2,0.6779,12,13],[-1,-0.7847],[2,1.8719,14,15],[-1,0.67403],[-1,1.74873],[1,3.6152,17,20],[2,1.1779,18,19],[-1,-1.31781],[-1,-0.42196],[0,231.7333,21,22],[-1,1.27333],[-1,-0.05544]],[[2,0.7094,1,8],[1,2.1732,2,3],[-1,-1.87732],[2,0.5588,4,5],[-1,0.66733],[1,3.6771,6,7],[-1,-1.53581],[-1,-0.41949],[1,4.6195,9,16],[0,238.3818,10,13],[0,184.6961,11,12],[-1,-0.27332],[-1,0.49099],[1,3.6579,14,15],[-1,-1.44933],[-1,-0.00261],[0,210.0331,17,18],[-1,2.11432],[-1,0.46282]],[[2,1.8645,1,8],[0,245.2321,2,7],[1,4.876,3,6],[0,153.5165,4,5],[-1,-1.65159],[-1,-0.03143],[-1,1.851],[-1,-1.5526],[0,182.02,9,10],[-1,-0.4577],[0,208.4811,11,12],[-1,2.7564],[-1,0.53098]],[[0,245.2321,1,14],[0,182.0415,2,7],[1,1.4794,3,4],[-1,-1.75156],[1,4.2251,5,6],[-1,-0.40976],[-1,0.27534],[2,1.8629,8,11],[1,2.4007,9,10],[-1,-0.21078],[-1,0.37825],[2,1.9333,12,13],[-1,2.43575],[-1,0.28778],[-1,-1.72381]],[[1,1.2328,1,4],[2,1.1266,2,3],[-1,-2.55579],[-1,-1.06104],[0,237.727,5,12],[2,1.7939,6,9],[2,0.7075,7,8],[-1,-0.654],[-1,0.20178],[2,1.9259,10,11],[-1,1.71679],[-1,0.4139],[1,3.5177,13,16],[2,1.2553,14,15],[-1,-0.74356],[-1,-1.84379],[2,1.3263,17,18],[-1,-0.79235],[-1,0.31694]],[[0,241.3826,1,14],[1,1.4858,2,7],[0,178.7586,3,4],[-1,-1.3462],[0,207.175,5,6],[-1,0.50414],[-1,-1.00239],[0,166.3441,8,11],[2,1.7457,9,10],[-1,-0.11362],[-1,-1.33958],[1,4.6834,12,13],[-1,0.34752],[-1,1.36118],[1,3.6579,15,16],[-1,-1.70179],[-1,-0.35244]],[[1,1.1037,1,2],[-1,-1.92171],[1,4.3558,3,8],[0,155.4063,4,5],[-1,-1.42279],[2,0.6536,6,7],[-1,-0.75463],[-1,0.12786],[0,182.0527,9,12],[0,165.7522,10,11],[-1,0.60291],[-1,-0.53454],[2,1.5488,13,14],[-1,0.50723],[-1,1.84069]],[[1,1.123,1,2],[-1,-1.65631],[0,183.8323,3,8],[1,1.4794,4,5],[-1,-1.22093],[2,0.6488,6,7],[-1,0.57626],[-1,-0.28346],[2,0.6536,9,12],[0,212.9444,10,11],[-1,-0.58437],[-1,-1.72244],[0,219.3456,13,14],[-1,0.85304],[-1,-0.10221]],[[1,1.104,1,2],[-1,-1.74478],[0,216.0723,3,10],[0,187.7114,4,7],[0,153.6616,5,6],[-1,-1.16729],[-1,-0.08262],[2,1.8647,8,9],[-1,0.53474],[-1,1.89289],[1,3.9441,11,14],[2,0.8032,12,13],[-1,-0.06401],[-1,-0.94702],[1,4.1245,15,16],[-1,1.11269],[-1,-0.01343]],[[0,245.2321,1,16],[2,1.3716,2,9],[1,4.3611,3,6],[1,1.1589,4,5],[-1,-1.4887],[-1,-0.2435],[2,0.9899,7,8],[-1,0.26458],[-1,1.12471],[0,187.4442,10,13],[1,4.1,11,12],[-1,0.21115],[-1,-0.55393],[0,198.5977,14,15],[-1,1.89005],[-1,0.45527],[-1,-1.72783]],[[2,0.8806,1,12],[1,2.019,2,5],[2,0.6663,3,4],[-1,-1.91993],[-1,-0.68383],[1,3.0534,6,9],[0,208.4288,7,8],[-1,0.78836],[-1,-0.07106],[1,3.6248,10,11],[-1,-1.39776],[-1,-0.2484],[1,4.3439,13,18],[1,4.0888,14,17],[0,219.0584,15,16],[-1,0.28616],[-1,-0.30272],[-1,-0.93222],[0,184.5138,19,22],[1,4.7398,20,21],[-1,-0.09989],[-1,0.61851],[0,210.8458,23,24],[-1,1.77493],[-1,0.59677]],[[1,1.1029,1,2],[-1,-1.71968],[2,1.4897,3,8],[0,246.2206,4,7],[1,4.792,5,6],[-1,-0.19395],[-1,1.17672],[-1,-1.42126],[2,1.5628,9,12],[1,2.8763,10,11],[-1,2.09366],[-1,0.91189],[0,161.0205,13,14],[-1,-0.74126],[-1,0.22547]],[[1,4.3558,1,10],[0,153.5165,2,3],[-1,-1.49488],[0,219.2443,4,7],[2,0.6927,5,6],[-1,-0.75824],[-1,0.21302],[0,231.7147,8,9],[-1,-0.96206],[-1,-0.12256],[0,189.9025,11,14],[0,175.1626,12,13],[-1,0.29406],[-1,-0.624],[0,210.8458,15,16],[-1,1.65168],[2,1.2365,17,18],[-1,0.04495],[-1,0.85477]],[[2,1.8616,1,14],[0,174.0018,2,9],[2,0.8992,3,6],[0,160.5573,4,5],[-1,-1.80477],[-1,-0.96696],[0,166.8981,7,8],[-1,0.12476],[-1,-1.07635],[0,246.2548,10,13],[1,2.4007,11,12],[-1,-0.28654],[-1,0.33134],[-1,-1.30738],[2,1.9259,15,16],[-1,1.84275],[1,2.8269,17,18],[-1,-0.04486],[-1,0.70428]],[[1,1.1343,1,2],[-1,-1.44072],[2,0.6551,3,8],[2,0.5368,4,5],[-1,0.00424],[1,3.0323,6,7],[-1,-0.91042],[-1,-1.681],[0,184.1443,9,12],[2,1.3762,10,11],[-1,-0.5313],[-1,0.03293],[0,219.3456,13,14],[-1,0.53652],[-1,-0.20101]],[[0,175.8074,1,10],[1,4.2251,2,7],[0,172.9025,3,6],[0,159.3981,4,5],[-1,-1.20738],[-1,-0.16302],[-1,-1.81945],[2,1.276,8,9],[-1,0.8301],[-1,-0.75713],[0,247.3703,11,18],[2,1.2153,12,15],[2,1.1453,13,14],[-1,0.15686],[-1,-0.88612],[2,1.2689,16,17],[-1,2.2609],[-1,0.40063],[-1,-1.40838]],[[1,1.4794,1,8],[2,0.8154,2,3],[-1,-2.08327],[1,1.3062,4,7],[0,192.2949,5,6],[-1,-0.66259],[-1,0.49018],[-1,-1.44827],[2,1.3579,9,14],[1,1.71,10,11],[-1,0.73096],[1,2.0358,12,13],[-1,-1.45089],[-1,-0.06905],[2,1.9505,15,18],[2,1.8647,16,17],[-1,0.37254],[-1,1.34018],[-1,-1.07577]],[[0,241.4355,1,16],[0,175.8074,2,9],[0,168.3963,3,6],[0,166.0951,4,5],[-1,-0.27022],[-1,0.76473],[1,3.6533,7,8],[-1,-1.35318],[-1,-0.22456],[2,0.607,10,13],[0,206.914,11,12],[-1,-0.03238],[-1,-0.97455],[1,4.3611,14,15],[-1,0.20108],[-1,0.72992],[2,1.3402,17,18],[-1,-1.15813],[-1,-0.10498]],[[0,245.2321,1,16],[0,173.8872,2,9],[2,1.5008,3,6],[0,157.5207,4,5],[-1,0.05213],[-1,-0.94983],[2,1.7573,7,8],[-1,0.6776],[-1,-0.5802],[1,4.0426,10,13],[0,218.7563,11,12],[-1,0.30093],[-1,-0.26517],[2,1.8098,14,15],[-1,0.71832],[-1,-0.34356],[-1,-1.13104]],[[2,1.4659,1,12],[1,1.4794,2,7],[1,1.2849,3,6],[1,1.137,4,5],[-1,-0.77878],[-1,0.22296],[-1,-1.40454],[1,1.7118,8,9],[-1,1.10613],[2,1.2688,10,11],[-1,0.09362],[-1,-0.61507],[2,1.5617,13,16],[2,1.5325,14,15],[-1,1.33629],[-1,2.25926],[2,1.64,17,18],[-1,-0.65551],[0,158.4728,19,20],[-1,-0.67741],[-1,0.30353]],[[0,245.2321,1,16],[2,1.3667,2,9],[2,1.2797,3,6],[0,225.2876,4,5],[-1,0.13728],[-1,-0.50296],[0,200.4042,7,8],[-1,-1.57823],[-1,-0.64513],[2,1.5617,10,13],[0,173.8686,11,12],[-1,-0.56719],[-1,1.23145],[2,1.592,14,15],[-1,-1.24967],[-1,0.30003],[-1,-1.30859]],[[0,246.2548,1,12],[0,163.9633,2,7],[2,0.9405,3,4],[-1,-1.03293],[1,2.1019,5,6],[-1,0.68125],[-1,-0.40477],[0,167.1283,8,9],[-1,1.43038],[0,184.1443,10,11],[-1,-0.34999],[-1,0.1611],[-1,-1.28238]],[[1,1.123,1,2],[-1,-1.61097],[0,245.2321,3,10],[0,156.0467,4,7],[0,153.6616,5,6],[-1,-1.1087],[-1,-0.45261],[1,4.7402,8,9],[-1,0.0276],[-1,0.81259],[-1,-1.02715]],[[2,0.6663,1,6],[2,0.5588,2,3],[-1,-0.16606],[0,187.6602,4,5],[-1,-1.50486],[-1,-0.90719],[2,1.9505,7,14],[2,1.7892,8,11],[1,4.7636,9,10],[-1,-0.08949],[-1,1.04403],[2,1.8353,12,13],[-1,1.77578],[-1,0.45635],[-1,-1.24283]],[[0,247.3703,1,16],[0,187.7114,2,9],[0,160.2298,3,6],[2,0.9405,4,5],[-1,-1.30267],[-1,-0.37073],[0,185.9841,7,8],[-1,-0.0487],[-1,-0.97027],[0,198.5977,10,13],[2,1.0994,11,12],[-1,-0.28402],[-1,1.61392],[1,1.6139,14,15],[-1,-0.78612],[-1,0.2421],[-1,-1.46046]],[[2,0.6551,1,6],[0,206.914,2,5],[1,3.0534,3,4],[-1,-0.06255],[-1,-0.87728],[-1,-1.37635],[0,156.2226,7,10],[1,2.9952,8,9],[-1,-1.34614],[-1,-0.2485],[0,219.3456,11,14],[0,184.0935,12,13],[-1,-0.09761],[-1,0.48433],[1,3.5864,15,16],[-1,-0.70912],[-1,0.3147]],[[1,1.1029,1,2],[-1,-1.863],[2,1.3794,3,10],[2,1.2447,4,7],[2,1.2078,5,6],[-1,-0.05934],[-1,1.24068],[0,208.3512,8,9],[-1,-0.60249],[-1,-1.41924],[2,1.5628,11,14],[2,1.5315,12,13],[-1,0.51979],[-1,1.79381],[2,1.8647,15,16],[-1,-0.10438],[-1,0.73913]],[[1,1.1029,1,2],[-1,-1.76255],[2,0.6551,3,8],[1,2.1968,4,5],[-1,-1.49763],[2,0.5899,6,7],[-1,0.48987],[-1,-1.00238],[2,0.7176,9,10],[-1,1.21267],[0,184.6961,11,12],[-1,-0.18586],[-1,0.24474]],[[2,0.8856,1,8],[0,240.5502,2,7],[0,229.5227,3,6],[1,4.2277,4,5],[-1,-0.64785],[-1,-0.072],[-1,0.44022],[-1,-1.46042],[0,216.3604,9,16],[0,184.0935,10,13],[0,178.1409,11,12],[-1,0.06609],[-1,-1.20058],[2,1.2528,14,15],[-1,0.97577],[-1,0.29011],[1,3.5517,17,20],[0,231.7543,18,19],[-1,-1.16955],[-1,-0.27188],[1,4.4839,21,22],[-1,0.53403],[-1,-0.33114]],[[2,0.8869,1,12],[1,3.7662,2,9],[1,2.9881,3,6],[2,0.717,4,5],[-1,0.14236],[-1,-1.24334],[2,0.6693,7,8],[-1,-1.87897],[-1,-0.39752],[0,200.8568,10,11],[-1,-0.38286],[-1,0.50256],[2,1.007,13,18],[1,3.6472,14,17],[1,2.2632,15,16],[-1,0.10764],[-1,2.4721],[-1,0.11285],[2,1.363,19,22],[1,4.3099,20,21],[-1,-0.5303],[-1,0.35975],[1,1.6409,23,24],[-1,-0.47988],[-1,0.24799]],[[0,246.9894,1,14],[0,173.8872,2,7],[0,168.3963,3,6],[1,1.4858,4,5],[-1,-1.01965],[-1,0.00135],[-1,-0.90015],[0,216.3604,8,11],[0,202.3728,9,10],[-1,0.02602],[-1,0.53441],[0,221.2712,12,13],[-1,-0.98509],[-1,0.09909],[-1,-1.24326]],[[2,1.7993,1,8],[2,1.7588,2,7],[0,245.2321,3,6],[1,4.8721,4,5],[-1,-0.01759],[-1,1.14089],[-1,-1.2112],[-1,-1.39471],[0,182.0603,9,10],[-1,-0.61009],[0,201.2788,11,12],[-1,1.52287],[2,1.8594,13,14],[-1,1.36112],[-1,0.17974]],[[1,1.1343,1,2],[-1,-1.22052],[0,245.2321,3,8],[1,4.8774,4,7],[0,153.5165,5,6],[-1,-0.99127],[-1,0.08365],[-1,0.92327],[-1,-0.87215]],[[1,1.1575,1,2],[-1,-1.43648],[0,241.8585,3,10],[1,4.6834,4,7],[0,200.2806,5,6],[-1,-0.21919],[-1,0.26011],[2,1.5097,8,9],[-1,0.19939],[-1,1.53739],[1,3.4365,11,12],[-1,-0.04135],[-1,-0.96289]],[[1,1.1343,1,2],[-1,-1.21985],[1,4.7303,3,10],[1,2.7665,4,7],[1,2.5767,5,6],[-1,0.13226],[-1,1.64552],[2,1.7914,8,9],[-1,-0.32336],[-1,0.5515],[0,200.1681,11,12],[-1,1.66545],[-1,-0.01829]],[[0,183.8323,1,10],[0,177.9709,2,9],[0,171.8964,3,6],[0,167.1283,4,5],[-1,-0.03378],[-1,-0.8553],[1,2.9147,7,8],[-1,0.35972],[-1,0.72065],[-1,-0.86616],[0,187.0315,11,12],[-1,1.35637],[1,4.356,13,16],[1,4.1288,14,15],[-1,0.06566],[-1,-0.6939],[1,4.8314,17,18],[-1,0.73985],[-1,-0.05838]],[[0,219.2443,1,16],[0,164.929,2,9],[1,2.7211,3,6],[0,159.1696,4,5],[-1,-1.11114],[-1,0.10264],[0,159.4059,7,8],[-1,0.38057],[-1,-0.59249],[2,0.7088,10,13],[2,0.5611,11,12],[-1,0.34027],[-1,-0.81541],[2,1.926,14,15],[-1,0.45414],[-1,-0.61249],[0,227.305,17,20],[1,2.9364,18,19],[-1,-0.23785],[-1,-1.35699],[2,1.3794,21,24],[0,245.0661,22,23],[-1,-0.23879],[-1,-1.0035],[1,3.6579,25,26],[-1,-0.05423],[-1,1.07128]],[[1,1.1343,1,2],[-1,-1.08869],[0,230.1448,3,10],[0,220.9743,4,7],[1,1.3064,5,6],[-1,0.85725],[-1,0.06028],[1,3.5118,8,9],[-1,-0.26982],[-1,1.63771],[0,232.2199,11,12],[-1,-1.51313],[1,2.6113,13,14],[-1,0.31667],[-1,-0.45766]],[[1,4.3558,1,10],[0,155.3293,2,3],[-1,-0.79243],[1,3.2263,4,7],[0,224.6455,5,6],[-1,0.25315],[-1,-0.24007],[1,3.3854,8,9],[-1,-1.88757],[-1,-0.04736],[1,4.4751,11,12],[-1,1.52491],[1,4.7303,13,16],[0,202.5648,14,15],[-1,-0.56176],[-1,0.31728],[0,200.1681,17,18],[-1,0.91087],[-1,-0.10247]],[[1,4.3374,1,8],[0,246.2548,2,7],[0,153.9038,3,4],[-1,-1.05116],[2,1.871,5,6],[-1,-0.03831],[-1,0.69345],[-1,-1.2163],[1,4.7174,9,12],[0,204.9744,10,11],[-1,0.32307],[-1,1.52422],[1,4.822,13,14],[-1,-0.66603],[0,188.7688,15,16],[-1,0.09948],[-1,0.8084]],[[0,193.9949,1,10],[2,0.7069,2,5],[2,0.5867,3,4],[-1,-0.57429],[-1,-1.5343],[2,0.9177,6,7],[-1,0.29878],[0,168.3963,8,9],[-1,0.01686],[-1,-0.57665],[0,198.5977,11,12],[-1,1.51001],[1,1.6613,13,16],[2,1.4221,14,15],[-1,-0.45833],[-1,-1.18151],[1,4.7181,17,18],[-1,0.25013],[-1,-0.56975]],[[1,3.5161,1,12],[1,3.2263,2,9],[2,0.7456,3,6],[2,0.5826,4,5],[-1,-0.12505],[-1,-1.19121],[2,1.676,7,8],[-1,0.21816],[-1,-0.5582],[0,214.7963,10,11],[-1,-0.38812],[-1,-1.82382],[1,3.6742,13,14],[-1,1.16728],[1,3.7698,15,16],[-1,-1.20879],[2,1.8794,17,18],[-1,0.24612],[-1,-0.70052]]],"lr_curves":{"0.01":{"steps":[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,108,110,112,114,116,118,120,122,124,126,128,130,132,134,136,138,140,142,144,146,148,150,152,154,156,158,160,162,164,166,168,170,172,174,176,178,180,182,184,186,188,190,192,194,196,198,200],"train_r2":[0.0275,0.0549,0.0809,0.1066,0.1305,0.1543,0.1771,0.1991,0.2202,0.2404,0.2602,0.2795,0.2973,0.3153,0.3323,0.3486,0.3646,0.3799,0.3946,0.4095,0.4238,0.4372,0.4503,0.4626,0.4748,0.4868,0.4982,0.5094,0.5201,0.5304,0.5404,0.5504,0.5597,0.5689,0.5775,0.5858,0.5947,0.603,0.6105,0.6179,0.6255,0.6328,0.6399,0.6464,0.6528,0.6592,0.665,0.6707,0.6765,0.6821,0.6875,0.6927,0.6979,0.7029,0.708,0.7126,0.7173,0.7216,0.7256,0.7297,0.7337,0.7372,0.741,0.7447,0.7482,0.7517,0.7548,0.758,0.7612,0.7643,0.7669,0.7699,0.7727,0.7752,0.7779,0.7805,0.783,0.7854,0.7881,0.7902,0.7924,0.7947,0.7966,0.7986,0.8004,0.8025,0.8044,0.8064,0.8082,0.8101,0.8117,0.8134,0.815,0.8166,0.818,0.8193,0.8208,0.8222,0.8235,0.8247],"test_r2":[0.0159,0.0398,0.0632,0.0866,0.1085,0.1301,0.1502,0.1705,0.1897,0.2074,0.2253,0.2432,0.2598,0.2754,0.2915,0.3068,0.3217,0.3357,0.3482,0.3621,0.375,0.3875,0.3996,0.4109,0.4214,0.4323,0.4427,0.4533,0.4628,0.4721,0.4812,0.4899,0.4981,0.5066,0.5143,0.5218,0.5296,0.5375,0.5443,0.5509,0.5571,0.5632,0.5693,0.5747,0.5801,0.5858,0.5906,0.5956,0.6002,0.6053,0.6101,0.615,0.6195,0.6241,0.6284,0.632,0.6361,0.6396,0.6431,0.6466,0.6501,0.6529,0.6562,0.6591,0.6625,0.6655,0.6682,0.671,0.6735,0.6761,0.6782,0.6808,0.6832,0.6855,0.6874,0.6897,0.6918,0.6934,0.6954,0.6972,0.6989,0.7006,0.7021,0.7037,0.7052,0.7065,0.7078,0.7089,0.7102,0.7118,0.713,0.7142,0.7155,0.7167,0.7179,0.7189,0.72,0.7209,0.7219,0.7232],"test_mse":[45.18,44.09,43.01,41.94,40.93,39.94,39.02,38.09,37.2,36.39,35.57,34.75,33.99,33.27,32.53,31.83,31.15,30.5,29.92,29.29,28.7,28.12,27.57,27.05,26.56,26.06,25.59,25.1,24.67,24.24,23.82,23.42,23.04,22.65,22.3,21.95,21.6,21.23,20.92,20.62,20.33,20.06,19.77,19.53,19.28,19.02,18.8,18.57,18.35,18.12,17.9,17.68,17.47,17.26,17.06,16.9,16.71,16.55,16.39,16.23,16.07,15.94,15.78,15.65,15.5,15.36,15.23,15.1,14.99,14.87,14.77,14.65,14.55,14.44,14.35,14.25,14.15,14.08,13.98,13.9,13.83,13.75,13.68,13.61,13.54,13.48,13.42,13.36,13.3,13.23,13.18,13.12,13.06,13.01,12.95,12.91,12.85,12.82,12.77,12.71],"final_train_r2":0.8247,"final_test_r2":0.7232},"0.05":{"steps":[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,108,110,112,114,116,118,120,122,124,126,128,130,132,134,136,138,140,142,144,146,148,150,152,154,156,158,160,162,164,166,168,170,172,174,176,178,180,182,184,186,188,190,192,194,196,198,200],"train_r2":[0.1298,0.2423,0.3358,0.4149,0.4791,0.5358,0.5838,0.6227,0.6564,0.6847,0.7109,0.7322,0.7496,0.7655,0.7789,0.7902,0.8004,0.8105,0.8182,0.8251,0.8312,0.8364,0.841,0.8446,0.8488,0.8528,0.8559,0.8591,0.8624,0.8653,0.8676,0.8695,0.8715,0.8732,0.8753,0.8776,0.8795,0.8809,0.8826,0.8838,0.8847,0.886,0.8875,0.889,0.89,0.8907,0.8918,0.8929,0.8937,0.8951,0.8962,0.8971,0.8983,0.8997,0.9009,0.9021,0.9028,0.9034,0.9041,0.9052,0.9057,0.9064,0.9074,0.9087,0.9096,0.9106,0.9119,0.9131,0.914,0.9144,0.9155,0.9161,0.917,0.9178,0.9183,0.9187,0.919,0.9202,0.9209,0.9217,0.9225,0.9231,0.9238,0.9245,0.925,0.9253,0.9256,0.9262,0.9266,0.9271,0.9277,0.9284,0.9289,0.9296,0.93,0.9304,0.9309,0.9315,0.932,0.9324],"test_r2":[0.1056,0.2032,0.2851,0.3575,0.4183,0.4712,0.5152,0.5509,0.5833,0.6091,0.6304,0.6493,0.6628,0.6769,0.6889,0.6987,0.7058,0.7115,0.7167,0.7211,0.725,0.7287,0.7328,0.7353,0.737,0.7396,0.7407,0.7433,0.7449,0.7464,0.7476,0.7489,0.7495,0.75,0.75,0.75,0.7505,0.7507,0.7505,0.7508,0.7515,0.752,0.7524,0.7518,0.7516,0.752,0.752,0.7519,0.7521,0.7526,0.7525,0.7526,0.7527,0.7534,0.7532,0.7525,0.752,0.7519,0.7519,0.7515,0.7509,0.751,0.7515,0.7514,0.7509,0.7502,0.7499,0.7497,0.7491,0.7489,0.7481,0.748,0.7484,0.7487,0.7484,0.7482,0.7482,0.7476,0.7474,0.7463,0.7458,0.7457,0.7456,0.7454,0.7453,0.7456,0.745,0.7447,0.7451,0.7449,0.7445,0.7443,0.7439,0.7437,0.7436,0.7432,0.7429,0.7428,0.7426,0.7429],"test_mse":[41.07,36.58,32.82,29.5,26.71,24.28,22.26,20.62,19.13,17.95,16.97,16.1,15.48,14.83,14.28,13.83,13.51,13.24,13.01,12.8,12.63,12.46,12.27,12.15,12.07,11.96,11.9,11.79,11.71,11.65,11.59,11.53,11.5,11.48,11.48,11.48,11.46,11.45,11.45,11.44,11.41,11.38,11.37,11.4,11.41,11.39,11.39,11.39,11.38,11.36,11.36,11.36,11.35,11.32,11.33,11.36,11.39,11.39,11.39,11.41,11.43,11.43,11.41,11.41,11.43,11.47,11.48,11.49,11.52,11.53,11.57,11.57,11.55,11.54,11.55,11.56,11.56,11.59,11.6,11.65,11.67,11.68,11.68,11.69,11.69,11.68,11.71,11.72,11.7,11.71,11.73,11.74,11.76,11.77,11.77,11.79,11.8,11.81,11.82,11.81],"final_train_r2":0.9324,"final_test_r2":0.7429},"0.10":{"steps":[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,108,110,112,114,116,118,120,122,124,126,128,130,132,134,136,138,140,142,144,146,148,150,152,154,156,158,160,162,164,166,168,170,172,174,176,178,180,182,184,186,188,190,192,194,196,198,200],"train_r2":[0.2419,0.4184,0.5426,0.6285,0.6907,0.7362,0.7686,0.7915,0.8095,0.8241,0.8353,0.8457,0.8518,0.8577,0.862,0.8665,0.8705,0.8749,0.8775,0.8805,0.8845,0.8871,0.8888,0.891,0.8935,0.8954,0.8974,0.8995,0.901,0.9033,0.9043,0.9059,0.9077,0.9089,0.9104,0.912,0.9132,0.9139,0.9157,0.9162,0.9176,0.9186,0.9198,0.921,0.9217,0.9228,0.9241,0.9255,0.9268,0.9283,0.9295,0.9308,0.9323,0.9333,0.9339,0.9355,0.9365,0.9373,0.9385,0.9397,0.9407,0.9413,0.9422,0.9433,0.9442,0.9451,0.9462,0.9468,0.9481,0.9484,0.9492,0.9498,0.9503,0.9515,0.952,0.9522,0.9526,0.9529,0.9534,0.9542,0.9547,0.9554,0.9559,0.9567,0.9573,0.9577,0.958,0.9586,0.9592,0.9598,0.9605,0.9612,0.9618,0.9625,0.9631,0.9633,0.9638,0.9642,0.9647,0.9652],"test_r2":[0.2042,0.3586,0.4641,0.5458,0.6046,0.6478,0.6738,0.6959,0.7076,0.7198,0.7268,0.7342,0.7376,0.7399,0.7411,0.7411,0.7424,0.7437,0.7457,0.7458,0.7451,0.7453,0.747,0.7476,0.7471,0.7488,0.7478,0.7478,0.7479,0.748,0.748,0.747,0.7455,0.7455,0.7455,0.7449,0.7453,0.7448,0.7436,0.7435,0.7424,0.7421,0.7423,0.7422,0.7427,0.7427,0.7412,0.7403,0.7393,0.7381,0.7381,0.7376,0.7374,0.7375,0.7381,0.7375,0.7359,0.7354,0.7352,0.7352,0.7346,0.7345,0.734,0.7329,0.7322,0.7306,0.73,0.7305,0.7301,0.7294,0.7282,0.7275,0.7277,0.7273,0.7277,0.7271,0.7269,0.7255,0.7255,0.7246,0.7243,0.7248,0.7243,0.7234,0.7229,0.7232,0.7227,0.7218,0.7208,0.7206,0.7202,0.719,0.718,0.718,0.7182,0.718,0.7179,0.7171,0.717,0.7176],"test_mse":[36.54,29.45,24.6,20.85,18.16,16.17,14.98,13.96,13.42,12.86,12.54,12.21,12.05,11.94,11.89,11.88,11.83,11.77,11.68,11.67,11.7,11.7,11.61,11.59,11.61,11.53,11.58,11.58,11.58,11.57,11.57,11.61,11.68,11.68,11.68,11.71,11.7,11.72,11.77,11.78,11.83,11.84,11.83,11.84,11.81,11.81,11.88,11.92,11.97,12.02,12.03,12.05,12.06,12.05,12.03,12.05,12.13,12.15,12.16,12.16,12.19,12.19,12.21,12.26,12.3,12.37,12.4,12.37,12.39,12.42,12.48,12.51,12.5,12.52,12.5,12.53,12.54,12.6,12.6,12.64,12.66,12.64,12.66,12.7,12.72,12.71,12.73,12.77,12.82,12.83,12.85,12.9,12.95,12.95,12.94,12.95,12.95,12.99,12.99,12.97],"final_train_r2":0.9652,"final_test_r2":0.7176},"0.30":{"steps":[2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,108,110,112,114,116,118,120,122,124,126,128,130,132,134,136,138,140,142,144,146,148,150,152,154,156,158,160,162,164,166,168,170,172,174,176,178,180,182,184,186,188,190,192,194,196,198,200],"train_r2":[0.5556,0.751,0.8149,0.8445,0.8606,0.8717,0.8812,0.8867,0.894,0.8995,0.9021,0.9074,0.911,0.9142,0.9187,0.9217,0.9249,0.9287,0.9309,0.9325,0.9367,0.938,0.9407,0.9448,0.9476,0.9496,0.9514,0.9531,0.9553,0.958,0.9589,0.9599,0.9616,0.9639,0.9664,0.9671,0.9686,0.9699,0.9708,0.9715,0.973,0.9744,0.9755,0.9763,0.9773,0.978,0.9791,0.9798,0.9809,0.9815,0.9823,0.9828,0.9836,0.9839,0.9848,0.9855,0.9858,0.9865,0.9871,0.9876,0.9879,0.9884,0.9889,0.9893,0.9897,0.9903,0.9907,0.9912,0.9915,0.9918,0.9921,0.9923,0.9925,0.9928,0.993,0.9933,0.9935,0.9937,0.994,0.9942,0.9944,0.9947,0.9948,0.995,0.9953,0.9954,0.9956,0.9958,0.9959,0.9961,0.9962,0.9964,0.9965,0.9966,0.9967,0.9968,0.997,0.9971,0.9972,0.9973],"test_r2":[0.4758,0.6498,0.7084,0.7277,0.7357,0.7385,0.736,0.7318,0.7342,0.7349,0.7349,0.7324,0.7289,0.7288,0.725,0.7243,0.7198,0.7203,0.7198,0.7146,0.7115,0.7106,0.7119,0.7108,0.712,0.7124,0.7088,0.7071,0.7063,0.7023,0.7,0.7025,0.6971,0.6965,0.6964,0.6972,0.6975,0.6971,0.6953,0.6947,0.694,0.6915,0.6902,0.6873,0.6868,0.6868,0.6836,0.6836,0.6825,0.6822,0.6801,0.68,0.6781,0.6772,0.6764,0.6756,0.6744,0.6732,0.6735,0.6746,0.675,0.6749,0.6752,0.6749,0.6744,0.6727,0.6722,0.6727,0.6722,0.6721,0.6706,0.6706,0.6713,0.6719,0.6706,0.6711,0.671,0.6705,0.6709,0.6702,0.6696,0.6704,0.6696,0.67,0.6702,0.6699,0.6709,0.6705,0.6705,0.6699,0.6694,0.6692,0.6691,0.6694,0.6693,0.6691,0.669,0.6689,0.6685,0.6688],"test_mse":[24.07,16.08,13.39,12.5,12.14,12.01,12.12,12.31,12.2,12.17,12.17,12.29,12.45,12.45,12.63,12.66,12.86,12.84,12.87,13.1,13.25,13.29,13.23,13.28,13.22,13.2,13.37,13.45,13.48,13.67,13.77,13.66,13.91,13.93,13.94,13.9,13.89,13.91,13.99,14.02,14.05,14.17,14.22,14.36,14.38,14.38,14.53,14.53,14.58,14.59,14.69,14.69,14.78,14.82,14.86,14.9,14.95,15.0,14.99,14.94,14.92,14.93,14.91,14.93,14.95,15.03,15.05,15.03,15.05,15.05,15.12,15.13,15.09,15.06,15.12,15.1,15.11,15.13,15.11,15.14,15.17,15.13,15.17,15.15,15.14,15.16,15.11,15.13,15.13,15.16,15.18,15.19,15.19,15.18,15.18,15.19,15.2,15.2,15.22,15.2],"final_train_r2":0.9973,"final_test_r2":0.6688}},"best_curve":{"train_r2":[0.0583,0.1129,0.1657,0.2145,0.2591,0.2988,0.3366,0.3696,0.3984,0.4262,0.4543,0.4786,0.5017,0.5241,0.543,0.5616,0.5806,0.5959,0.6106,0.6243,0.6381,0.6501,0.6616,0.6726,0.6806,0.6893,0.6983,0.7062,0.7142,0.7208,0.7263,0.7325,0.7386,0.7441,0.7493,0.7546,0.7592,0.7636,0.7675,0.7707,0.7743,0.7774,0.7808,0.7836,0.7865,0.7887,0.791,0.7938,0.7962,0.7987,0.8009,0.8028,0.8048,0.8063,0.8076,0.8092,0.8107,0.812,0.8138,0.815,0.8162,0.8173,0.8184,0.8193,0.8202,0.8212,0.8222,0.8232,0.824,0.8248,0.8254,0.8262,0.8269,0.8278,0.8287,0.8293,0.8299,0.8306,0.8313,0.8317,0.8321,0.8325,0.8332,0.8338,0.8344,0.8349,0.8356,0.8364,0.8367,0.8371,0.8374,0.8377,0.8382,0.8385,0.839,0.8394,0.8399,0.8402,0.8405,0.8411],"test_r2":[0.0454,0.0951,0.1412,0.1847,0.226,0.264,0.2983,0.3284,0.3552,0.3807,0.4062,0.4296,0.4525,0.4729,0.4911,0.5087,0.5259,0.5409,0.5549,0.5681,0.5817,0.5923,0.6035,0.6136,0.6201,0.6285,0.6361,0.6434,0.6512,0.6591,0.6645,0.6713,0.677,0.682,0.6868,0.692,0.6966,0.7009,0.7044,0.7069,0.7106,0.7139,0.7165,0.7194,0.7233,0.7261,0.7276,0.7306,0.7323,0.7343,0.737,0.7393,0.7407,0.7422,0.7447,0.7461,0.7473,0.7486,0.7499,0.7512,0.752,0.753,0.7546,0.7556,0.7567,0.7573,0.7577,0.7584,0.7594,0.7602,0.7607,0.7617,0.7619,0.762,0.7631,0.7637,0.7638,0.7642,0.7646,0.765,0.7655,0.766,0.7665,0.7669,0.7671,0.7675,0.7676,0.7678,0.7681,0.768,0.7684,0.769,0.769,0.7691,0.7688,0.7685,0.7686,0.769,0.7694,0.7694]},"parity_test":[[81.02,78.37],[76.07,71.73],[76.71,80.74],[79.48,80.03],[59.57,64.59],[60.58,63.45],[75.87,70.67],[67.91,66.9],[70.75,67.97],[78.28,77.6],[81.43,79.56],[75.45,74.92],[81.84,82.15],[78.54,77.57],[73.84,74.16],[63.23,67.54],[74.36,73.28],[75.61,67.21],[75.02,77.28],[71.68,71.77],[75.51,72.19],[81.41,78.29],[66.05,68.78],[76.32,77.56],[78.21,82.03],[75.77,76.92],[82.37,84.08],[72.84,75.19],[73.51,72.08],[65.61,68.95],[82.44,78.53],[68.94,72.32],[71.97,72.07],[72.47,74.2],[82.69,75.82],[80.8,78.51],[77.21,78.74],[88.09,85.36],[63.74,64.35],[76.61,79.78],[82.68,83.26],[78.21,76.77],[71.1,70.19],[69.59,66.03],[74.5,70.56],[86.8,84.29],[78.82,80.59],[73.23,71.19],[69.93,66.76],[75.11,71.96],[78.28,79.99],[73.58,73.59],[71.31,74.2],[84.89,79.66],[80.1,77.87],[66.41,71.32],[75.19,77.94],[57.75,64.15],[71.34,76.04],[72.65,76.58],[69.03,72.63],[92.51,86.15],[81.6,77.75],[83.68,79.86],[58.69,64.31],[71.98,74.91],[77.8,80.38],[62.63,69.39],[79.85,75.66],[77.67,76.58],[84.36,81.81],[64.83,69.19],[80.37,75.87],[79.86,78.52],[71.88,74.34],[71.89,71.9],[74.78,75.51],[78.63,74.63],[76.18,76.04],[84.73,82.22],[77.67,77.51],[69.59,69.69],[72.75,74.74],[69.54,70.16],[69.56,69.16],[71.24,74.19],[64.17,65.39],[62.23,69.21],[77.48,74.4],[72.85,76.47],[89.14,86.53],[92.69,83.34],[60.99,65.48],[86.48,83.58],[74.78,78.03],[65.82,67.69],[62.89,63.56],[80.91,82.09],[75.04,79.72],[69.0,74.46],[74.84,69.88],[82.38,78.6],[67.35,69.1],[66.33,67.6],[75.11,78.56],[59.85,64.07],[61.74,67.31],[83.67,82.03],[62.27,64.62],[74.49,75.1],[68.14,67.65],[81.91,79.29],[73.02,76.47],[76.39,76.48],[75.4,73.07],[79.37,82.88],[71.64,72.64],[82.13,85.48],[70.06,78.4],[66.81,68.47],[76.55,79.43],[86.71,86.26],[76.59,79.46],[80.89,77.94],[65.04,65.7],[87.85,83.71],[80.95,78.89],[62.78,66.36],[71.24,75.04],[88.31,84.22],[64.05,70.73],[81.79,80.2],[74.24,72.29],[80.44,74.44],[78.27,78.05],[76.29,71.69],[86.51,82.59],[70.37,72.79],[79.15,75.34],[58.26,61.6],[82.58,83.04],[65.33,65.61],[77.27,72.8],[80.81,79.52],[80.21,78.34],[79.11,78.05],[68.38,69.89],[75.49,72.81],[76.79,80.94],[77.08,75.53],[80.14,81.04],[75.23,79.97],[62.33,65.78],[79.7,76.65],[71.59,77.97],[78.16,72.41],[80.43,79.93],[72.3,75.31],[80.75,77.05],[63.52,69.65],[79.51,82.64],[69.74,73.68],[81.6,80.88],[56.41,62.6],[90.59,85.64],[70.58,72.28],[77.49,75.48],[75.92,77.27],[79.96,78.1],[70.31,74.61],[79.75,75.67],[80.54,82.01],[77.24,77.95],[87.03,80.54],[74.47,69.62],[77.4,81.11],[76.84,77.56],[75.96,70.54],[72.65,80.54],[75.18,74.48],[81.95,81.43],[78.16,75.17],[75.04,72.14],[71.67,74.45],[69.73,75.33],[80.4,80.13],[82.97,78.26],[63.31,69.57],[84.71,80.74],[77.4,76.62],[67.86,71.0],[74.05,71.49],[81.85,80.9],[77.01,72.58],[82.52,79.91],[74.58,76.7],[65.48,67.96],[64.93,65.97],[68.2,71.15],[82.17,78.95],[74.33,73.58],[66.81,68.02],[67.14,73.71],[63.13,69.0],[66.99,69.82],[74.66,74.49],[83.81,80.01],[76.47,76.38],[77.21,81.18],[77.26,80.35],[85.6,83.44],[73.54,74.8],[70.57,65.56],[77.33,77.81],[71.81,76.54],[74.9,74.53],[74.93,75.78],[71.54,71.26],[72.63,75.04],[69.2,73.13],[77.09,74.13],[76.51,78.58],[77.15,77.64],[63.41,63.78],[80.57,79.42],[87.31,83.96],[81.95,77.53],[86.08,85.02],[83.48,82.02],[70.96,72.78],[85.83,85.48],[74.86,77.15],[73.08,74.04],[66.97,67.68],[68.75,68.64],[73.07,74.06],[73.23,71.05],[78.26,81.63],[72.37,72.64],[80.03,77.22],[76.16,79.25],[79.02,82.25],[68.75,69.41],[57.65,63.1],[74.98,76.18],[71.78,70.09],[76.63,73.32],[71.94,70.64],[83.05,83.36],[77.76,76.97],[77.34,78.72],[75.5,75.79],[74.74,75.72],[76.12,76.01],[81.7,79.56],[70.98,74.39],[82.59,78.11],[80.34,83.6],[80.44,76.56],[78.1,76.37],[78.29,76.82],[71.93,72.31],[76.17,78.24],[76.18,78.69],[74.77,74.51],[65.23,69.06],[74.88,73.89],[74.82,73.73],[77.28,72.69],[85.17,78.93],[75.8,74.74],[68.56,67.22],[74.3,70.47],[70.73,75.96],[66.35,69.08],[79.85,79.21],[79.16,82.57],[73.19,68.09],[65.95,68.46],[86.7,82.52],[72.89,74.26],[72.38,75.04],[68.56,70.5],[74.51,70.77],[80.9,80.63],[76.96,76.7],[82.38,76.84],[72.48,70.38],[80.59,77.46],[77.05,74.29],[78.01,72.56],[68.8,70.97],[84.46,81.98],[83.79,78.73],[81.03,79.84],[80.26,79.81],[81.35,78.49],[78.43,80.21],[81.52,81.13],[73.99,76.81]]};
+
+// ==================== 全域導覽控制 ====================
+let currentStage = 0;
+let viewAllMode = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    if (viewAllMode) {
+        viewAllMode = false;
+        document.getElementById('btnViewAll').textContent = '📖 展開全部單元';
+    }
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === idx) {
+            sec.classList.remove('hidden');
+            btn.classList.add('step-tab-active');
+            btn.classList.remove('step-tab-idle');
+        } else {
+            sec.classList.add('hidden');
+            btn.classList.remove('step-tab-active');
+            btn.classList.add('step-tab-idle');
+        }
+    }
+    if (idx === 0) renderS0();
+    if (idx === 1) renderS1();
+    if (idx === 2) renderS2();
+    if (idx === 3) renderS3();
+    if (idx === 4) renderS4(true);
+}
+
+function toggleViewAll() {
+    viewAllMode = !viewAllMode;
+    const btn = document.getElementById('btnViewAll');
+    if (viewAllMode) {
+        btn.textContent = '📑 切換單步模式';
+        for (let i = 0; i < 6; i++) document.getElementById('stage' + i).classList.remove('hidden');
+        renderS0(); renderS1(); renderS2(); renderS3(); renderS4(true);
+    } else {
+        switchStage(currentStage);
+    }
+}
+
+// ==================== 共享工具：1D 物理曲線 & 純 JS 1D CART / GBT 引擎 ====================
+function trueYield1D(T) {
+    const tn = (T - 150) / 100;
+    const pTerm = 12 * Math.sqrt(0.75); // P=4.0 bar
+    const cTerm = 8 * Math.log(1 + 2 * (2 / 3)); // Cat=1.5 g
+    const tTerm = 15 * (1 - 3 * Math.pow(tn - 0.5, 2));
+    const inter = 5 * tn * 0.75;
+    const pen = tn > 0.75 ? -8 * Math.pow(tn - 0.75, 2) : 0;
+    return 50 + tTerm + pTerm + cTerm + inter + pen;
+}
+
+function seededRand(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+function build1DTree(xs, rs, depth, maxDepth, minLeaf) {
+    const n = xs.length;
+    const mean = rs.reduce((a, b) => a + b, 0) / Math.max(1, n);
+    if (depth >= maxDepth || n < minLeaf * 2) {
+        return { leaf: true, val: mean };
+    }
+    const order = xs.map((x, i) => i).sort((a, b) => xs[a] - xs[b]);
+    let bestSse = Infinity, bestThr = null, bestSplit = -1;
+    let sumL = 0, sumSqL = 0;
+    let sumTot = 0, sumSqTot = 0;
+    for (let i = 0; i < n; i++) {
+        const v = rs[order[i]];
+        sumTot += v; sumSqTot += v * v;
+    }
+    for (let k = 0; k < n - 1; k++) {
+        const idx = order[k];
+        const v = rs[idx];
+        sumL += v; sumSqL += v * v;
+        const nL = k + 1, nR = n - nL;
+        if (nL < minLeaf || nR < minLeaf) continue;
+        if (xs[order[k]] === xs[order[k + 1]]) continue;
+        const sumR = sumTot - sumL, sumSqR = sumSqTot - sumSqL;
+        const sse = (sumSqL - (sumL * sumL) / nL) + (sumSqR - (sumR * sumR) / nR);
+        if (sse < bestSse) {
+            bestSse = sse;
+            bestThr = 0.5 * (xs[order[k]] + xs[order[k + 1]]);
+            bestSplit = k + 1;
+        }
+    }
+    if (bestThr === null) return { leaf: true, val: mean };
+    const lx = [], lr = [], rx = [], rr = [];
+    for (let i = 0; i < n; i++) {
+        if (xs[i] <= bestThr) { lx.push(xs[i]); lr.push(rs[i]); }
+        else { rx.push(xs[i]); rr.push(rs[i]); }
+    }
+    return {
+        leaf: false,
+        thr: bestThr,
+        left: build1DTree(lx, lr, depth + 1, maxDepth, minLeaf),
+        right: build1DTree(rx, rr, depth + 1, maxDepth, minLeaf),
+    };
+}
+
+function pred1DTree(node, x) {
+    let cur = node;
+    while (!cur.leaf) cur = x <= cur.thr ? cur.left : cur.right;
+    return cur.val;
+}
+
+function fit1DGBT(pts, M, lr, maxDepth, lossType = 'mse', delta = 4.0) {
+    const xs = pts.map(p => p.x);
+    const ys = pts.map(p => p.y);
+    const n = ys.length;
+    let f0;
+    if (lossType === 'mae') {
+        const s = [...ys].sort((a, b) => a - b);
+        f0 = s[Math.floor(n / 2)];
+    } else {
+        f0 = ys.reduce((a, b) => a + b, 0) / n;
+    }
+    const preds = new Array(n).fill(f0);
+    const trees = [];
+    const history = [{ m: 0, preds: [...preds], residuals: ys.map(y => y - f0), tree: null }];
+
+    for (let m = 1; m <= M; m++) {
+        const res = new Array(n);
+        for (let i = 0; i < n; i++) {
+            const d = ys[i] - preds[i];
+            if (lossType === 'mse') res[i] = d;
+            else if (lossType === 'mae') res[i] = d >= 0 ? 1.0 : -1.0;
+            else res[i] = Math.abs(d) <= delta ? d : delta * Math.sign(d);
+        }
+        const tree = build1DTree(xs, res, 0, maxDepth, 2);
+        trees.push(tree);
+        const rawRes = ys.map((y, i) => y - preds[i]);
+        for (let i = 0; i < n; i++) {
+            preds[i] += lr * pred1DTree(tree, xs[i]);
+        }
+        history.push({ m, preds: [...preds], residuals: rawRes, tree });
+    }
+    return {
+        f0, lr, trees, history,
+        predict(x, upTo = M) {
+            let v = f0;
+            for (let i = 0; i < Math.min(upTo, trees.length); i++) v += lr * pred1DTree(trees[i], x);
+            return v;
+        }
+    };
+}
+
+function drawBadgeText(ctx, text, x, y, bg = 'rgba(255,255,255,0.92)', fg = '#0F3460', border = '#CBD5E1') {
+    ctx.save();
+    ctx.font = '700 12px "Noto Sans TC", sans-serif';
+    const w = ctx.measureText(text).width + 14;
+    const h = 22;
+    const rx = x - w / 2, ry = y - h / 2;
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx, ry, w, h, 6);
+    else ctx.rect(rx, ry, w, h);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+}
+
+// ==================== STEP 0: 1D 殘差疊加與外推 ====================
+let s0Points = [];
+function s0InitData() {
+    const rng = seededRand(3590);
+    s0Points = [];
+    for (let i = 0; i < 34; i++) {
+        const T = 152 + (i / 33) * 96 + (rng() - 0.5) * 2.2;
+        const u1 = Math.max(1e-6, rng()), u2 = rng();
+        const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+        const Y = Math.min(95, Math.max(55, trueYield1D(T) + z * 2.6));
+        s0Points.push({ x: T, y: Y, outlier: false });
+    }
+}
+function s0Reset() { s0InitData(); renderS0(); }
+function s0AddOutlier() {
+    s0Points.push({ x: 202, y: 58.0, outlier: true });
+    renderS0();
+}
+
+function renderS0() {
+    const M = parseInt(document.getElementById('s0MSlider').value, 10);
+    const lr = parseFloat(document.getElementById('s0LrSlider').value);
+    const depth = parseInt(document.getElementById('s0DepthSlider').value, 10);
+    const showTrue = document.getElementById('s0ShowTrue').checked;
+    const showRes = document.getElementById('s0ShowRes').checked;
+    const showExtrap = document.getElementById('s0ShowExtrap').checked;
+
+    document.getElementById('s0MVal').textContent = M;
+    document.getElementById('s0LrVal').textContent = lr.toFixed(2);
+    document.getElementById('s0DepthVal').textContent = depth;
+
+    const model = fit1DGBT(s0Points, M, lr, depth, 'mse');
+
+    // Compute R2 and RMSE vs true curve on [150, 250]
+    const yMean = s0Points.reduce((a, p) => a + p.y, 0) / s0Points.length;
+    let ssRes = 0, ssTot = 0;
+    for (const p of s0Points) {
+        const pr = model.predict(p.x);
+        ssRes += Math.pow(p.y - pr, 2);
+        ssTot += Math.pow(p.y - yMean, 2);
+    }
+    const r2 = 1 - ssRes / Math.max(1e-9, ssTot);
+    let sqTrue = 0;
+    for (let i = 0; i <= 100; i++) {
+        const t = 150 + i;
+        sqTrue += Math.pow(model.predict(t) - trueYield1D(t), 2);
+    }
+    const trueRmse = Math.sqrt(sqTrue / 101);
+    document.getElementById('s0R2').textContent = r2.toFixed(3);
+    document.getElementById('s0TrueRmse').textContent = trueRmse.toFixed(2) + '%';
+
+    const diag = document.getElementById('s0Diag');
+    if (M <= 4 || lr * M < 0.6) {
+        diag.className = 'bg-amber-50 border-l-4 border-amber-500 rounded-lg p-3 text-xs leading-relaxed text-amber-950';
+        diag.innerHTML = '<strong>🐢 欠擬合傾向：</strong>累積修正步數 <code>η·M = ' + (lr * M).toFixed(2) + '</code> 偏低，模型仍停留在粗略平均附近，尚未貼近倒 U 型反應峰。';
+    } else if (lr >= 0.30 && M >= 25 && depth >= 3) {
+        diag.className = 'bg-rose-50 border-l-4 border-rose-500 rounded-lg p-3 text-xs leading-relaxed text-rose-950';
+        diag.innerHTML = '<strong>🔥 明顯過擬合：</strong>步長過大加上高深度，曲線出現劇烈鋸齒並記憶單點雜訊（Train R² 虛高但偏離真實曲線！）。';
+    } else {
+        diag.className = 'bg-emerald-50 border-l-4 border-emerald-500 rounded-lg p-3 text-xs leading-relaxed text-emerald-950';
+        diag.innerHTML = '<strong>🎯 良好平滑逼近：</strong>多棵淺樹以溫和步長累加（<code>η·M = ' + (lr * M).toFixed(2) + '</code>），精準刻畫倒 U 型產率峰且抗噪穩健！';
+    }
+
+    const cvs = document.getElementById('canvasS0');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    const pad = { l: 58, r: 24, t: 24, b: 44 };
+    const xMin = showExtrap ? 130 : 150;
+    const xMax = showExtrap ? 270 : 250;
+    const yMin = 54, yMax = 96;
+    const toX = x => pad.l + ((x - xMin) / (xMax - xMin)) * (W - pad.l - pad.r);
+    const toY = y => H - pad.b - ((y - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    if (showExtrap) {
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.10)';
+        ctx.fillRect(toX(130), pad.t, toX(150) - toX(130), H - pad.t - pad.b);
+        ctx.fillRect(toX(250), pad.t, toX(270) - toX(250), H - pad.t - pad.b);
+        drawBadgeText(ctx, '外推禁區', toX(140), pad.t + 22, 'rgba(255,241,242,0.95)', '#BE123C', '#FDA4AF');
+        drawBadgeText(ctx, '外推禁區', toX(260), pad.t + 22, 'rgba(255,241,242,0.95)', '#BE123C', '#FDA4AF');
+    }
+
+    // Grid
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let y = 60; y <= 95; y += 5) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(y)); ctx.lineTo(W - pad.r, toY(y)); ctx.stroke();
+        ctx.fillStyle = '#475569'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(y + '%', pad.l - 8, toY(y) + 4);
+    }
+    const stepT = showExtrap ? 20 : 10;
+    for (let t = Math.ceil(xMin / stepT) * stepT; t <= xMax; t += stepT) {
+        ctx.beginPath(); ctx.moveTo(toX(t), pad.t); ctx.lineTo(toX(t), H - pad.b); ctx.stroke();
+        ctx.fillStyle = '#475569'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+        ctx.fillText(t + '°C', toX(t), H - pad.b + 18);
+    }
+
+    // True curve
+    if (showTrue) {
+        ctx.save();
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.2; ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        for (let t = xMin; t <= xMax; t += 1) {
+            const px = toX(t), py = toY(Math.max(yMin, Math.min(yMax, trueYield1D(t))));
+            if (t === xMin) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.restore();
+    }
+
+    // Residual lines
+    if (showRes) {
+        ctx.strokeStyle = 'rgba(234, 88, 12, 0.55)'; ctx.lineWidth = 1.6;
+        for (const p of s0Points) {
+            ctx.beginPath(); ctx.moveTo(toX(p.x), toY(p.y)); ctx.lineTo(toX(p.x), toY(model.predict(p.x))); ctx.stroke();
+        }
+    }
+
+    // GBT curve
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i <= 280; i++) {
+        const t = xMin + (i / 280) * (xMax - xMin);
+        const py = toY(Math.max(yMin, Math.min(yMax, model.predict(t))));
+        if (i === 0) ctx.moveTo(toX(t), py); else ctx.lineTo(toX(t), py);
+    }
+    ctx.stroke();
+
+    // Points
+    for (const p of s0Points) {
+        ctx.beginPath();
+        ctx.arc(toX(p.x), toY(p.y), p.outlier ? 7 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = p.outlier ? '#e11d48' : '#3b82f6';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    // Axis labels
+    ctx.fillStyle = '#1e293b'; ctx.font = '700 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Temperature (°C)', (pad.l + W - pad.r) / 2, H - 8);
+    ctx.save(); ctx.translate(16, (pad.t + H - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Yield (%)', 0, 0); ctx.restore();
+}
+
+// Click to add point on Stage 0 canvas
+document.getElementById('canvasS0').addEventListener('click', (e) => {
+    const cvs = e.target;
+    const rect = cvs.getBoundingClientRect();
+    const cx = (e.clientX - rect.left) * (cvs.width / rect.width);
+    const cy = (e.clientY - rect.top) * (cvs.height / rect.height);
+    const showExtrap = document.getElementById('s0ShowExtrap').checked;
+    const xMin = showExtrap ? 130 : 150, xMax = showExtrap ? 270 : 250;
+    const pad = { l: 58, r: 24, t: 24, b: 44 };
+    const x = xMin + ((cx - pad.l) / (cvs.width - pad.l - pad.r)) * (xMax - xMin);
+    const y = 96 - ((cy - pad.t) / (cvs.height - pad.t - pad.b)) * (96 - 54);
+    if (x >= 150 && x <= 250 && y >= 55 && y <= 95) {
+        s0Points.push({ x, y, outlier: false });
+        renderS0();
+    }
+});
+
+// ==================== STEP 1: 逐樹殘差修正步進動畫 ====================
+let s1Model = null, s1Step = 0, s1Timer = null, s1Pts = [];
+const S1_MAX = 15;
+const S1_FOCUS_IDX = 11; // near peak (~200 C)
+
+function s1InitData() {
+    const rng = seededRand(1142);
+    s1Pts = [];
+    for (let i = 0; i < 24; i++) {
+        const T = 154 + (i / 23) * 92;
+        const Y = trueYield1D(T) + (rng() - 0.5) * 4.0;
+        s1Pts.push({ x: T, y: Y });
+    }
+}
+
+function s1Rebuild() {
+    const lr = parseFloat(document.getElementById('s1LrSelect').value);
+    s1Model = fit1DGBT(s1Pts, S1_MAX, lr, 2, 'mse');
+    s1Step = Math.min(s1Step, S1_MAX);
+    renderS1();
+}
+
+function s1StepSet(v) { s1Step = Math.max(0, Math.min(S1_MAX, v)); renderS1(); }
+function s1StepDelta(d) { s1StepSet(s1Step + d); }
+function s1TogglePlay() {
+    const btn = document.getElementById('s1PlayBtn');
+    if (s1Timer) {
+        clearInterval(s1Timer); s1Timer = null;
+        btn.textContent = '⏯ 自動播放';
+    } else {
+        btn.textContent = '⏸ 暫停播放';
+        s1Timer = setInterval(() => {
+            s1Step = s1Step >= S1_MAX ? 0 : s1Step + 1;
+            renderS1();
+        }, 850);
+    }
+}
+
+function renderS1() {
+    if (!s1Model) s1Rebuild();
+    document.getElementById('s1StepLabel').textContent = `m = ${s1Step} / ${S1_MAX}`;
+    const hist0 = s1Model.history[0];
+    const cur = s1Model.history[s1Step];
+    const mse0 = s1Pts.reduce((a, p, i) => a + Math.pow(p.y - hist0.preds[i], 2), 0) / s1Pts.length;
+    const mseCur = s1Pts.reduce((a, p, i) => a + Math.pow(p.y - cur.preds[i], 2), 0) / s1Pts.length;
+    document.getElementById('s1MseVal').textContent = mseCur.toFixed(2);
+    document.getElementById('s1DropVal').textContent = ((1 - mseCur / mse0) * 100).toFixed(1) + '%';
+
+    // Focus point breakdown
+    const fp = s1Pts[S1_FOCUS_IDX];
+    const board = document.getElementById('s1FormulaBoard');
+    if (s1Step === 0) {
+        board.innerHTML =
+            `<div>樣本 ★: T = ${fp.x.toFixed(1)}°C, 實測 y = <span class="text-amber-300">${fp.y.toFixed(2)}%</span></div>` +
+            `<div>初始化: F₀(x) = ȳ = <span class="text-sky-300">${s1Model.f0.toFixed(2)}%</span></div>` +
+            `<div>初始殘差 r₁ = y − F₀ = <span class="text-orange-300">${(fp.y - s1Model.f0).toFixed(2)}%</span></div>` +
+            `<div class="text-slate-300 pt-1">👉 點擊「▶ 下一步」看第 1 棵淺樹如何修正此殘差！</div>`;
+    } else {
+        const prev = s1Model.history[s1Step - 1];
+        const fPrev = prev.preds[S1_FOCUS_IDX];
+        const rPrev = fp.y - fPrev;
+        const hVal = pred1DTree(cur.tree, fp.x);
+        const stepDelta = s1Model.lr * hVal;
+        const fNow = cur.preds[S1_FOCUS_IDX];
+        board.innerHTML =
+            `<div>樣本 ★: T = ${fp.x.toFixed(1)}°C, 實測 y = <span class="text-amber-300">${fp.y.toFixed(2)}%</span></div>` +
+            `<div>上輪預測 F<sub>${s1Step - 1}</sub> = ${fPrev.toFixed(2)}%</div>` +
+            `<div>本輪殘差 r<sub>${s1Step}</sub> = y − F<sub>${s1Step - 1}</sub> = <span class="text-orange-300">${rPrev >= 0 ? '+' : ''}${rPrev.toFixed(2)}%</span></div>` +
+            `<div>新樹輸出 h<sub>${s1Step}</sub>(x) = ${hVal >= 0 ? '+' : ''}${hVal.toFixed(2)}%</div>` +
+            `<div class="border-t border-white/20 pt-1.5 text-emerald-300 font-bold">F<sub>${s1Step}</sub> = ${fPrev.toFixed(2)} + ${s1Model.lr.toFixed(2)}×(${hVal.toFixed(2)}) = ${fNow.toFixed(2)}%</div>`;
+    }
+
+    // Draw Top Canvas: F_m(x)
+    const cTop = document.getElementById('canvasS1Top');
+    const ctxT = cTop.getContext('2d');
+    const W = cTop.width, HT = cTop.height;
+    const pad = { l: 54, r: 22, t: 18, b: 30 };
+    const toX = x => pad.l + ((x - 150) / 100) * (W - pad.l - pad.r);
+    const toYT = y => HT - pad.b - ((y - 62) / 30) * (HT - pad.t - pad.b);
+
+    ctxT.clearRect(0, 0, W, HT);
+    ctxT.strokeStyle = '#e2e8f0'; ctxT.lineWidth = 1;
+    for (let y = 65; y <= 90; y += 5) {
+        ctxT.beginPath(); ctxT.moveTo(pad.l, toYT(y)); ctxT.lineTo(W - pad.r, toYT(y)); ctxT.stroke();
+        ctxT.fillStyle = '#64748b'; ctxT.font = '11px JetBrains Mono'; ctxT.textAlign = 'right';
+        ctxT.fillText(y + '%', pad.l - 6, toYT(y) + 4);
+    }
+    // True curve dashed
+    ctxT.save(); ctxT.strokeStyle = '#94a3b8'; ctxT.setLineDash([5, 4]); ctxT.lineWidth = 1.5;
+    ctxT.beginPath();
+    for (let t = 150; t <= 250; t++) {
+        if (t === 150) ctxT.moveTo(toX(t), toYT(trueYield1D(t))); else ctxT.lineTo(toX(t), toYT(trueYield1D(t)));
+    }
+    ctxT.stroke(); ctxT.restore();
+
+    // F_m(x) step curve
+    ctxT.strokeStyle = '#0f3460'; ctxT.lineWidth = 2.8;
+    ctxT.beginPath();
+    for (let i = 0; i <= 200; i++) {
+        const t = 150 + i * 0.5;
+        const y = s1Model.predict(t, s1Step);
+        if (i === 0) ctxT.moveTo(toX(t), toYT(y)); else ctxT.lineTo(toX(t), toYT(y));
+    }
+    ctxT.stroke();
+
+    // Points & focus star
+    s1Pts.forEach((p, idx) => {
+        ctxT.beginPath();
+        ctxT.arc(toX(p.x), toYT(p.y), idx === S1_FOCUS_IDX ? 7.5 : 4.5, 0, Math.PI * 2);
+        ctxT.fillStyle = idx === S1_FOCUS_IDX ? '#f59e0b' : '#3b82f6';
+        ctxT.fill();
+        ctxT.strokeStyle = idx === S1_FOCUS_IDX ? '#0f3460' : '#fff'; ctxT.lineWidth = 1.6; ctxT.stroke();
+    });
+
+    // Draw Bottom Canvas: residuals & h_m(x)
+    const cBot = document.getElementById('canvasS1Bot');
+    const ctxB = cBot.getContext('2d');
+    const HB = cBot.height;
+    const toYB = r => HB - pad.b - ((r - (-16)) / 32) * (HB - pad.t - pad.b);
+
+    ctxB.clearRect(0, 0, W, HB);
+    ctxB.strokeStyle = '#e2e8f0'; ctxB.lineWidth = 1;
+    for (let r = -15; r <= 15; r += 5) {
+        ctxB.beginPath(); ctxB.moveTo(pad.l, toYB(r)); ctxB.lineTo(W - pad.r, toYB(r)); ctxB.stroke();
+        ctxB.fillStyle = '#64748b'; ctxB.font = '11px JetBrains Mono'; ctxB.textAlign = 'right';
+        ctxB.fillText((r > 0 ? '+' : '') + r, pad.l - 6, toYB(r) + 4);
+    }
+    // Zero line
+    ctxB.strokeStyle = '#334155'; ctxB.lineWidth = 1.4;
+    ctxB.beginPath(); ctxB.moveTo(pad.l, toYB(0)); ctxB.lineTo(W - pad.r, toYB(0)); ctxB.stroke();
+
+    // Residuals shown: current residuals after m-1 (fitted by tree m), or if m=0 show initial residuals
+    const showResiduals = s1Step === 0 ? hist0.residuals : cur.residuals;
+    s1Pts.forEach((p, idx) => {
+        const rv = showResiduals[idx];
+        ctxB.strokeStyle = 'rgba(234,88,12,0.5)'; ctxB.lineWidth = 1.8;
+        ctxB.beginPath(); ctxB.moveTo(toX(p.x), toYB(0)); ctxB.lineTo(toX(p.x), toYB(rv)); ctxB.stroke();
+        ctxB.beginPath(); ctxB.arc(toX(p.x), toYB(rv), idx === S1_FOCUS_IDX ? 6.5 : 4.2, 0, Math.PI * 2);
+        ctxB.fillStyle = idx === S1_FOCUS_IDX ? '#e11d48' : '#ea580c';
+        ctxB.fill();
+    });
+
+    if (s1Step > 0 && cur.tree) {
+        ctxB.strokeStyle = '#7c3aed'; ctxB.lineWidth = 2.6;
+        ctxB.beginPath();
+        for (let i = 0; i <= 200; i++) {
+            const t = 150 + i * 0.5;
+            const hv = pred1DTree(cur.tree, t);
+            if (i === 0) ctxB.moveTo(toX(t), toYB(hv)); else ctxB.lineTo(toX(t), toYB(hv));
+        }
+        ctxB.stroke();
+    }
+}
+
+// ==================== STEP 2: MSE vs MAE vs Huber 抗異常值 ====================
+function renderS2() {
+    const spikeY = parseFloat(document.getElementById('s2SpikeSlider').value);
+    const delta = parseFloat(document.getElementById('s2DeltaSlider').value);
+    document.getElementById('s2SpikeVal').textContent = spikeY.toFixed(1) + '%';
+    document.getElementById('s2DeltaVal').textContent = delta.toFixed(1) + '%';
+
+    // Left Canvas: Negative Gradient vs Residual (y - F)
+    const cG = document.getElementById('canvasS2Grad');
+    const ctxG = cG.getContext('2d');
+    const W = cG.width, H = cG.height;
+    const pad = { l: 52, r: 20, t: 24, b: 38 };
+    const toXG = e => pad.l + ((e + 20) / 40) * (W - pad.l - pad.r);
+    const toYG = g => H - pad.b - ((g + 20) / 40) * (H - pad.t - pad.b);
+
+    ctxG.clearRect(0, 0, W, H);
+    ctxG.strokeStyle = '#e2e8f0'; ctxG.lineWidth = 1;
+    for (let v = -20; v <= 20; v += 5) {
+        ctxG.beginPath(); ctxG.moveTo(pad.l, toYG(v)); ctxG.lineTo(W - pad.r, toYG(v)); ctxG.stroke();
+        ctxG.beginPath(); ctxG.moveTo(toXG(v), pad.t); ctxG.lineTo(toXG(v), H - pad.b); ctxG.stroke();
+    }
+    ctxG.strokeStyle = '#64748b'; ctxG.lineWidth = 1.2;
+    ctxG.beginPath(); ctxG.moveTo(pad.l, toYG(0)); ctxG.lineTo(W - pad.r, toYG(0)); ctxG.stroke();
+    ctxG.beginPath(); ctxG.moveTo(toXG(0), pad.t); ctxG.lineTo(toXG(0), H - pad.b); ctxG.stroke();
+
+    // MSE neg grad: g = e
+    ctxG.strokeStyle = '#e11d48'; ctxG.lineWidth = 2.6;
+    ctxG.beginPath(); ctxG.moveTo(toXG(-20), toYG(-20)); ctxG.lineTo(toXG(20), toYG(20)); ctxG.stroke();
+    // Huber neg grad: clip(e, -delta, delta)
+    ctxG.strokeStyle = '#2563eb'; ctxG.lineWidth = 3.0;
+    ctxG.beginPath();
+    ctxG.moveTo(toXG(-20), toYG(-delta));
+    ctxG.lineTo(toXG(-delta), toYG(-delta));
+    ctxG.lineTo(toXG(delta), toYG(delta));
+    ctxG.lineTo(toXG(20), toYG(delta));
+    ctxG.stroke();
+    // MAE neg grad: sign(e) * 1.5 (scaled visually or exact +-1)
+    ctxG.strokeStyle = '#059669'; ctxG.lineWidth = 2.4; ctxG.setLineDash([6, 4]);
+    ctxG.beginPath();
+    ctxG.moveTo(toXG(-20), toYG(-1)); ctxG.lineTo(toXG(-0.1), toYG(-1));
+    ctxG.moveTo(toXG(0.1), toYG(1)); ctxG.lineTo(toXG(20), toYG(1));
+    ctxG.stroke(); ctxG.setLineDash([]);
+
+    drawBadgeText(ctxG, 'MSE: r = y−F (無上限)', toXG(12), toYG(15), 'rgba(255,241,242,0.95)', '#BE123C', '#FDA4AF');
+    drawBadgeText(ctxG, `Huber: 限幅 ±${delta.toFixed(1)}`, toXG(-11), toYG(delta + 3.5), 'rgba(239,246,255,0.95)', '#1D4ED8', '#93C5FD');
+    drawBadgeText(ctxG, 'MAE: ±1', toXG(14), toYG(-4), 'rgba(236,253,245,0.95)', '#047857', '#6EE7B7');
+
+    ctxG.fillStyle = '#334155'; ctxG.font = '700 11.5px "Noto Sans TC", sans-serif'; ctxG.textAlign = 'center';
+    ctxG.fillText('預測殘差 (y − F)', (pad.l + W - pad.r) / 2, H - 10);
+
+    // Right Canvas: Fit comparison with 1 outlier at T = 200
+    const rng = seededRand(88);
+    const pts = [];
+    for (let i = 0; i < 25; i++) {
+        const T = 152 + (i / 24) * 96;
+        pts.push({ x: T, y: i === 12 ? spikeY : trueYield1D(T) + (rng() - 0.5) * 2.4, isSpike: i === 12 });
+    }
+    const mMse = fit1DGBT(pts, 25, 0.15, 2, 'mse');
+    const mHub = fit1DGBT(pts, 25, 0.15, 2, 'huber', delta);
+    const mMae = fit1DGBT(pts, 30, 0.55, 2, 'mae');
+
+    const cF = document.getElementById('canvasS2Fit');
+    const ctxF = cF.getContext('2d');
+    const toXF = x => pad.l + ((x - 150) / 100) * (W - pad.l - pad.r);
+    const toYF = y => H - pad.b - ((y - 34) / 84) * (H - pad.t - pad.b);
+
+    ctxF.clearRect(0, 0, W, H);
+    ctxF.strokeStyle = '#e2e8f0'; ctxF.lineWidth = 1;
+    for (let y = 40; y <= 110; y += 15) {
+        ctxF.beginPath(); ctxF.moveTo(pad.l, toYF(y)); ctxF.lineTo(W - pad.r, toYF(y)); ctxF.stroke();
+        ctxF.fillStyle = '#64748b'; ctxF.font = '11px JetBrains Mono'; ctxF.textAlign = 'right';
+        ctxF.fillText(y + '%', pad.l - 6, toYF(y) + 4);
+    }
+    // True curve
+    ctxF.save(); ctxF.strokeStyle = '#94a3b8'; ctxF.setLineDash([5, 4]); ctxF.lineWidth = 1.6;
+    ctxF.beginPath();
+    for (let t = 150; t <= 250; t++) { if (t === 150) ctxF.moveTo(toXF(t), toYF(trueYield1D(t))); else ctxF.lineTo(toXF(t), toYF(trueYield1D(t))); }
+    ctxF.stroke(); ctxF.restore();
+
+    const drawCurve = (mod, col, lw) => {
+        ctxF.strokeStyle = col; ctxF.lineWidth = lw; ctxF.beginPath();
+        for (let i = 0; i <= 160; i++) {
+            const t = 150 + (i / 160) * 100;
+            const y = Math.max(35, Math.min(116, mod.predict(t)));
+            if (i === 0) ctxF.moveTo(toXF(t), toYF(y)); else ctxF.lineTo(toXF(t), toYF(y));
+        }
+        ctxF.stroke();
+    };
+    drawCurve(mMse, '#e11d48', 2.4);
+    drawCurve(mMae, '#059669', 2.2);
+    drawCurve(mHub, '#2563eb', 2.8);
+
+    for (const p of pts) {
+        ctxF.beginPath(); ctxF.arc(toXF(p.x), toYF(p.y), p.isSpike ? 7.5 : 4, 0, Math.PI * 2);
+        ctxF.fillStyle = p.isSpike ? '#e11d48' : '#475569';
+        ctxF.fill(); ctxF.strokeStyle = '#fff'; ctxF.lineWidth = 1.4; ctxF.stroke();
+    }
+
+    const truePeak = trueYield1D(200);
+    const errMse = Math.abs(mMse.predict(200) - truePeak);
+    const errHub = Math.abs(mHub.predict(200) - truePeak);
+    document.getElementById('s2ImpactBox').innerHTML =
+        `<strong>在 T=200°C 真實值 (${truePeak.toFixed(1)}%) 處受突波偏移：</strong><br/>` +
+        `• <span class="text-rose-700 font-bold">MSE 偏移 ${errMse.toFixed(2)}%</span>（拉力未被截斷）<br/>` +
+        `• <span class="text-blue-700 font-bold">Huber 偏移僅 ${errHub.toFixed(2)}%</span>（有效抑制異常點！）`;
+}
+
+// ==================== STEP 3: Notebook 實測曲線與 Parity Plot ====================
+let s3ActiveKey = '0.05';
+function s3SelectLr(key) {
+    s3ActiveKey = key;
+    ['0.01', '0.05', '0.10', '0.30', 'best'].forEach(k => {
+        const b = document.getElementById('s3Btn_' + k);
+        if (k === key) b.classList.add('lr-pill-active');
+        else b.classList.remove('lr-pill-active');
+    });
+    const sl = document.getElementById('s3TreeSlider');
+    if (key === 'best') {
+        sl.max = 100; sl.step = 1;
+        if (parseInt(sl.value, 10) > 100) sl.value = 100;
+    } else {
+        sl.max = 200; sl.step = 2;
+    }
+    renderS3();
+}
+
+function renderS3() {
+    const mVal = parseInt(document.getElementById('s3TreeSlider').value, 10);
+    document.getElementById('s3TreeLabel').textContent = mVal + ' 棵樹';
+
+    let steps, trArr, teArr, maxTrees;
+    if (s3ActiveKey === 'best') {
+        maxTrees = 100;
+        steps = Array.from({ length: 100 }, (_, i) => i + 1);
+        trArr = GBT_DATA.best_curve.train_r2;
+        teArr = GBT_DATA.best_curve.test_r2;
+    } else {
+        maxTrees = 200;
+        const obj = GBT_DATA.lr_curves[s3ActiveKey];
+        steps = obj.steps; trArr = obj.train_r2; teArr = obj.test_r2;
+    }
+    const idx = Math.min(steps.length - 1, Math.max(0, steps.findIndex(s => s >= mVal)));
+    const curTr = trArr[idx], curTe = teArr[idx];
+    document.getElementById('s3TrVal').textContent = curTr.toFixed(4);
+    document.getElementById('s3TeVal').textContent = curTe.toFixed(4);
+    document.getElementById('s3GapVal').textContent = (curTr - curTe).toFixed(4);
+
+    // Draw Left Curve Canvas
+    const cC = document.getElementById('canvasS3Curve');
+    const ctx = cC.getContext('2d');
+    const W = cC.width, H = cC.height;
+    const pad = { l: 54, r: 22, t: 24, b: 40 };
+    const toX = s => pad.l + (s / maxTrees) * (W - pad.l - pad.r);
+    const toY = v => H - pad.b - ((v - 0.1) / 0.95) * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let v = 0.2; v <= 1.0; v += 0.2) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(v)); ctx.lineTo(W - pad.r, toY(v)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(v.toFixed(1), pad.l - 6, toY(v) + 4);
+    }
+    for (let t = 0; t <= maxTrees; t += (maxTrees === 100 ? 20 : 40)) {
+        ctx.beginPath(); ctx.moveTo(toX(t), pad.t); ctx.lineTo(toX(t), H - pad.b); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+        ctx.fillText(t, toX(t), H - pad.b + 16);
+    }
+
+    // Theoretical noise limit line
+    ctx.save(); ctx.strokeStyle = '#10b981'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(pad.l, toY(0.7792)); ctx.lineTo(W - pad.r, toY(0.7792)); ctx.stroke();
+    ctx.restore();
+    drawBadgeText(ctx, '理論上限 R² ≈ 0.779', toX(maxTrees * 0.78), toY(0.7792) - 16, 'rgba(236,253,245,0.95)', '#047857', '#6EE7B7');
+
+    // Train curve
+    ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.6; ctx.beginPath();
+    steps.forEach((s, i) => { if (i === 0) ctx.moveTo(toX(s), toY(trArr[i])); else ctx.lineTo(toX(s), toY(trArr[i])); });
+    ctx.stroke();
+    // Test curve
+    ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2.8; ctx.beginPath();
+    steps.forEach((s, i) => { if (i === 0) ctx.moveTo(toX(s), toY(teArr[i])); else ctx.lineTo(toX(s), toY(teArr[i])); });
+    ctx.stroke();
+
+    // Scan cursor line
+    const sx = toX(steps[idx]);
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(sx, pad.t); ctx.lineTo(sx, H - pad.b); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(sx, toY(curTr), 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ea580c'; ctx.beginPath(); ctx.arc(sx, toY(curTe), 5.5, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#1e293b'; ctx.font = '700 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Number of Trees (m)', (pad.l + W - pad.r) / 2, H - 8);
+
+    // Draw Right Parity Plot (300 real test samples)
+    const cP = document.getElementById('canvasS3Parity');
+    const ctxP = cP.getContext('2d');
+    const WP = cP.width, HP = cP.height;
+    const pP = { l: 48, r: 18, t: 20, b: 38 };
+    const toXP = v => pP.l + ((v - 54) / 42) * (WP - pP.l - pP.r);
+    const toYP = v => HP - pP.b - ((v - 54) / 42) * (HP - pP.t - pP.b);
+
+    ctxP.clearRect(0, 0, WP, HP);
+    ctxP.strokeStyle = '#e2e8f0'; ctxP.lineWidth = 1;
+    for (let v = 60; v <= 90; v += 10) {
+        ctxP.beginPath(); ctxP.moveTo(pP.l, toYP(v)); ctxP.lineTo(WP - pP.r, toYP(v)); ctxP.stroke();
+        ctxP.beginPath(); ctxP.moveTo(toXP(v), pP.t); ctxP.lineTo(toXP(v), HP - pP.b); ctxP.stroke();
+        ctxP.fillStyle = '#64748b'; ctxP.font = '10.5px JetBrains Mono';
+        ctxP.textAlign = 'right'; ctxP.fillText(v + '%', pP.l - 5, toYP(v) + 4);
+        ctxP.textAlign = 'center'; ctxP.fillText(v + '%', toXP(v), HP - pP.b + 15);
+    }
+    ctxP.strokeStyle = '#e11d48'; ctxP.lineWidth = 2; ctxP.setLineDash([6, 4]);
+    ctxP.beginPath(); ctxP.moveTo(toXP(55), toYP(55)); ctxP.lineTo(toXP(94), toYP(94)); ctxP.stroke(); ctxP.setLineDash([]);
+
+    for (const [act, prd] of GBT_DATA.parity_test) {
+        ctxP.beginPath(); ctxP.arc(toXP(act), toYP(prd), 3.2, 0, Math.PI * 2);
+        ctxP.fillStyle = 'rgba(234, 88, 12, 0.62)'; ctxP.fill();
+        ctxP.strokeStyle = 'rgba(124, 45, 18, 0.5)'; ctxP.lineWidth = 0.6; ctxP.stroke();
+    }
+    drawBadgeText(ctxP, 'RMSE=3.25% · MAE=2.68%', WP - 110, HP - 58, 'rgba(255,255,255,0.95)', '#0F3460', '#CBD5E1');
+    ctxP.fillStyle = '#1e293b'; ctxP.font = '700 11.5px "Noto Sans TC", sans-serif'; ctxP.textAlign = 'center';
+    ctxP.fillText('Actual Yield (%) vs Predicted Yield (%)', (pP.l + WP - pP.r) / 2, HP - 8);
+}
+
+// ==================== STEP 4: 100 棵真實 sklearn 樹反應器模擬器 ====================
+function predictRealGBT(T, P, C) {
+    const x = [T, P, C];
+    let val = GBT_DATA.meta.init_pred;
+    const lr = GBT_DATA.meta.learning_rate;
+    const trees = GBT_DATA.trees;
+    for (let t = 0; t < trees.length; t++) {
+        const nodes = trees[t];
+        let idx = 0;
+        while (nodes[idx][0] !== -1) {
+            const node = nodes[idx];
+            idx = x[node[0]] <= node[1] ? node[2] : node[3];
+        }
+        val += lr * nodes[idx][1];
+    }
+    return val;
+}
+
+function trueReactorYield(T, P, C) {
+    const tn = (T - 150) / 100;
+    const pn = Math.max(0, (P - 1.0) / 4.0);
+    const cn = Math.max(-0.45, (C - 0.5) / 1.5);
+    const y = 50 + 15 * (1 - 3 * Math.pow(tn - 0.5, 2)) + 12 * Math.sqrt(pn) + 8 * Math.log(1 + 2 * cn)
+        + 5 * tn * pn
+        + (tn > 0.75 ? -8 * Math.pow(tn - 0.75, 2) : 0)
+        + (pn < 0.25 ? -6 * Math.pow(0.25 - pn, 2) : 0);
+    return Math.min(95, Math.max(45, y));
+}
+
+function viridisColor(t) {
+    t = Math.max(0, Math.min(1, t));
+    const stops = [
+        [68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]
+    ];
+    const scaled = t * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(scaled));
+    const f = scaled - i;
+    const r = Math.round(stops[i][0] + f * (stops[i + 1][0] - stops[i][0]));
+    const g = Math.round(stops[i][1] + f * (stops[i + 1][1] - stops[i][1]));
+    const b = Math.round(stops[i][2] + f * (stops[i + 1][2] - stops[i][2]));
+    return `rgb(${r},${g},${b})`;
+}
+
+let s4CachedCat = null;
+let s4Offscreen = null;
+
+function s4Preset(T, P, C) {
+    document.getElementById('s4TSlider').value = T;
+    document.getElementById('s4PSlider').value = P;
+    document.getElementById('s4CSlider').value = C;
+    renderS4(true);
+}
+
+function renderS4(recomputeHeat = true) {
+    const T = parseFloat(document.getElementById('s4TSlider').value);
+    const P = parseFloat(document.getElementById('s4PSlider').value);
+    const C = parseFloat(document.getElementById('s4CSlider').value);
+
+    document.getElementById('s4TVal').textContent = T.toFixed(1) + '°C';
+    document.getElementById('s4PVal').textContent = P.toFixed(2) + ' bar';
+    document.getElementById('s4CVal').textContent = C.toFixed(2) + ' g';
+    document.getElementById('s4HeatCat').textContent = C.toFixed(2) + ' g';
+
+    const pred = predictRealGBT(T, P, C);
+    const trueY = trueReactorYield(T, P, C);
+    document.getElementById('s4PredVal').textContent = pred.toFixed(2) + '%';
+    document.getElementById('s4TrueVal').textContent = trueY.toFixed(2) + '%';
+
+    // Strict Design Domain Check: [150, 250] C, [1.0, 5.0] bar, [0.5, 2.0] g
+    const oob = [];
+    if (T < 150 || T > 250) oob.push(`溫度 ${T.toFixed(1)}°C 超出訓練域 [150, 250]°C`);
+    if (P < 1.0 || P > 5.0) oob.push(`壓力 ${P.toFixed(2)} bar 超出訓練域 [1.0, 5.0] bar`);
+    if (C < 0.5 || C > 2.0) oob.push(`催化劑 ${C.toFixed(2)} g 超出訓練域 [0.5, 2.0] g`);
+
+    const alertBox = document.getElementById('s4ExtrapAlert');
+    const badge = document.getElementById('s4StatusBadge');
+    if (oob.length > 0) {
+        alertBox.classList.remove('hidden');
+        document.getElementById('s4ExtrapMsg').innerHTML =
+            `${oob.join('；')}！樹模型無法對訓練域外進行物理外推，目前輸出僅為最邊緣葉節點之凍結常數（${pred.toFixed(2)}%），<strong>切勿作為化工廠高風險操作依據</strong>！`;
+        badge.className = 'mt-2.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-rose-500/35 border border-rose-300 text-rose-100';
+        badge.textContent = '🚨 越界警告：已觸發樹模型外推禁區，預測失去物理可靠度！';
+    } else {
+        alertBox.classList.add('hidden');
+        badge.className = 'mt-2.5 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-emerald-500/25 border border-emerald-300/50 text-emerald-100';
+        badge.textContent = '✅ 操作點位於安全訓練設計域內 [150–250°C, 1.0–5.0 bar, 0.5–2.0 g]';
+    }
+
+    // Draw 2D Heatmap on [150..250] x [1.0..5.0]
+    const cvs = document.getElementById('canvasS4Heat');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    const pad = { l: 58, r: 72, t: 22, b: 44 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+    if (recomputeHeat || s4CachedCat !== C || !s4Offscreen) {
+        s4CachedCat = C;
+        const nx = 46, ny = 36;
+        s4Offscreen = document.createElement('canvas');
+        s4Offscreen.width = nx; s4Offscreen.height = ny;
+        const octx = s4Offscreen.getContext('2d');
+        for (let ix = 0; ix < nx; ix++) {
+            const tVal = 150 + (ix / (nx - 1)) * 100;
+            for (let iy = 0; iy < ny; iy++) {
+                const pVal = 5.0 - (iy / (ny - 1)) * 4.0;
+                const yVal = predictRealGBT(tVal, pVal, C);
+                octx.fillStyle = viridisColor((yVal - 63) / (89 - 63));
+                octx.fillRect(ix, iy, 1, 1);
+            }
+        }
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(s4Offscreen, pad.l, pad.t, pw, ph);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+    const toX = t => pad.l + ((Math.max(150, Math.min(250, t)) - 150) / 100) * pw;
+    const toY = p => pad.t + ((5.0 - Math.max(1.0, Math.min(5.0, p))) / 4.0) * ph;
+
+    // Axes ticks
+    ctx.fillStyle = '#334155'; ctx.font = '11px JetBrains Mono';
+    for (let t = 150; t <= 250; t += 20) {
+        ctx.textAlign = 'center'; ctx.fillText(t + '°C', toX(t), H - pad.b + 16);
+    }
+    for (let p = 1.0; p <= 5.0; p += 1.0) {
+        ctx.textAlign = 'right'; ctx.fillText(p.toFixed(1), pad.l - 8, toY(p) + 4);
+    }
+    ctx.font = '700 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Temperature (°C)', pad.l + pw / 2, H - 8);
+    ctx.save(); ctx.translate(16, pad.t + ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Pressure (bar)', 0, 0); ctx.restore();
+
+    // Colorbar
+    const cbX = W - pad.r + 16, cbW = 16;
+    for (let j = 0; j < ph; j++) {
+        ctx.fillStyle = viridisColor(1 - j / ph);
+        ctx.fillRect(cbX, pad.t + j, cbW, 1.5);
+    }
+    ctx.strokeStyle = '#64748b'; ctx.strokeRect(cbX, pad.t, cbW, ph);
+    ctx.fillStyle = '#334155'; ctx.font = '10.5px JetBrains Mono'; ctx.textAlign = 'left';
+    ctx.fillText('89%', cbX + cbW + 5, pad.t + 8);
+    ctx.fillText('76%', cbX + cbW + 5, pad.t + ph / 2 + 4);
+    ctx.fillText('63%', cbX + cbW + 5, pad.t + ph);
+
+    // Optimal star reference (194.9, 4.92)
+    const ox = toX(194.9), oy = toY(4.92);
+    ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(ox, oy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Current crosshair
+    const cx = toX(T), cy = toY(P);
+    ctx.strokeStyle = oob.length ? '#f43f5e' : '#ffffff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.lineTo(cx + 12, cy); ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy + 12); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = oob.length ? '#e11d48' : '#ef4444'; ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.stroke();
+
+    const lblY = cy < pad.t + 42 ? cy + 28 : cy - 26;
+    const lblX = Math.max(pad.l + 85, Math.min(pad.l + pw - 85, cx));
+    drawBadgeText(ctx, `(${T.toFixed(1)}°C, ${P.toFixed(2)} bar) → ${pred.toFixed(2)}%`, lblX, lblY, 'rgba(255,255,255,0.95)', oob.length ? '#BE123C' : '#0F3460', oob.length ? '#F43F5E' : '#0F3460');
+}
+
+document.getElementById('canvasS4Heat').addEventListener('click', (e) => {
+    const cvs = e.target;
+    const rect = cvs.getBoundingClientRect();
+    const cx = (e.clientX - rect.left) * (cvs.width / rect.width);
+    const cy = (e.clientY - rect.top) * (cvs.height / rect.height);
+    const pad = { l: 58, r: 72, t: 22, b: 44 };
+    const pw = cvs.width - pad.l - pad.r, ph = cvs.height - pad.t - pad.b;
+    if (cx >= pad.l && cx <= pad.l + pw && cy >= pad.t && cy <= pad.t + ph) {
+        const T = 150 + ((cx - pad.l) / pw) * 100;
+        const P = 5.0 - ((cy - pad.t) / ph) * 4.0;
+        document.getElementById('s4TSlider').value = T.toFixed(1);
+        document.getElementById('s4PSlider').value = P.toFixed(2);
+        renderS4(false);
+    }
+});
+
+// ==================== STEP 5: 互動隨堂測驗 ====================
+const QUIZ_ITEMS = [
+    {
+        q: '1. 在 MSE 損失函數 L = ½(y − F(x))² 下，梯度提升樹第 m 棵新樹擬合的「負梯度」實際上等於什麼？',
+        opts: ['A. 原始目標值 y 本身', 'B. 前一輪模型的預測殘差 y − F<sub>m−1</sub>(x)', 'C. 樣本特徵的平均值', 'D. 損失函數的二階導數常數'],
+        ans: 1,
+        exp: '對 L = ½(y−F)² 微分得 ∂L/∂F = −(y−F)，故負梯度 −∂L/∂F = y − F<sub>m−1</sub>(x)，正是殘差！'
+    },
+    {
+        q: '2. 本案例中，Temperature 與 Yield 的 Pearson 線性相關係數僅 0.132（最低），為何在 GBT 特徵重要性卻高達 41.4% 居冠？',
+        opts: ['A. 因為 GBT 程式發生變數順序錯誤', 'B. 因為溫度單位數值較大（150–250°C）', 'C. 因為溫度呈倒 U 型強烈非線性效應，正負斜率在線性相關中互相抵消', 'D. 因為資料中存在嚴重多重共線性'],
+        ans: 2,
+        exp: '溫度在 150–200°C 上升、200–250°C 熱降解下降，線性相關係數正負相消，但樹模型能精準切分非單調響應。'
+    },
+    {
+        q: '3. 在 200 棵樹（max_depth=5）的學習率對比實驗中，將 learning_rate 設為 0.30 會發生什麼現象？',
+        opts: ['A. Train R² 達 0.9973 但 Test R² 暴跌至 0.6688（嚴重過擬合）', 'B. Train R² 與 Test R² 同時達到最高', 'C. 模型無法收斂、訓練集欠擬合', 'D. 過擬合差距自動降為 0'],
+        ans: 0,
+        exp: '過大步長搭配 200 棵樹會把 3% 實驗量測雜訊完全記憶下來，導致泛化能力大幅惡化。'
+    },
+    {
+        q: '4. 關於梯度提升樹 (GBT) 與隨機森林 (RF) 的結構設計原則，下列何者正確？',
+        opts: ['A. GBT 必須使用越深越好的樹（如 max_depth=20）', 'B. GBT 需先對特徵做 StandardScaler 標準化才能分裂', 'C. GBT 應採用「淺樹（如 max_depth=3–5）」搭配小學習率與子採樣', 'D. GBT 訓練速度在任何資料規模都一定比 RF 慢'],
+        ans: 2,
+        exp: '本案 GridSearchCV 最佳樹深僅 max_depth=4（RF 為 12），且 100 棵淺樹訓練時間 0.183s 反而比 300 棵深樹 RF（0.561s）快約 3 倍！'
+    },
+    {
+        q: '5. 當化工廠感測器資料常夾帶極端異常突波點時，哪個超參數調整最能直接提升 GBT 的抗異常值能力？',
+        opts: ['A. 將 loss 從 squared_error 改為 huber 或 absolute_error', 'B. 將 learning_rate 調高至 0.5', 'C. 將 min_samples_leaf 調低至 1', 'D. 關閉早停機制並增加至 2000 棵樹'],
+        ans: 0,
+        exp: 'Huber 損失會將超過閾值 δ 的殘差負梯度截斷為常數 ±δ，避免單一極端異常點主導下一棵樹的分裂。'
+    },
+    {
+        q: '6. 若訓練數據壓力僅涵蓋 1.0–5.0 bar，直接拿訓練好的 GBT 預測 7.5 bar 高壓工況的產率，會發生什麼問題？',
+        opts: ['A. 自動依物理平方根定律準確外推', 'B. 預測值只會停留在 5.0 bar 邊界葉節點的常數，完全無法外推', 'C. 程式會自動報錯並中止預測', 'D. 產率會被自動歸零'],
+        ans: 1,
+        exp: '所有決策樹集成皆屬分段常數模型，超出訓練邊界僅落入最外圍葉節點，線上部署務必加上操作域邊界紅線警報！'
+    }
+];
+
+let quizAnswers = {};
+function renderQuiz() {
+    const box = document.getElementById('quizContainer');
+    box.innerHTML = QUIZ_ITEMS.map((item, qi) => {
+        const picked = quizAnswers[qi];
+        const optsHtml = item.opts.map((opt, oi) => {
+            let cls = 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-700';
+            if (picked !== undefined) {
+                if (oi === item.ans) cls = 'bg-emerald-100 border-emerald-500 text-emerald-950 font-bold';
+                else if (oi === picked) cls = 'bg-rose-100 border-rose-500 text-rose-950 font-bold';
+            }
+            return `<button onclick="pickQuiz(${qi},${oi})" class="w-full text-left text-xs px-3 py-2 rounded-lg border transition ${cls}">${opt}</button>`;
+        }).join('');
+        const fb = picked !== undefined
+            ? `<div class="mt-2.5 text-xs p-2.5 rounded-lg ${picked === item.ans ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-900 border border-rose-200'}"><strong>${picked === item.ans ? '✅ 答對！' : '❌ 再想想：'}</strong>${item.exp}</div>`
+            : '';
+        return `<div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"><div class="text-sm font-extrabold text-slate-800 mb-3">${item.q}</div><div class="space-y-1.5">${optsHtml}</div>${fb}</div>`;
+    }).join('');
+    const correct = Object.entries(quizAnswers).filter(([qi, oi]) => QUIZ_ITEMS[qi].ans === oi).length;
+    document.getElementById('quizScore').textContent = `${correct} / ${QUIZ_ITEMS.length}`;
+}
+function pickQuiz(qi, oi) { quizAnswers[qi] = oi; renderQuiz(); }
+function resetQuiz() { quizAnswers = {}; renderQuiz(); }
+
+// ==================== 初始化 ====================
+window.addEventListener('DOMContentLoaded', () => {
+    s0InitData();
+    s1InitData();
+    renderS0();
+    renderQuiz();
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+});
+
+    </script>
+</body>
+</html>

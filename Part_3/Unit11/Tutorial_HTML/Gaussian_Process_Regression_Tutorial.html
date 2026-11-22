@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：高斯過程回歸 (Gaussian Process Regression) 原理與化工實戰 | ChemE 3590</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- KaTeX for Math Rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #0f3460;
+            cursor: pointer;
+            margin-top: -6px;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #2563eb;
+        }
+
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important;
+            box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38);
+            border-color: transparent !important;
+        }
+
+        .step-tab-active .tab-num {
+            background: rgba(255, 255, 255, 0.22) !important;
+            color: #ffffff !important;
+        }
+
+        .canvas-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05);
+        }
+
+        .quiz-opt-btn {
+            transition: all 0.15s ease;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen py-6 px-3 md:px-8">
+
+    <div class="max-w-7xl mx-auto">
+
+        <!-- ==================== 頂部課程標題橫幅 ==================== -->
+        <header
+            class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <div>
+                    <div
+                        class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                        <span>ChemE 3590 · AI 在化工上之應用</span>
+                        <span>｜</span>
+                        <span>Unit 11 互動式原理實驗室</span>
+                    </div>
+                    <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                        📈 高斯過程回歸 (Gaussian Process Regression) 逐步互動教學
+                    </h1>
+                    <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                        高斯過程回歸 (GPR) 是專為<strong>昂貴化工實驗與小樣本</strong>打造的貝葉斯非參數代理模型：它不只輸出預測值，更同步給出<strong>隨位置動態變化的 95% 信賴區間</strong>與<strong>外推風險警訊</strong>！透過以下 <strong>6 個循序漸進互動實驗</strong>，親手點選實驗點觀察後驗收束、拆解邊際似然奧卡姆剃刀、演繹貝葉斯優化閉環，最後親自操作<strong>觸媒反應器 Matérn 3/2 (ARD) 實測模擬器</strong>！
+                    </p>
+                </div>
+
+                <!-- 核心對照小卡 -->
+                <div
+                    class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[465px] shrink-0 backdrop-blur-sm">
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 GPR 雜訊與長度尺度核心權衡</div>
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                        <div class="bg-rose-950/65 p-2.5 rounded-lg border border-rose-400/55">
+                            <div class="font-bold text-rose-300 mb-1">⚡ 過擬合 ($\alpha \to 0$)</div>
+                            <p class="text-rose-100/90 leading-snug">$\ell$ 過短死背雜訊，Train $R^2=1$ 但 Test $R^2$ 崩跌至 <strong>0.566</strong>！</p>
+                        </div>
+                        <div class="bg-emerald-950/65 p-2.5 rounded-lg border border-emerald-400/60">
+                            <div class="font-bold text-emerald-300 mb-1">🎯 ARD + White</div>
+                            <p class="text-emerald-100/95 leading-snug">LML 自動反推 $\hat{\sigma}_n$，<strong>Matérn 3/2 ARD</strong> 達 Test $R^2=0.8804$！</p>
+                        </div>
+                        <div class="bg-amber-950/60 p-2.5 rounded-lg border border-amber-400/50">
+                            <div class="font-bold text-amber-300 mb-1">☁️ 過度平滑</div>
+                            <p class="text-amber-100/90 leading-snug">固定 $\alpha=0.32$ 過高或 $\ell$ 過大，拉平溫度峰且區間失準。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ==================== Sticky 步驟導覽列 ==================== -->
+        <nav class="sticky top-2 z-30 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-md p-2.5 mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap gap-1.5" id="stageTabs">
+                    <button onclick="switchStage(0)" id="tab-0"
+                        class="step-tab-active px-3 py-2 rounded-lg text-xs md:text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+                        <span class="tab-num px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono-code text-[11px]">Step 0</span>
+                        <span>直覺入門：點選後驗</span>
+                    </button>
+                    <button onclick="switchStage(1)" id="tab-1"
+                        class="px-3 py-2 rounded-lg text-xs md:text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+                        <span class="tab-num px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono-code text-[11px]">Step 1</span>
+                        <span>核函數與 LML 剃刀</span>
+                    </button>
+                    <button onclick="switchStage(2)" id="tab-2"
+                        class="px-3 py-2 rounded-lg text-xs md:text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+                        <span class="tab-num px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono-code text-[11px]">Step 2</span>
+                        <span>貝葉斯優化演繹</span>
+                    </button>
+                    <button onclick="switchStage(3)" id="tab-3"
+                        class="px-3 py-2 rounded-lg text-xs md:text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+                        <span class="tab-num px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono-code text-[11px]">Step 3</span>
+                        <span>雜訊與 ARD 實驗室</span>
+                    </button>
+                    <button onclick="switchStage(4)" id="tab-4"
+                        class="px-3 py-2 rounded-lg text-xs md:text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+                        <span class="tab-num px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono-code text-[11px]">Step 4</span>
+                        <span>觸媒反應實戰模擬</span>
+                    </button>
+                    <button onclick="switchStage(5)" id="tab-5"
+                        class="px-3 py-2 rounded-lg text-xs md:text-sm font-bold border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 transition">
+                        <span class="tab-num px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono-code text-[11px]">Step 5</span>
+                        <span>隨堂測驗與守則</span>
+                    </button>
+                </div>
+                <button id="toggleAllBtn" onclick="toggleShowAll()"
+                    class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition shrink-0">
+                    📖 展開全部單元
+                </button>
+            </div>
+        </nav>
+
+        <!-- ==================== STEP 0: 直覺入門 1D GPR ==================== -->
+        <section id="stage0" class="stage-section space-y-5">
+            <div class="canvas-card p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 0 · Intuition Lab</span>
+                        <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">親手體驗高斯過程：點擊畫布新增實驗點，即時看懂「先驗 → 後驗收束」</h2>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="s0Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重設 6 個實驗點</button>
+                        <button onclick="s0AddOutlier()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300">⚡ 加入異常突波點</button>
+                        <button onclick="s0Clear()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300">✨ 清空看純先驗</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- 左側畫布 -->
+                    <div class="lg:col-span-8 space-y-3">
+                        <div class="relative bg-slate-50 border border-slate-200 rounded-xl p-2">
+                            <canvas id="canvasS0" width="760" height="400" class="w-full h-auto rounded-lg cursor-crosshair block"></canvas>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 px-1">
+                            <span>🖱️ <strong>提示：</strong>直接點擊上方畫布任意位置即可新增一筆實驗點，觀察該處 95% 信賴帶如何瞬間收束！</span>
+                            <div class="flex flex-wrap gap-4">
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                                    <input type="checkbox" id="s0ShowTrue" checked onchange="renderS0()" class="accent-emerald-600"> 真實反應曲線
+                                </label>
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                                    <input type="checkbox" id="s0ShowSamples" checked onchange="renderS0()" class="accent-sky-600"> 3 條後驗取樣曲線
+                                </label>
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                                    <input type="checkbox" id="s0ShowExtrap" checked onchange="renderS0()" class="accent-rose-600"> 標示外推警戒區
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右側控制與即時 KPI -->
+                    <div class="lg:col-span-4 flex flex-col gap-4">
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
+                            <div class="text-xs font-bold text-[#0F3460] uppercase tracking-wider">核函數與超參數操控</div>
+                            <div>
+                                <label class="text-xs font-bold text-slate-700 block mb-1">核函數類型 (Kernel)</label>
+                                <select id="s0Kernel" onchange="renderS0()" class="w-full px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-300 bg-white text-slate-800">
+                                    <option value="rbf">RBF (平方指數 · 無限平滑)</option>
+                                    <option value="matern32" selected>Matérn 3/2 (一階可微 · 本案例冠軍)</option>
+                                    <option value="matern52">Matérn 5/2 (二階可微 · 化工預設)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-slate-700">長度尺度 $\ell$ (控制平滑度)</span>
+                                    <span id="s0ValL" class="font-mono-code text-sky-700">0.85</span>
+                                </div>
+                                <input type="range" id="s0SliderL" min="0.15" max="2.50" step="0.05" value="0.85" oninput="renderS0()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-slate-700">訊號標準差 $\sigma_f$ (輸出震幅)</span>
+                                    <span id="s0ValSf" class="font-mono-code text-emerald-700">1.20</span>
+                                </div>
+                                <input type="range" id="s0SliderSf" class="slider-emerald" min="0.40" max="2.50" step="0.05" value="1.20" oninput="renderS0()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-slate-700">量測雜訊 $\sigma_n$ (WhiteKernel)</span>
+                                    <span id="s0ValSn" class="font-mono-code text-orange-600">0.12</span>
+                                </div>
+                                <input type="range" id="s0SliderSn" class="slider-orange" min="0.01" max="0.60" step="0.01" value="0.12" oninput="renderS0()">
+                            </div>
+                        </div>
+
+                        <!-- 即時 KPI -->
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-slate-500">觀測點數 $N$</div>
+                                <div id="s0KpiN" class="text-2xl font-black text-[#0F3460] font-mono-code">6</div>
+                            </div>
+                            <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-slate-500">對數邊際似然 LML</div>
+                                <div id="s0KpiLml" class="text-2xl font-black text-sky-700 font-mono-code">-4.12</div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-emerald-800">內插中心 $\sigma$</div>
+                                <div id="s0KpiSin" class="text-xl font-black text-emerald-700 font-mono-code">0.15</div>
+                            </div>
+                            <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-rose-800">外推邊界 $\sigma$</div>
+                                <div id="s0KpiSout" class="text-xl font-black text-rose-700 font-mono-code">1.08</div>
+                            </div>
+                        </div>
+
+                        <div id="s0DiagBox" class="bg-sky-50 border-l-4 border-sky-600 rounded-r-lg p-3 text-xs leading-relaxed text-slate-700">
+                            試著將 $\sigma_n$ 拉到最小 <code>0.01</code> 並按下「加入異常突波點」，觀察無雜訊假設如何造成劇烈震盪；再調高 $\sigma_n$ 體會貝葉斯雜訊平滑保護！
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 1: 核函數與邊際似然奧卡姆剃刀 ==================== -->
+        <section id="stage1" class="stage-section hidden space-y-5">
+            <div class="canvas-card p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-full">Step 1 · Kernel &amp; LML Math</span>
+                        <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">核函數物理形狀 與 對數邊際似然 (LML) 奧卡姆剃刀拆解</h2>
+                    </div>
+                    <button onclick="s1AutoOptimal()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">🎯 一鍵跳至最大 LML 最佳 $\ell^*$</button>
+                </div>
+
+                <!-- 互動控制列 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5">
+                    <div>
+                        <label class="text-xs font-bold text-slate-700 block mb-1">比較核函數 (Kernel)</label>
+                        <select id="s1Kernel" onchange="renderS1()" class="w-full px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-300 bg-white">
+                            <option value="rbf">RBF：k(r) = σf² exp(−r² / 2ℓ²)</option>
+                            <option value="matern32" selected>Matérn 3/2：k(r) = σf²(1+√3·r/ℓ)e^(−√3·r/ℓ)</option>
+                            <option value="matern52">Matérn 5/2：二階可微平穩核 (ν = 5/2)</option>
+                            <option value="periodic">週期核 (ExpSineSquared)：週期 p = 2.0</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-slate-700">掃描長度尺度 $\ell$</span>
+                            <span id="s1ValL" class="font-mono-code text-indigo-700">0.85</span>
+                        </div>
+                        <input type="range" id="s1SliderL" class="slider-purple" min="0.15" max="3.00" step="0.05" value="0.85" oninput="renderS1()">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-slate-700">雜訊標準差 $\sigma_n$</span>
+                            <span id="s1ValSn" class="font-mono-code text-orange-600">0.18</span>
+                        </div>
+                        <input type="range" id="s1SliderSn" class="slider-orange" min="0.03" max="0.50" step="0.01" value="0.18" oninput="renderS1()">
+                    </div>
+                </div>
+
+                <!-- 雙畫布 -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div class="text-xs font-bold text-[#0F3460] mb-2">左圖：核函數相關性衰減曲線 $k(x, 0)$ 與先驗隨機函數取樣</div>
+                        <canvas id="canvasS1Kernel" width="560" height="310" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div class="text-xs font-bold text-[#0F3460] mb-2">右圖：LML 奧卡姆剃刀分解（資料擬合項 + 複雜度懲罰項 = 總 LML）</div>
+                        <canvas id="canvasS1Lml" width="560" height="310" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                    </div>
+                </div>
+
+                <!-- 即時公式數值拆解板 -->
+                <div class="bg-gradient-to-r from-slate-900 to-[#0F3460] text-white rounded-xl p-4 md:p-5">
+                    <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">🧮 即時邊際似然數值代入拆解（$N=10$ 示範數據）</div>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-center">
+                        <div class="bg-white/10 rounded-lg p-3 border border-sky-400/30">
+                            <div class="text-[11px] text-sky-200">① 資料擬合項 $-\frac{1}{2}\mathbf{y}^T\mathbf{K}_y^{-1}\mathbf{y}$</div>
+                            <div id="s1TermFit" class="text-xl font-black font-mono-code text-sky-300 mt-1">-3.12</div>
+                        </div>
+                        <div class="bg-white/10 rounded-lg p-3 border border-amber-400/30">
+                            <div class="text-[11px] text-amber-200">② 複雜度懲罰 $-\frac{1}{2}\log|\mathbf{K}_y|$</div>
+                            <div id="s1TermComp" class="text-xl font-black font-mono-code text-amber-300 mt-1">+1.45</div>
+                        </div>
+                        <div class="bg-white/10 rounded-lg p-3 border border-slate-400/30">
+                            <div class="text-[11px] text-slate-300">③ 常數項 $-\frac{N}{2}\log(2\pi)$</div>
+                            <div id="s1TermConst" class="text-xl font-black font-mono-code text-slate-200 mt-1">-9.19</div>
+                        </div>
+                        <div class="bg-emerald-500/20 rounded-lg p-3 border border-emerald-400/60">
+                            <div class="text-[11px] text-emerald-200 font-bold">總對數邊際似然 $\log p(\mathbf{y}|\mathbf{X},\boldsymbol{\theta})$</div>
+                            <div id="s1TermTotal" class="text-2xl font-black font-mono-code text-emerald-300 mt-1">-10.86</div>
+                        </div>
+                    </div>
+                    <p id="s1Note" class="text-xs text-slate-200 mt-3 leading-relaxed"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 2: 貝葉斯優化步進演繹 ==================== -->
+        <section id="stage2" class="stage-section hidden space-y-5">
+            <div class="canvas-card p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">Step 2 · Bayesian Optimization Stepper</span>
+                        <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">貝葉斯優化步進實驗室：看 GPR 如何用最少實驗鎖定最佳反應溫度</h2>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重設 (初始 3 點)</button>
+                        <button onclick="s2StepBack()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">◀ 退一步</button>
+                        <button onclick="s2StepNext()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] hover:bg-blue-800 text-white shadow-sm">下一步：執行推薦實驗 ▶</button>
+                        <button id="s2AutoBtn" onclick="s2ToggleAuto()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">⚡ 自動播放</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-8 space-y-3">
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                            <canvas id="canvasS2Top" width="760" height="270" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                            <canvas id="canvasS2Bot" width="760" height="150" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-4 flex flex-col gap-4">
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                            <div class="text-xs font-bold text-[#0F3460] uppercase tracking-wider">採集函數 (Acquisition Function)</div>
+                            <div>
+                                <label class="text-xs font-bold text-slate-700 block mb-1">選擇決策準則</label>
+                                <select id="s2AcqMode" onchange="renderS2()" class="w-full px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-300 bg-white">
+                                    <option value="ucb" selected>UCB：μ(x) + κ·σ(x)（平衡探索與利用）</option>
+                                    <option value="ei">EI：Expected Improvement（標準貝葉斯優化）</option>
+                                    <option value="std">Max σ(x)（純探索 · 僅降全域不確定性）</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span class="text-slate-700">探索權重 $\kappa$ (UCB 專用)</span>
+                                    <span id="s2ValK" class="font-mono-code text-orange-600">2.0</span>
+                                </div>
+                                <input type="range" id="s2SliderK" class="slider-orange" min="0.0" max="4.0" step="0.2" value="2.0" oninput="renderS2()">
+                            </div>
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                                <input type="checkbox" id="s2ShowTruth" checked onchange="renderS2()" class="accent-emerald-600"> 顯示隱藏真實物理曲線（教學透視）
+                            </label>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-slate-500">已執行實驗次數</div>
+                                <div id="s2KpiIter" class="text-2xl font-black text-[#0F3460] font-mono-code">3</div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-emerald-800">目前最高轉化率</div>
+                                <div id="s2KpiBest" class="text-2xl font-black text-emerald-700 font-mono-code">--%</div>
+                            </div>
+                            <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-sky-800">下輪建議溫度</div>
+                                <div id="s2KpiNextT" class="text-xl font-black text-sky-700 font-mono-code">--°C</div>
+                            </div>
+                            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center">
+                                <div class="text-[11px] font-bold text-amber-800">累計實驗預算</div>
+                                <div id="s2KpiCost" class="text-lg font-black text-amber-700 font-mono-code">NT$ 3萬</div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border border-slate-200 rounded-xl p-3">
+                            <div class="text-xs font-bold text-[#0F3460] mb-1.5">📋 序貫實驗紀錄（真實最佳峰：220°C / 93.8%）</div>
+                            <div id="s2Log" class="text-xs font-mono-code space-y-1 max-h-36 overflow-y-auto text-slate-700"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+
+        <!-- ==================== STEP 3: 雜訊核與 ARD 實測比較實驗室 ==================== -->
+        <section id="stage3" class="stage-section hidden space-y-5">
+            <div class="canvas-card p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full">Step 3 · Noise &amp; ARD Benchmark Lab</span>
+                        <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">講義實測總覽：雜訊策略、7 種核函數與 ARD 物理敏感度實驗室</h2>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="s3SelectTab('noise')" id="s3BtnNoise" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white">① 雜訊策略對比 (3組)</button>
+                        <button onclick="s3SelectTab('kernel')" id="s3BtnKernel" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">② 7 種核函數與 ARD</button>
+                        <button onclick="s3SelectTab('bench')" id="s3BtnBench" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">③ 跨模型基準比較 (6模型)</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-5">
+                    <!-- 左側動態比較圖 -->
+                    <div class="lg:col-span-7 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div id="s3ChartTitle" class="text-xs font-bold text-[#0F3460] mb-2">實測對比圖（100% 同步 Notebook PY310 輸出）</div>
+                        <canvas id="canvasS3Main" width="660" height="330" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                    </div>
+                    <!-- 右側 ARD 敏感度與測試集 Parity Plot -->
+                    <div class="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div class="text-xs font-bold text-[#0F3460] mb-2">最佳模型 Matérn 3/2 (ARD) 測試集 Parity Plot（$N_{\text{test}}=25$）</div>
+                        <canvas id="canvasS3Parity" width="460" height="330" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                    </div>
+                </div>
+
+                <!-- 實測數據動態表格 -->
+                <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                    <table class="w-full text-xs md:text-sm text-left" id="s3Table"></table>
+                </div>
+
+                <!-- ARD 物理詮釋卡片 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
+                    <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5">
+                        <div class="text-xs font-bold text-rose-800">🔥 Temperature：$\ell = 4.29$（最敏感 · 相對權重 17.3×）</div>
+                        <p class="text-xs text-slate-700 mt-1 leading-relaxed">主導倒 U 型活性峰（~220°C）與 $T &gt; 275^\circ\text{C}$ 觸媒熱失活折點，因此 ARD 學得最短長度尺度，且有限可微的 Matérn 3/2 勝過無限平滑 RBF。</p>
+                    </div>
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5">
+                        <div class="text-xs font-bold text-sky-800">💨 Pressure：$\ell = 10.11$（中度敏感 · 相對權重 7.4×）</div>
+                        <p class="text-xs text-slate-700 mt-1 leading-relaxed">低壓區增壓顯著提升反應平衡，超過 30 bar 後遞減飽和，長度尺度約為溫度的 2.4 倍。</p>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+                        <div class="text-xs font-bold text-emerald-800">⚗️ Catalyst_Loading：$\ell = 74.31$（最平緩 · 基準 1.0×）</div>
+                        <p class="text-xs text-slate-700 mt-1 leading-relaxed">超過 2.0 wt% 後活性位點迅速飽和，ARD 自動賦予極長尺度避免擬合隨機雜訊，將 LML 拉升逾 12 個對數單位！</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 4: 化工實戰 3D 觸媒反應器 GPR 模擬器 ==================== -->
+        <section id="stage4" class="stage-section hidden space-y-5">
+            <div class="canvas-card p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">Step 4 · Exact Cholesky Industrial Simulator</span>
+                        <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">觸媒反應器 3D GPR 即時模擬器（內嵌真實 Matérn 3/2 ARD Cholesky 模型）</h2>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="s4Preset(215.0, 31.62, 5.0)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">🏆 最佳節能視窗</button>
+                        <button onclick="s4Preset(220.0, 50.0, 5.0)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white">⚡ 理論物理極值</button>
+                        <button onclick="s4Preset(120.0, 15.0, 1.0)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-800">🌡️ 低溫動力受限</button>
+                        <button onclick="s4Preset(325.0, 35.0, 3.5)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white">🔥 高溫外推警訊</button>
+                    </div>
+                </div>
+
+                <!-- 外推防呆警告橫幅 -->
+                <div id="s4ExtrapBanner" class="hidden mb-4 bg-rose-50 border-2 border-rose-500 text-rose-900 rounded-xl p-3.5 flex items-start gap-3">
+                    <span class="text-xl">🚨</span>
+                    <div class="text-xs md:text-sm leading-relaxed">
+                        <strong>外推安全警報 (Extrapolation Alert)：</strong>
+                        <span id="s4ExtrapMsg">目前操作條件已超出訓練設計域！</span>
+                        請觀察右側預測標準差 $\sigma$ 與 95% 信賴區間急劇擴大——切勿在缺乏實驗數據支持之高溫失活區盲目採用模型外推值！
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- 左側操縱面板與即時儀表 -->
+                    <div class="lg:col-span-4 space-y-4">
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+                            <div class="text-xs font-bold text-[#0F3460] uppercase tracking-wider">反應器操作條件滑桿</div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span>Temperature (°C) <span class="text-slate-400 font-normal">[設計域 100–300]</span></span>
+                                    <span id="s4ValT" class="font-mono-code text-rose-700">215.0 °C</span>
+                                </div>
+                                <input type="range" id="s4SliderT" class="slider-rose" min="60" max="340" step="1" value="215" oninput="renderS4()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span>Pressure (bar) <span class="text-slate-400 font-normal">[設計域 1–50]</span></span>
+                                    <span id="s4ValP" class="font-mono-code text-sky-700">31.62 bar</span>
+                                </div>
+                                <input type="range" id="s4SliderP" min="1" max="50" step="0.02" value="31.62" oninput="renderS4()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-xs font-bold mb-1">
+                                    <span>Catalyst Loading (wt%) <span class="text-slate-400 font-normal">[設計域 0.5–5.0]</span></span>
+                                    <span id="s4ValCat" class="font-mono-code text-emerald-700">5.0 wt%</span>
+                                </div>
+                                <input type="range" id="s4SliderCat" class="slider-emerald" min="0.5" max="5.0" step="0.1" value="5.0" oninput="renderS4()">
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-slate-700 block mb-1">2D 等高線熱圖顯示模式</label>
+                                <select id="s4MapMode" onchange="renderS4()" class="w-full px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
+                                    <option value="mean" selected>後驗預測均值 μ(T, P) (%)</option>
+                                    <option value="std">後驗不確定性 σ(T, P) (%)</option>
+                                    <option value="ucb">UCB 採集函數 μ + 2σ (%)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- 即時精準推論輸出卡 -->
+                        <div class="bg-gradient-to-br from-[#0F3460] to-[#1E5088] text-white rounded-xl p-4 space-y-3 shadow-md">
+                            <div class="flex justify-between items-center text-[11px] font-bold text-sky-200 uppercase">
+                                <span>Exact Cholesky Inference</span>
+                                <span id="s4StatusPill" class="px-2 py-0.5 rounded bg-emerald-500 text-white">✓ 設計域內</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3 text-center">
+                                <div class="bg-white/10 rounded-lg p-2.5">
+                                    <div class="text-[11px] text-sky-200">GPR 預測均值 $\mu$</div>
+                                    <div id="s4OutMean" class="text-2xl font-black font-mono-code text-amber-300">95.48%</div>
+                                </div>
+                                <div class="bg-white/10 rounded-lg p-2.5">
+                                    <div class="text-[11px] text-sky-200">不確定性標準差 $\sigma$</div>
+                                    <div id="s4OutStd" class="text-2xl font-black font-mono-code text-emerald-300">±4.48%</div>
+                                </div>
+                            </div>
+                            <div class="bg-white/10 rounded-lg p-2.5 text-xs space-y-1 font-mono-code">
+                                <div class="flex justify-between"><span class="text-sky-200">95% 信賴區間:</span><span id="s4OutCi" class="font-bold">[86.7%, 104.3%]</span></div>
+                                <div class="flex justify-between"><span class="text-sky-200">UCB ($\kappa=2.0$):</span><span id="s4OutUcb" class="font-bold text-amber-200">104.44%</span></div>
+                                <div class="flex justify-between"><span class="text-sky-200">真實無噪物理值:</span><span id="s4OutTrue" class="font-bold text-emerald-300">93.09%</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右側 2D 熱圖 + 1D 切面圖 -->
+                    <div class="lg:col-span-8 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                                <div id="s4MapTitle" class="text-xs font-bold text-[#0F3460] mb-1.5">2D (Temperature, Pressure) 回應熱圖</div>
+                                <canvas id="canvasS4Map" width="420" height="330" class="w-full h-auto rounded-lg bg-white block cursor-pointer"></canvas>
+                                <p class="text-[11px] text-slate-500 mt-1">🖱️ 可直接點擊熱圖任意處快速設定溫度與壓力！</p>
+                            </div>
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                                <div class="text-xs font-bold text-[#0F3460] mb-1.5">即時 1D 溫度掃描切面 ($\mu \pm 1.96\sigma$ 含外推區)</div>
+                                <canvas id="canvasS4Slice" width="420" height="330" class="w-full h-auto rounded-lg bg-white block"></canvas>
+                                <p class="text-[11px] text-slate-500 mt-1">綠虛線為真實無雜訊物理模型，粉紅底色為設計域外推區。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== STEP 5: 互動隨堂測驗與五大黃金守則 ==================== -->
+        <section id="stage5" class="stage-section hidden space-y-5">
+            <div class="canvas-card p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-purple-800 bg-purple-100 px-2.5 py-1 rounded-full">Step 5 · Self-Check Quiz &amp; Golden Rules</span>
+                        <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">單元隨堂自我檢測（6 題精選）與五大化工實務黃金守則</h2>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="bg-slate-100 border border-slate-300 rounded-lg px-3.5 py-1.5 text-sm font-extrabold text-[#0F3460]">
+                            得分：<span id="quizScore" class="font-mono-code text-emerald-700">0</span> / 6
+                        </div>
+                        <button onclick="resetQuiz()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 hover:bg-slate-300 text-slate-800">↺ 重新作答</button>
+                    </div>
+                </div>
+
+                <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
+
+                <!-- 五大黃金守則速查卡 -->
+                <div class="bg-gradient-to-r from-[#0F3460] to-[#1E5088] text-white rounded-2xl p-5 md:p-6">
+                    <h3 class="text-lg font-extrabold text-amber-300 mb-3">🏆 化工製程高斯過程回歸 (GPR) 五大黃金實務守則</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs leading-relaxed">
+                        <div class="bg-white/10 rounded-xl p-3 border border-sky-300/30">
+                            <div class="font-bold text-amber-300 mb-1">1. 先標準化防洩漏</div>
+                            <p class="text-slate-100">僅用訓練集擬合 <code>StandardScaler</code>；還原預測標準差只乘 <code>scaler_y.scale_</code>，絕不可誤加均值！</p>
+                        </div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-sky-300/30">
+                            <div class="font-bold text-amber-300 mb-1">2. 必加 WhiteKernel</div>
+                            <p class="text-slate-100">交由 LML 自動反推實驗雜訊（本案例精準反推 3.95–4.03%），別靠人工盲猜固定 <code>alpha</code>。</p>
+                        </div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-sky-300/30">
+                            <div class="font-bold text-amber-300 mb-1">3. 優先啟用 ARD 核</div>
+                            <p class="text-slate-100">多變數系統優先試 <code>Matérn 3/2 (ARD)</code>，LML 躍升逾 12 單位並直接輸出變數敏感度排序。</p>
+                        </div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-sky-300/30">
+                            <div class="font-bold text-amber-300 mb-1">4. 驗證校準與外推</div>
+                            <p class="text-slate-100">部署前必檢 95% CI 涵蓋率 (~95%) 與殘差 SD (~1.0)，並以高 $\sigma$ 設定 DCS 外推紅燈。</p>
+                        </div>
+                        <div class="bg-white/10 rounded-xl p-3 border border-sky-300/30">
+                            <div class="font-bold text-amber-300 mb-1">5. UCB/EI 主動優化</div>
+                            <p class="text-slate-100">用 UCB 或 EI 平衡探索與利用鎖定節能高產視窗，拒絕盲目純探索浪費研發實驗經費。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 標準頁尾 ==================== -->
+        <footer class="mt-8 text-center text-xs text-slate-500 border-t border-slate-300 pt-5 pb-6 space-y-1">
+            <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 11 高斯過程回歸 (Gaussian Process Regression)</div>
+            <div>逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0（2026-11-22）</div>
+        </footer>
+    </div>
+
+<script>
+const GPR_DATA = {"model":{"name":"Matérn 3/2 (ARD) + WhiteKernel","nu":1.5,"const_val":15.006811,"length_scales":[4.290193,10.108033,74.312895],"noise_level":0.077242,"x_mean":[193.173936,24.346872,2.79007],"x_scale":[57.336377,14.086644,1.256312],"y_mean":71.207284,"y_scale":14.517679,"bounds":[[100.0,300.0],[1.0,50.0],[0.5,5.0]],"X_train_scaled":[[1.451374,-0.870806,-0.400414],[-0.564077,-1.22778,-1.25277],[0.41472,-1.069573,-0.097568],[-0.789404,-1.140973,-1.417488],[1.858575,0.390617,0.113976],[0.664241,-1.360647,0.71352],[-0.630583,0.014453,-0.231469],[0.093031,1.444844,-1.002782],[-1.20725,0.496144,-0.774152],[-0.782683,-0.337069,-1.578618],[-1.353912,1.593096,-1.216212],[-0.6552,0.836329,-0.704485],[0.4965,0.582781,1.691916],[-0.359418,0.135798,0.280726],[1.141702,1.677096,1.214614],[-0.875801,-0.31604,0.39716],[0.737653,0.917765,-1.707468],[0.315978,0.430726,0.795773],[-0.13964,-0.40684,-0.618383],[-1.499689,-0.816074,-0.969173],[-1.086769,0.181351,1.432586],[-1.434264,0.547766,0.939959],[0.004592,-0.763186,0.445863],[1.222239,1.087331,-1.634685],[-0.601949,0.344931,0.654662],[0.961331,0.525924,0.539122],[-0.175712,0.068962,0.472196],[-1.136951,-1.441256,-1.560112],[0.252414,-1.026264,-0.345617],[0.929066,1.779541,0.775227],[-1.273886,-0.920092,0.560289],[-1.200446,-0.983654,-1.169442],[0.149653,1.339984,-0.037386],[-0.372656,1.407067,-1.660081],[-0.409533,0.877891,1.650846],[-0.973347,-1.064398,-1.045251],[1.416588,-0.675733,1.736048],[-0.900552,-0.928199,-0.83979],[-1.017665,0.632481,-1.103786],[0.26464,-0.540653,-0.717482],[-0.54272,1.5254,0.643514],[-0.222187,-1.590685,0.09395],[-1.520881,0.734781,-0.645542],[1.538189,-0.849397,-0.163052],[-0.301342,-1.3417,-0.107083],[0.789316,-0.718809,1.361141],[1.325414,1.263093,0.738431],[1.648113,-0.163196,-1.372787],[1.079229,1.707455,-0.545239],[-0.712656,1.546204,-0.210259],[-1.468597,-1.631495,1.116608],[1.586714,0.220134,-0.374154],[0.769188,0.252734,-0.788323],[-0.72637,-0.065954,-1.771674],[-1.415483,1.477017,1.302417],[0.633126,-1.550824,-0.004707],[0.556684,-0.587671,0.353638],[-1.039108,0.106002,-0.446652],[0.45176,1.815486,1.382923],[0.862129,-0.269264,-1.213053],[-1.320914,-0.462849,0.156979],[0.162132,-1.470747,0.019915],[0.371558,0.88935,1.03809],[1.708385,0.283104,1.493694],[0.997216,0.662405,0.213685],[1.772762,-1.194069,-1.299664],[0.514513,0.953021,1.068237],[0.605077,-0.25188,1.001624],[-1.12285,-0.489047,0.85018],[1.491013,-0.143236,-0.589428],[1.029791,-1.410177,0.415168],[0.683995,-0.04738,-0.524013],[-1.300648,-0.381207,1.550154],[-0.240858,-1.570572,1.26207],[-1.574603,1.330333,1.663343]],"alpha":[0.606305,1.676008,3.383305,-0.108057,-3.911412,0.909353,6.592581,-1.383201,-0.142167,-2.244939,-2.486347,1.484033,2.772342,-2.474281,-1.383247,-2.222365,-2.257256,0.914165,-3.280139,2.319999,-2.459788,1.811978,1.885701,-6.669597,-3.853398,-1.315305,4.754454,-4.518982,-1.940738,0.740757,1.855609,4.577612,3.210296,-4.095638,0.654264,-2.230817,0.58895,4.801513,0.344071,1.433477,2.766801,-1.565222,1.728393,2.014244,2.466289,-4.588233,3.174918,-0.780112,3.64998,0.254617,-3.070609,4.973051,-0.229498,-5.126464,2.343112,-2.265,-1.329009,-2.830316,0.725746,-1.534997,-0.033795,0.762155,1.481089,-3.868509,1.897628,-2.937975,-7.836864,2.471511,6.498009,6.330782,-0.327836,4.745848,-4.031245,-2.817991,-1.842705],"L":[[3.88382,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.10254,2.3363,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.60511,1.24561,0.7319,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.97612,2.4454,-0.08818,0.48884,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.74459,-0.28718,-0.18607,0.04944,0.97085,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.69484,0.94013,0.58079,-0.03722,-0.12611,0.44019,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.04949,2.24392,0.05165,0.32841,0.22793,-0.13704,0.7538,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.2926,1.41358,0.33012,0.21265,0.62634,-0.24246,0.90194,0.90878,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.70292,2.44976,-0.22959,0.61807,0.25457,-0.17094,0.80223,0.08754,0.77263,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.97494,2.38369,-0.06003,0.38568,0.15016,-0.10925,0.46958,0.031,0.14684,0.34917,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.548,2.30058,-0.23655,0.66825,0.38821,-0.23905,1.09754,0.28154,0.92577,-0.03036,0.6685,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.98566,2.13653,0.0473,0.3969,0.37611,-0.21547,0.95889,0.31041,0.25538,0.05678,0.10114,0.40369,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.55954,1.05123,0.47781,0.09612,0.48116,-0.09666,0.5383,0.52242,-0.05704,-0.0131,-0.05284,-0.01901,0.51085,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.19231,2.01332,0.22736,0.21887,0.27538,-0.14244,0.66432,0.21792,-0.0116,0.05043,-0.01202,0.10717,0.05965,0.37063,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.5661,0.33947,0.15691,0.11859,1.01813,-0.13234,0.47765,0.62434,-0.03206,-0.02545,-0.02561,-0.06145,0.29893,-0.06574,0.66423,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.92175,2.42624,-0.09997,0.43648,0.15241,-0.09384,0.49742,-0.0011,0.21816,0.09372,-0.01844,0.02164,0.02857,0.02603,0.00506,0.34944,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.60319,0.76654,0.36816,0.1004,0.62592,-0.14578,0.50258,0.61557,-0.04944,0.01077,-0.04174,-0.04576,0.28611,-0.04605,0.21105,-0.03569,0.43261,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.50299,1.27304,0.49477,0.0999,0.41024,-0.11374,0.55542,0.48412,-0.06434,0.00109,-0.04768,0.005,0.27681,0.06263,0.00529,-0.00249,0.05754,0.35107,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.3319,1.86174,0.37515,0.09152,0.16613,-0.07576,0.37146,0.15659,-0.08258,0.0394,-0.02402,0.04393,0.06187,0.13756,-0.02918,-0.01834,0.0189,0.06109,0.3641,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.57219,2.63885,-0.38924,0.68618,0.04975,-0.04936,0.23553,-0.07803,0.60015,0.02561,0.02362,-0.13857,0.02436,-0.06709,0.01079,0.11661,0.00548,0.00082,-0.05208,0.64295,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.7842,2.44941,-0.17918,0.55837,0.22123,-0.13144,0.71345,0.03171,0.49788,0.04345,0.04382,0.0299,0.04136,0.01659,0.0067,0.13754,-0.03458,0.00367,-0.02771,0.07443,0.36261,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.57363,2.48837,-0.30359,0.69435,0.24238,-0.15463,0.79449,0.05204,0.84771,-0.01441,0.22382,-0.05095,0.04044,-0.00641,0.00398,0.09362,-0.02184,0.00833,-0.02421,0.18946,0.11323,0.38189,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.41225,1.72647,0.48086,0.02992,0.08486,0.00488,0.20476,0.08689,-0.08322,0.00757,-0.02218,0.01951,0.07483,0.10978,-0.0248,-0.00171,-0.01095,0.06248,0.13564,-0.01418,0.00607,0.00692,0.34967,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.67659,0.25916,0.13993,0.08825,0.85135,-0.11859,0.33635,0.47121,-0.03324,0.00434,-0.02936,-0.05217,0.22228,-0.06255,0.38272,-0.02814,0.18474,-0.00935,0.0053,0.00074,-0.01531,-0.00564,-0.01022,0.39778,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.04811,2.17482,0.08037,0.34012,0.29475,-0.16204,0.7948,0.17852,0.1303,0.05993,0.01978,0.14479,0.03549,0.10329,-0.00743,0.05345,-0.02587,0.01253,0.01443,-0.02389,0.04728,0.00459,0.00676,-0.00823,0.32193,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.71139,0.52393,0.32475,0.06973,0.55322,-0.05981,0.35113,0.4165,-0.0376,-0.00426,-0.0445,-0.04262,0.315,-0.03225,0.21685,-0.00614,0.15784,0.02948,-0.01007,0.00373,0.00467,0.00317,-0.00587,0.09404,0.00266,0.36201,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.29311,1.84766,0.34295,0.15198,0.27559,-0.12528,0.58975,0.26291,-0.05788,0.03207,-0.02592,0.07883,0.09993,0.16957,-0.03032,0.00459,-0.00659,0.0729,0.10606,-0.01104,0.00734,0.0045,0.05118,-0.00744,0.03517,-0.00116,0.32352,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.77205,2.59111,-0.26822,0.50121,-0.0382,0.01494,-0.04949,-0.07935,0.23705,0.03326,-0.02835,-0.08971,-0.00315,-0.06776,0.01288,0.08457,0.00091,-0.01054,-0.04958,0.32131,-0.00428,-0.02222,-0.00964,-0.00143,-0.01439,-0.00303,-0.01165,0.40927,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.53308,1.44672,0.5959,-0.01266,0.00496,0.08225,0.06871,0.0534,-0.05414,0.00428,-0.01001,0.00409,0.03999,0.04792,-0.01924,-0.01828,0.01663,0.04227,0.08855,-0.00953,-0.00821,3e-05,0.09492,0.00504,-0.00827,-0.00404,0.00785,-0.0003,0.33445,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.51367,0.54185,0.22979,0.13551,0.9601,-0.16442,0.59128,0.74946,-0.03249,-0.02617,-0.02174,-0.06148,0.30672,-0.07004,0.50224,-0.00146,0.09133,-0.007,-0.01698,-0.00067,0.00586,0.00021,-0.00392,0.05049,0.00153,0.01091,-0.00727,0.00349,-0.00715,0.38014,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.70028,2.60808,-0.30503,0.59659,0.04182,-0.02768,0.20318,-0.08428,0.41777,0.03014,-0.02333,-0.0964,0.0372,-0.04173,0.0138,0.15547,-0.02147,0.00058,-0.05421,0.36447,0.07371,0.0346,-3e-05,-0.00675,0.00075,0.00264,-0.00246,0.12342,-0.00635,0.00425,0.34583,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.74218,2.59848,-0.28688,0.56489,0.03055,-0.03312,0.15696,-0.06656,0.35207,0.05845,-0.02311,-0.08411,0.01027,-0.0545,0.01078,0.11027,0.00372,-0.00518,-0.04354,0.31422,0.02374,0.00018,-0.01048,0.00113,-0.01183,-0.00031,-0.00819,0.14018,-0.00237,-0.00074,0.08254,0.31864,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.33105,1.36765,0.35783,0.19458,0.61664,-0.22192,0.86124,0.79171,-0.01005,-0.00533,0.00173,0.03789,0.14902,0.02985,0.0514,-0.00485,0.03271,0.05495,0.00126,-0.00332,0.00166,-0.00295,-0.0022,-0.01601,0.01283,-0.0119,0.02106,0.00396,-0.00691,0.04143,0.00128,-0.00122,0.34566,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.07775,1.83648,0.17009,0.32913,0.52443,-0.26384,1.05192,0.63132,0.17303,0.02889,0.1314,0.20042,-0.02714,0.04479,-0.00464,-0.03349,0.00932,7e-05,0.00576,-0.03615,-0.02362,-0.03084,-0.01416,-0.00145,0.03572,-0.01734,0.01714,0.00458,-0.00239,0.00823,-0.01337,0.00048,0.07398,0.386,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.11086,1.9434,0.1892,0.30346,0.42331,-0.19795,0.94783,0.40906,0.11069,0.01108,0.05103,0.18772,0.06671,0.12577,-0.01185,0.03922,-0.05896,0.03126,0.00525,-0.02276,0.0501,0.00913,0.01025,-0.02518,0.08438,0.00098,0.04795,-0.00057,-0.01281,0.01101,0.01043,-0.01147,0.04878,0.07645,0.34523,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.87193,2.52869,-0.18448,0.44707,0.02052,-0.02055,0.11175,-0.05266,0.17631,0.06499,-0.02839,-0.04726,0.00504,-0.03061,0.00875,0.09122,-0.00164,-0.00608,-0.02623,0.15981,0.01773,-0.0108,-0.00489,-0.0006,-0.00641,-0.00025,-0.00753,0.12033,-0.00199,0.00103,0.05159,0.05229,-0.00103,-0.0024,-0.00419,0.31201,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.8569,0.05428,0.08344,0.00813,0.17836,0.07763,0.02801,0.00716,0.00335,-0.01021,-0.0085,-0.00353,0.07377,0.00232,0.01522,0.01849,-0.02368,0.00719,-0.01844,0.00227,0.01497,0.00576,-0.00272,-0.00362,0.0083,0.06957,0.00223,-0.0011,-0.0137,-0.00536,0.00727,-0.00222,-0.00324,-0.00603,0.01458,0.00026,0.38322,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.91448,2.4912,-0.14225,0.41526,0.04435,-0.03404,0.17718,-0.04021,0.145,0.07613,-0.0272,-0.02902,0.00818,-0.0126,0.00688,0.09072,-0.00326,-0.00408,-0.01493,0.10259,0.02267,-0.00738,-0.00138,-0.00066,-0.00083,0.00051,-0.0048,0.08232,-0.00231,0.00105,0.04041,0.04013,-0.00216,-0.00496,-0.00403,0.05886,0.00073,0.30519,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.80073,2.36301,-0.14231,0.54436,0.2953,-0.19157,0.8756,0.15156,0.52952,0.06292,0.13118,0.1027,-0.00995,0.00134,-0.00167,0.03681,0.00656,-0.00676,-0.00854,0.00055,0.05454,0.01528,-0.01149,0.0059,0.02114,-0.0018,-0.00785,-0.00503,0.00162,-0.00496,-0.01362,0.00874,-0.00144,0.02845,-0.00483,0.00166,-0.00333,0.00183,0.32745,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.53572,1.40756,0.57731,0.02393,0.13316,-0.00653,0.23418,0.17964,-0.06333,0.01864,-0.02551,0.00727,0.11116,0.06436,-0.02453,-0.02693,0.05865,0.08162,0.10006,-0.00569,-0.01604,-0.00242,0.07669,0.01583,-0.0096,0.0066,0.02272,-0.00559,0.07708,-0.01677,-0.00765,0.00312,-0.00378,0.00052,-0.01655,-0.00187,-0.01217,-0.00195,0.0044,0.32549,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.97909,1.93791,0.10336,0.39115,0.51907,-0.25126,1.13204,0.55805,0.29102,-0.00455,0.19505,0.23015,0.00309,0.04976,0.00711,0.01307,-0.05443,-0.00279,-0.02081,-0.04944,0.03478,-0.00975,-0.00406,-0.02373,0.06324,-0.00698,0.01294,0.00556,-0.00915,0.02324,0.00319,-0.01092,0.06675,0.1614,0.10078,-0.00167,0.00698,-0.00257,0.01449,-0.0133,0.36351,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.27943,1.99903,0.31332,0.01068,-0.09174,0.1099,-0.11725,-0.05886,-0.08318,-0.02305,4e-05,-0.00419,-0.01998,0.04153,-0.00581,0.00249,-0.03984,0.00217,0.07681,-0.00892,0.00673,0.00308,0.10887,-0.01344,-0.00194,-0.01665,-0.00184,0.03827,0.06426,0.0146,0.00621,-0.0115,0.00062,-0.00658,0.01059,0.01186,-0.00083,0.00911,-0.01393,-0.01285,0.01322,0.401,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.51701,2.47719,-0.33028,0.72228,0.25635,-0.17469,0.82916,0.08377,0.93636,-0.01314,0.32011,-0.06883,0.02063,-0.02009,-0.00014,0.04772,0.00243,0.0061,-0.01349,0.20067,0.05365,0.1722,-0.0007,0.00471,-0.01287,0.00038,-0.00024,-0.01503,0.00244,-0.00479,-0.00163,0.00354,-0.00545,-0.01081,-0.01504,-0.00841,-0.00202,-0.00648,0.01662,0.00406,-0.01915,-0.00524,0.35894,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.86153,-0.05267,-0.00428,0.00058,0.14084,0.05798,-0.03096,-0.03975,0.00794,0.0007,0.00318,0.0038,-0.01622,-0.00109,-0.03493,0.00137,0.00014,-0.00493,-0.00854,2e-05,0.00104,0.00016,-0.00813,0.0002,0.00117,0.01762,-0.0011,2e-05,-0.00603,-0.0089,0.00011,-0.00018,0.00104,0.00114,0.00172,-5e-05,0.13217,-0.00037,0.00128,-0.00113,-0.00115,-0.00074,0.00044,0.35279,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.24544,2.07664,0.25874,0.04875,-0.03562,0.0572,-0.01881,-0.0309,-0.08177,-0.00309,-0.00703,0.00148,-0.0018,0.05808,-0.00701,0.00551,-0.02757,0.00996,0.08694,-0.01453,0.00507,0.00312,0.09678,-0.00877,0.00108,-0.01045,0.00657,0.02482,0.0464,0.01003,0.00449,-0.00886,-0.00196,-0.00856,0.00622,0.01297,-0.0005,0.01286,-0.01279,-0.0065,0.00812,0.15791,-0.00182,-0.00105,0.3263,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.74471,0.75772,0.51523,0.0023,0.0691,0.1476,0.12438,0.11321,-0.0127,-0.0057,-0.02239,-0.01303,0.16046,0.00237,0.02671,0.00959,0.03276,0.03665,-0.0065,0.00275,0.01075,0.00491,0.00805,0.01276,0.00385,0.08412,0.00143,-0.00382,0.01761,-0.01255,0.00579,-0.00048,-0.01026,-0.00706,0.00746,-0.00026,0.06607,0.0003,-0.00108,0.02447,0.00328,-0.01612,-0.00107,0.00144,-0.00662,0.35122,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.65634,0.16423,0.08914,0.09331,0.96787,-0.09605,0.33171,0.44393,-0.02929,-0.01431,-0.0286,-0.0508,0.25187,-0.05181,0.44394,-0.00283,0.07045,-0.00378,-0.00399,0.0015,0.00191,0.00119,-0.00164,0.14383,0.00378,0.04992,0.00065,0.00026,-0.00418,0.04739,0.00232,-0.00093,-0.00971,-0.00487,0.00658,6e-05,0.01832,0.0002,-0.00119,-0.00479,0.00145,0.00196,-0.00028,-0.01398,0.00108,0.00473,0.34587,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.8262,-0.14636,-0.08436,0.0293,0.51531,-0.01951,0.01718,0.03359,-0.00219,0.00908,-0.00347,-0.00501,0.00945,-0.01048,0.02196,-0.01254,0.05998,-0.00464,0.0039,-0.00021,-0.00821,-0.00275,-0.00752,0.06994,-0.00262,0.02146,-0.00088,-0.00132,0.00078,-0.0222,-0.00326,0.00132,-0.00328,0.00338,-0.00607,-0.00019,0.06581,-0.00044,0.00284,0.00804,-0.00464,-0.00639,0.00109,0.08932,-0.00162,-0.01203,0.01198,0.35231,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.55379,0.4,0.17406,0.12265,0.9957,-0.15837,0.50259,0.67594,-0.03341,-0.01369,-0.02186,-0.06365,0.266,-0.07751,0.52943,-0.0168,0.12823,-0.01628,-0.00412,-0.00087,-0.00788,-0.00479,-0.0064,0.11671,-0.00389,0.00174,-0.00714,0.00204,-0.00061,0.13151,-0.0019,0.00088,0.00605,0.00446,-0.00956,0.00026,-0.01892,0.00018,0.00107,-0.00095,-0.00201,0.00213,-9e-05,-0.00336,0.00076,-0.01004,0.05091,0.00181,0.33026,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.89,2.04518,0.02333,0.45186,0.48968,-0.25679,1.15023,0.4902,0.4167,0.00382,0.26393,0.23139,-0.02167,0.02509,0.00564,0.00025,-0.03444,-0.01266,-0.01862,-0.0613,0.02581,-0.01628,-0.00775,-0.01368,0.0508,-0.00736,0.00048,0.00415,-0.00463,0.01598,-0.00523,-0.00844,0.0459,0.14753,0.06874,-0.00156,0.00347,-0.00283,0.03955,-0.00876,0.14166,0.00512,-0.01142,9e-05,0.00091,0.00107,-0.00035,-0.0006,0.00092,0.34247,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.57912,2.64395,-0.37761,0.61712,-0.05401,0.04316,-0.06898,-0.12994,0.42157,-0.03023,-0.02616,-0.15406,0.04023,-0.0732,0.02061,0.15806,-0.0354,-0.00195,-0.08415,0.59838,0.04568,0.02633,0.00527,-0.01462,0.00367,0.00053,-0.0017,0.23631,-0.00717,0.00983,0.13989,0.03768,0.00664,-0.00464,0.02916,0.00828,0.00723,-0.00862,-0.03519,-0.01353,0.01829,0.0368,-0.00467,-0.00222,0.00992,0.00355,0.00174,-0.00452,-0.00137,0.00458,0.45347,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.7995,-0.0915,-0.04503,0.04539,0.67125,-0.03162,0.08492,0.11404,-0.00957,0.00253,-0.01318,-0.01583,0.08448,-0.01652,0.1137,-0.00637,0.05971,-7e-05,0.00064,0.00102,-0.00262,-0.0003,-0.0045,0.09767,0.00093,0.05143,0.00099,-0.00149,-0.00214,-0.01809,-8e-05,0.00029,-0.00738,-0.0006,0.00053,-6e-05,0.06629,-6e-05,0.00108,0.00379,-0.0021,-0.00483,0.00053,0.04012,-0.00081,0.00183,0.04989,0.10058,-0.00299,-0.00035,-0.00058,0.32837,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.68889,0.75179,0.43501,0.05931,0.40582,-0.05502,0.3472,0.40038,-0.0426,0.01122,-0.04321,-0.03374,0.27883,-0.0221,0.11016,-0.02478,0.19571,0.05073,0.00719,0.00283,-0.01093,-0.00269,-0.00622,0.07503,-0.00711,0.10706,-0.00188,-0.00326,0.01406,-0.01755,-0.00487,0.00335,-0.00728,-0.00186,-0.01548,-0.00045,0.00833,-0.00057,0.00505,0.03618,-0.0095,-0.02191,0.00145,0.00192,-0.00813,0.05286,-0.002,0.01503,0.00113,-0.00184,-0.0045,0.00958,0.33076,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.9982,2.31859,-0.01817,0.37324,0.20241,-0.14102,0.60027,0.08196,0.14889,0.12569,0.00443,0.07398,-0.01153,0.03795,-0.00533,0.03112,0.0258,-0.00282,0.02303,-0.01222,-0.00344,-0.01862,-0.00886,0.01072,0.02625,-0.00308,0.00298,-0.00282,0.00204,-0.00813,-0.01591,0.01475,-0.00621,0.01369,-0.02017,0.01236,-0.00658,0.01621,0.03737,0.00858,-0.01725,-0.01617,0.00213,0.00203,-0.00338,-0.00429,-0.00176,0.00367,0.00233,-0.00286,-0.02624,0.00044,0.00552,0.31365,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.52414,2.33015,-0.25118,0.68397,0.36803,-0.21393,1.07413,0.22265,0.95202,-0.06038,0.5196,0.00336,0.0313,0.00973,0.00614,0.0489,-0.04042,0.00501,-0.0166,0.04699,0.08436,0.13692,0.00869,-0.01204,0.01421,0.00255,0.00252,-0.01296,-0.00247,0.00932,0.00848,-0.0189,0.0066,0.00165,0.03251,-0.00653,0.005,-0.00459,-0.00088,-0.00751,0.04416,0.01213,0.0814,-0.00116,0.00655,0.00322,0.00136,-0.00255,-0.00252,0.0367,0.01874,-0.00035,-0.00398,-0.02345,0.37527,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.67547,0.98744,0.58119,-0.04942,-0.17793,0.2849,-0.0865,-0.04344,-0.00388,-0.00771,0.00964,-0.00105,-0.03418,-0.0097,-0.01135,-0.00819,-0.00467,-0.00974,0.00469,-0.00292,-0.00396,-0.00191,0.02074,-0.00486,-0.00482,-0.00676,-0.0103,0.00778,0.0565,0.00245,-0.00247,-0.00155,0.00014,0.004,-0.00092,-0.00014,0.01755,-0.00154,0.00086,0.00658,0.0034,0.04108,-0.00014,0.02038,0.0067,0.04612,-0.00667,-0.00731,0.00492,0.00178,0.00123,-0.01119,-0.003,0.00071,-0.001,0.3562,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.6615,1.04457,0.59283,0.01171,0.11421,0.07559,0.18094,0.1645,-0.03274,0.00421,-0.02666,-0.00947,0.162,0.01995,0.00483,-0.00692,0.05966,0.0628,0.02955,0.00056,-0.0011,0.00151,0.0308,0.01745,-0.00336,0.05039,0.00645,-0.00486,0.04872,-0.01708,0.00014,0.00166,-0.00906,-0.00463,-0.00452,-0.00094,0.01595,-0.00067,0.00177,0.05966,-0.00181,-0.0195,6e-05,-0.00363,-0.00783,0.08251,-0.00184,0.00117,-0.00364,-0.00024,-0.00137,0.00199,0.04135,-0.00071,0.0002,0.01667,0.31535,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.81549,2.44869,-0.17119,0.53811,0.20989,-0.14033,0.67215,0.04272,0.44195,0.08392,0.03277,0.03565,0.01069,-0.00016,0.00292,0.09552,-0.00116,-0.00274,-0.01592,0.05945,0.08454,0.02317,-0.00847,0.0034,0.01516,0.00044,-0.00577,0.00555,-0.00085,-0.00302,0.01358,0.02088,-0.00418,0.00239,-0.00711,0.01182,-0.00158,0.01312,0.05459,0.00206,-0.00572,-0.01116,0.00694,0.00034,-0.00569,-0.00027,-0.00027,0.00062,0.00041,0.00103,-0.02029,6e-05,0.00109,0.02714,-0.00807,0.00033,0.00033,0.30579,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.37556,1.01464,0.3267,0.1818,0.81006,-0.20974,0.82865,0.89939,-0.01188,-0.03531,0.00186,-0.02113,0.25504,-0.03272,0.26099,0.01404,0.03143,0.01889,-0.03158,-0.00341,0.02023,0.00327,-0.00333,-0.03231,0.01008,-0.00806,-0.00342,0.00678,-0.01423,0.15176,0.00865,-0.00422,0.11071,0.01532,0.02403,0.00121,0.00559,0.00127,-0.01037,-0.02134,0.03307,0.01276,-0.0043,-0.00083,0.00498,-0.00463,-0.00727,-0.014,0.03036,0.0091,0.00569,-0.01176,-0.0162,-0.01153,0.01042,0.00054,-0.00735,-0.00141,0.37946,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.75394,0.6578,0.43418,0.02648,0.22343,0.0263,0.19957,0.23974,-0.02447,0.01647,-0.02876,-0.02423,0.18093,-0.02237,0.06491,-0.02665,0.16474,0.03283,0.00773,0.00163,-0.01521,-0.00457,-0.01052,0.08099,-0.00877,0.10182,-0.00435,-0.00477,0.02129,-0.03255,-0.00715,0.00441,-0.01388,0.00274,-0.01793,-0.00065,0.02505,-0.00083,0.00672,0.0444,-0.009,-0.03016,0.00176,0.01215,-0.0111,0.08962,-0.00452,0.02629,0.00077,-0.00093,-0.00736,0.01491,0.09053,0.00687,-0.00307,0.01306,0.04389,0.00036,-0.01656,0.33218,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.67062,2.589,-0.31161,0.63787,0.10622,-0.07608,0.40058,-0.05314,0.55045,0.04197,0.01231,-0.08329,0.03329,-0.03492,0.00972,0.13963,-0.01013,0.00228,-0.04178,0.32166,0.08555,0.06612,-0.00298,-0.0011,-0.00336,0.00193,-0.00256,0.05504,-0.00331,0.00025,0.08549,0.04623,-0.00176,-0.00841,-0.00241,0.01379,0.00087,0.01057,0.00656,0.00039,-0.00665,-0.00844,0.02475,-0.00045,-0.00403,0.00121,0.00024,-0.00047,-0.00025,-0.00675,0.01441,5e-05,-0.00047,0.00117,-0.00391,-0.00123,0.00068,0.02634,0.00124,-0.00069,0.31489,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.47895,1.56952,0.55355,-0.03885,-0.09859,0.15511,-0.0744,-0.03587,-0.05796,-0.01521,0.00328,0.00146,-0.01874,0.03568,-0.01433,-0.01108,-0.0236,0.01143,0.07771,-0.01205,-0.00077,0.00184,0.1105,-0.00851,-0.00653,-0.01893,-0.00321,0.01398,0.10746,0.00914,-0.00048,-0.00644,-0.00026,-0.00137,0.00245,0.00157,-0.00511,3e-05,-0.00464,0.01316,0.00796,0.12551,-0.00048,0.00116,0.04404,-0.0024,-0.00027,-0.00361,0.00201,0.00219,0.0034,-0.0034,-0.01098,-0.00382,0.00059,0.05864,0.00065,-0.00037,0.0027,-0.01093,-0.00088,0.3321,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.47831,1.17264,0.44133,0.12941,0.54748,-0.15211,0.66331,0.64146,-0.05329,-0.01014,-0.04339,-0.00616,0.30181,0.02948,0.06546,0.00371,0.06468,0.09901,0.00423,0.0038,0.01082,0.00544,0.00702,-0.01346,0.00815,0.01956,0.01952,0.00128,-0.00404,0.03153,0.00441,-0.00141,0.06638,-0.00584,0.01504,-0.00031,0.00464,-0.00035,-0.0044,0.00674,0.00075,-0.00301,-8e-05,-0.00239,-0.00189,0.00597,-0.00313,-0.00611,-0.00247,-0.00453,0.00314,-0.00317,0.01337,-0.00619,0.00289,-0.00558,0.00536,-0.00042,0.04772,-0.00475,0.00063,-0.00274,0.31561,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.7778,-0.1855,-0.10492,0.04753,0.77169,-0.00956,0.06147,0.06267,-0.0055,-0.00891,-0.01124,-0.00983,0.08528,-0.00273,0.0986,0.01178,-0.0179,0.00568,-0.00614,0.00168,0.00967,0.00433,0.00273,0.03543,0.00656,0.04552,0.00399,-0.00078,-0.00853,-0.0041,0.00497,-0.00172,-0.00504,-0.006,0.01219,0.00016,0.09032,0.0004,-0.00206,-0.00625,0.00311,0.00148,-0.00044,0.02884,0.00147,0.00373,0.06124,0.06603,-0.01309,4e-05,0.0026,0.08022,-0.01319,-0.00353,0.00198,-0.01261,-0.0008,-0.00011,0.00265,-0.01836,0.00045,0.00027,0.00404,0.33924,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.70302,0.48378,0.29365,0.07569,0.61468,-0.07656,0.36247,0.44396,-0.03805,-0.00336,-0.04318,-0.04591,0.30805,-0.03934,0.25456,-0.00997,0.16955,0.02164,-0.00855,0.0033,0.00184,0.00196,-0.00708,0.1119,0.00164,0.13696,-0.00153,-0.00121,-0.00259,0.01334,0.00105,0.00015,-0.00745,-0.00661,0.00112,1e-05,0.03028,0.00015,0.00055,0.00499,-0.00198,-0.00664,0.00024,-0.00251,-0.00199,0.03072,0.03283,0.01051,0.00564,-0.00098,-0.00031,0.02053,0.05185,-0.00081,0.00065,-0.00677,0.00742,0.00014,-0.00103,0.02686,0.00013,-0.0018,0.00841,0.00818,0.31399,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.82817,-0.22415,-0.13496,-0.01154,0.11052,0.06586,-0.12383,-0.13931,0.01772,0.00426,0.01977,0.01838,-0.12787,0.00514,-0.126,-0.005,-0.02402,-0.0164,-0.00532,-0.00219,-0.00536,-0.00298,-0.01042,-0.04233,-0.00257,-0.04796,-0.00337,0.00316,-0.00359,-0.00254,-0.00408,0.00019,0.00974,0.00608,-0.00401,-0.00027,0.09509,-0.00119,0.0025,-0.00497,-0.00258,0.00855,0.00093,0.20651,0.00077,-0.0422,-0.04041,0.07717,0.0056,0.00023,-0.00064,-0.02331,-0.01712,0.00204,-0.00087,0.03182,-0.01509,3e-05,0.00606,-0.01909,-0.00084,0.00335,0.00116,-0.00556,-0.02248,0.45426,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.52492,1.00892,0.42639,0.1198,0.59379,-0.14138,0.61995,0.64907,-0.05237,-0.01332,-0.04661,-0.02624,0.34207,0.00024,0.12912,0.00239,0.10049,0.07573,-0.00766,0.00399,0.01116,0.00535,0.00158,-0.00353,0.00509,0.03933,0.00767,0.00139,-0.00566,0.04812,0.00435,-0.00131,0.05051,-0.01074,0.00984,6e-05,0.00761,0.00014,-0.00351,0.00163,0.00115,-0.00105,-0.00041,-0.00313,-0.00084,0.00973,-0.00237,-0.00803,0.00194,-0.00295,0.0028,-0.00403,0.0222,-0.00562,0.00327,-0.00553,0.00464,-9e-05,0.05735,-0.00328,0.00047,-0.00192,0.06253,0.00375,0.01641,0.00107,0.30988,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[3.66699,0.96741,0.5538,0.03328,0.22339,0.03063,0.27273,0.25316,-0.03913,-0.00104,-0.0389,-0.01606,0.24921,0.01918,0.02692,0.00083,0.07127,0.07917,0.01649,0.00305,0.0062,0.00432,0.02221,0.01726,0.0008,0.07874,0.0087,-0.00461,0.02804,-0.01589,0.00352,0.00069,-0.00837,-0.00957,0.00194,-0.00068,0.02765,-0.00021,-0.00012,0.04933,-0.00036,-0.02182,-0.00053,-0.00736,-0.00814,0.08919,0.00122,-0.00271,-0.00841,-0.00054,0.001,0.0035,0.05616,-0.00368,0.00183,-0.00129,0.0648,0.00012,-0.00146,0.03407,0.00088,-0.005,0.01513,0.00667,0.01203,-0.00943,0.01304,0.31096,0.0,0.0,0.0,0.0,0.0,0.0,0.0],[2.78361,2.53962,-0.22694,0.55231,0.11203,-0.06985,0.40548,-0.04704,0.38668,0.05961,-0.01862,-0.04054,0.0388,-0.01041,0.01033,0.16044,-0.02433,0.00187,-0.03673,0.18669,0.1061,0.03943,0.00059,-0.00573,0.01016,0.00367,-0.00166,0.054,-0.0064,0.00351,0.0838,0.04013,-0.00117,-0.01233,0.00916,0.03047,0.00416,0.02792,0.00442,-0.00461,0.00226,-0.00243,-0.0014,-0.00141,-0.00054,0.00353,0.00098,-0.00201,-0.001,-0.00306,0.00696,-0.0001,-0.00279,-0.00044,0.00486,-0.00255,0.0009,0.03236,0.00426,-0.00332,0.04836,-0.00121,0.00159,0.0016,0.00069,-0.0014,0.00125,0.00239,0.30958,0.0,0.0,0.0,0.0,0.0,0.0],[3.83582,-0.01572,0.01424,0.03075,0.44806,-0.01031,0.0684,0.08913,-0.00667,0.00515,-0.01203,-0.01265,0.07439,-0.01461,0.06857,-0.00767,0.06907,0.00104,-0.00151,0.00099,-0.00335,-0.00065,-0.00781,0.08388,0.00012,0.06342,-0.00018,-0.00197,-0.00225,-0.0227,-0.00088,0.00074,-0.00688,0.0004,-0.00126,-9e-05,0.09476,-0.00017,0.00198,0.00699,-0.00294,-0.00833,0.00075,0.06347,-0.00205,0.01097,0.02546,0.09869,-0.00421,-0.00027,-0.00173,0.07241,0.01718,0.00124,-0.00045,-0.00515,0.00309,2e-05,-0.00656,0.02344,-3e-05,-0.00193,-0.00277,0.02727,0.01581,-0.00425,-0.00371,-0.00141,-0.00048,0.31216,0.0,0.0,0.0,0.0,0.0],[3.7996,0.49712,0.37731,-0.03473,-0.16592,0.25038,-0.05378,-0.03907,0.0124,-0.00533,0.00651,-0.00021,-0.01225,-0.01377,-0.01446,0.00223,-0.00649,-0.01155,-0.02009,0.00024,0.00194,-0.00026,-0.01089,-0.00927,0.00055,0.02053,-0.00699,0.00303,0.0083,-0.00145,0.0004,-0.00081,-0.00046,0.00237,0.00293,-0.00014,0.09125,-0.00082,0.00096,-0.00374,0.00191,0.0085,-0.00022,0.06104,-0.00189,0.07512,-0.01058,-0.01281,0.00376,0.00109,0.00065,-0.01688,0.0021,0.00126,-0.00069,0.1038,0.00525,9e-05,0.00069,0.02413,-0.00045,0.00351,-0.00354,-0.01349,-0.0043,0.03922,-0.00304,-0.00145,-0.00025,0.0003,0.35793,0.0,0.0,0.0,0.0],[3.6849,0.86453,0.50088,0.04338,0.2911,-0.01481,0.29851,0.32141,-0.04037,0.01195,-0.03942,-0.02405,0.24694,-0.00514,0.05427,-0.02152,0.15256,0.06503,0.01624,0.00246,-0.01051,-0.00228,0.00276,0.05289,-0.00748,0.08796,0.00134,-0.0045,0.02506,-0.02482,-0.00467,0.0037,-0.00936,-0.00213,-0.01507,-0.00072,0.01019,-0.00078,0.00514,0.05197,-0.00863,-0.02775,0.00133,0.00037,-0.01044,0.07261,-0.00469,0.01182,-0.00222,-0.00156,-0.00472,0.00686,0.0889,0.00387,-0.002,0.00084,0.05133,0.00038,-0.01091,0.06298,-0.00019,-0.00684,0.01051,-0.00444,0.01681,-0.00426,0.01039,0.04438,-0.00176,0.00433,-0.00056,0.30508,0.0,0.0,0.0],[2.67959,2.57223,-0.29254,0.6295,0.12135,-0.07407,0.44932,-0.0565,0.55137,0.02476,0.01163,-0.07355,0.05227,-0.01697,0.01156,0.17041,-0.03199,0.00602,-0.04576,0.29161,0.13182,0.09036,0.00462,-0.00764,0.00897,0.00414,0.00121,0.04397,-0.00627,0.00456,0.10106,0.03063,-8e-05,-0.01585,0.0147,0.01187,0.0048,0.01129,-0.00485,-0.00542,0.0036,0.00118,0.01769,-0.00166,0.00069,0.00386,0.00122,-0.0024,-0.00142,-0.00455,0.0316,-0.00011,-0.0033,-0.01176,0.0129,-0.00262,0.00086,0.02682,0.00464,-0.00347,0.07169,-0.00063,0.00193,0.0016,0.0007,-0.00141,0.00136,0.00234,0.05504,-0.00036,-0.00025,-0.00157,0.31543,0.0,0.0],[3.269,2.01286,0.30762,0.0191,-0.08353,0.11755,-0.09772,-0.06807,-0.08187,-0.03521,-0.00569,-0.0048,0.00438,0.05434,-0.00355,0.02878,-0.06517,0.0073,0.06779,-0.00542,0.02868,0.01142,0.11708,-0.02303,0.00804,-0.01125,0.00376,0.03853,0.05454,0.01937,0.02077,-0.01598,0.00135,-0.01378,0.02527,0.01285,0.00914,0.01133,-0.02171,-0.02288,0.01954,0.2138,-0.00617,-0.00383,0.09746,0.00017,0.00323,-0.00833,-0.00138,0.00327,0.02632,-0.00187,-0.01495,-0.01794,0.00907,0.0152,-0.00647,-0.00419,0.00814,-0.01673,-0.00174,0.0521,0.00196,0.00528,0.00204,-0.00256,0.0025,0.00116,0.00804,-0.00235,0.00022,-0.00825,0.00752,0.33408,0.0],[2.45018,2.38089,-0.3062,0.72696,0.32855,-0.19563,1.00436,0.16006,1.03236,-0.07176,0.52091,-0.05714,0.04621,0.00717,0.0049,0.06428,-0.03836,0.01125,-0.01725,0.13245,0.09177,0.19879,0.01204,-0.01052,0.00657,0.0038,0.00634,-0.02093,-0.00206,0.00676,0.01382,-0.02179,0.00187,-0.02017,0.02533,-0.01096,0.00464,-0.00726,-0.0239,-0.00597,0.02007,0.01133,0.134,-0.00123,0.00719,0.00316,0.00149,-0.00248,-0.00294,0.01219,0.02941,-0.00023,-0.00394,-0.0253,0.17907,-0.0011,0.00012,-0.01187,0.0047,-0.00152,0.00342,-0.00014,0.00175,0.00099,0.00055,-0.00048,0.00111,0.00109,0.00371,-9e-05,-0.00012,-0.00106,0.0153,0.0045,0.36582]],"y_best_train":98.1952},"train_points":[[276.39,12.08,2.29,67.02],[160.83,7.05,1.22,62.03],[216.95,9.28,2.67,84.75],[147.91,8.27,1.01,55.98],[299.74,29.85,2.93,49.19],[231.26,5.18,3.69,76.86],[157.02,24.55,2.5,74.88],[198.51,44.7,1.53,86.72],[123.95,31.34,1.82,58.14],[148.3,19.6,0.81,58.06],[115.55,46.79,1.26,56.37],[155.61,36.13,1.91,71.04],[221.64,32.56,4.92,98.2],[172.57,26.26,3.14,74.44],[258.64,47.97,4.32,82.59],[142.96,19.89,3.29,58.77],[235.47,37.28,0.64,85.52],[211.29,30.41,3.79,95.13],[185.17,18.62,2.01,75.81],[107.19,12.85,1.57,52.35],[130.86,26.9,4.59,58.1],[110.94,32.06,3.97,60.71],[193.44,13.6,3.35,82.99],[263.25,39.66,0.74,71.09],[158.66,29.21,3.61,66.5],[248.29,31.76,3.47,86.29],[183.1,25.32,3.38,88.48],[127.99,4.04,0.83,41.92],[207.65,9.89,2.36,78.3],[246.44,49.41,3.76,88.93],[120.13,11.39,3.49,54.79],[124.34,10.49,1.32,56.74],[201.75,43.22,2.74,94.33],[171.81,44.17,0.7,72.15],[169.69,36.71,4.86,80.78],[137.37,9.35,1.48,51.5],[274.4,14.83,4.97,71.72],[141.54,11.27,1.74,61.89],[134.82,33.26,1.4,60.79],[208.35,16.73,1.89,87.93],[162.06,45.83,3.6,79.55],[180.43,1.94,2.91,62.46],[105.97,34.7,1.98,58.96],[281.37,12.38,2.59,65.62],[175.9,5.45,2.66,68.61],[238.43,14.22,4.5,78.75],[269.17,42.14,3.72,81.85],[287.67,22.05,1.07,61.36],[255.05,48.4,2.11,87.7],[152.31,46.13,2.53,71.44],[108.97,1.36,4.19,38.86],[284.15,27.45,2.32,72.63],[237.28,27.91,1.8,89.03],[151.53,23.42,0.56,56.77],[112.02,45.15,4.43,63.81],[229.48,2.5,2.78,69.93],[225.09,16.07,3.23,85.84],[133.6,25.84,2.23,55.87],[219.08,49.92,4.53,93.87],[242.61,20.55,1.27,83.18],[117.44,17.83,2.99,54.96],[202.47,3.63,2.82,73.78],[214.48,36.87,4.09,95.88],[291.13,28.33,4.67,57.79],[250.35,33.68,3.06,88.79],[294.82,7.53,1.16,45.4],[222.67,37.77,4.13,84.81],[227.87,20.8,4.05,93.73],[128.79,17.46,3.86,65.07],[278.66,22.33,2.05,77.51],[252.22,4.48,3.31,69.89],[232.39,23.68,2.13,95.15],[118.6,18.98,4.74,52.22],[179.36,2.22,4.38,62.0],[102.89,43.09,4.88,57.69]],"test_points":[[165.15,24.2,4.6,73.38,73.93,4.55],[188.46,44.07,1.63,87.47,85.15,4.68],[166.61,6.11,1.39,63.03,61.81,4.53],[145.95,35.32,2.86,66.04,66.07,4.48],[288.84,48.85,0.97,57.01,63.63,6.99],[100.56,15.49,4.34,54.84,51.47,5.19],[240.88,47.4,2.43,91.69,88.28,4.61],[186.34,16.29,4.27,80.85,80.78,4.56],[204.51,38.26,2.2,89.61,91.16,4.52],[196.45,40.96,3.16,91.73,90.12,4.54],[260.59,30.02,1.6,77.89,81.25,4.59],[245.7,39.86,4.71,88.01,89.5,4.59],[267.2,28.78,3.54,85.77,79.58,4.62],[282.08,14.27,0.87,56.78,63.05,4.54],[271.89,22.96,1.13,72.59,74.32,4.62],[176.71,6.48,3.09,68.79,67.46,4.44],[292.73,41.62,2.47,62.17,60.91,5.85],[297.16,33.85,0.61,43.25,55.11,5.38],[213.74,40.46,0.94,88.42,90.23,4.66],[191.24,21.43,1.69,89.89,83.54,4.55],[273.26,34.89,4.78,82.05,76.77,4.75],[264.16,8.76,3.95,70.33,70.75,4.7],[256.89,38.84,0.52,70.04,81.29,4.6],[139.34,42.58,4.19,66.6,67.23,4.82],[194.64,3.39,3.9,70.02,71.36,4.6]],"noise_table":[{"Strategy":"RBF (Near-zero alpha=1e-6)","Train_R2":1.0,"Test_R2":0.566,"R2_Gap":0.434,"Test_RMSE":8.6646,"Test_MAE":6.0283,"LML":-88.6721,"CI95_Coverage(%)":100.0,"StdResid_SD":0.8034,"Time(s)":0.5953},{"Strategy":"RBF (Fixed alpha=0.32)","Train_R2":0.9098,"Test_R2":0.717,"R2_Gap":0.1928,"Test_RMSE":6.997,"Test_MAE":4.988,"LML":-67.014,"CI95_Coverage(%)":88.0,"StdResid_SD":1.3143,"Time(s)":0.4709},{"Strategy":"RBF + WhiteKernel (Learned Noise)","Train_R2":0.9512,"Test_R2":0.8557,"R2_Gap":0.0955,"Test_RMSE":4.9961,"Test_MAE":3.664,"LML":-51.2272,"CI95_Coverage(%)":96.0,"StdResid_SD":0.9259,"Time(s)":0.954}],"kernel_table":[{"Kernel":"Matérn 3/2 (ARD)","Train_R2":0.9429,"Test_R2":0.8804,"R2_Gap":0.0625,"Test_RMSE":4.5485,"Test_MAE":3.2517,"LML":-38.6498,"CV_R2_Mean":0.873,"CV_R2_Std":0.0122,"CI95_Cov(%)":92.0,"StdResid_SD":0.9164,"Train_Time(s)":1.7755},{"Kernel":"Matérn 5/2 (ARD)","Train_R2":0.9325,"Test_R2":0.874,"R2_Gap":0.0585,"Test_RMSE":4.6683,"Test_MAE":3.3061,"LML":-38.1282,"CV_R2_Mean":0.8722,"CV_R2_Std":0.013,"CI95_Cov(%)":92.0,"StdResid_SD":0.9495,"Train_Time(s)":1.5635},{"Kernel":"Rational Quadratic (Iso)","Train_R2":0.9534,"Test_R2":0.8649,"R2_Gap":0.0886,"Test_RMSE":4.8349,"Test_MAE":3.5645,"LML":-50.9048,"CV_R2_Mean":0.8651,"CV_R2_Std":0.0392,"CI95_Cov(%)":96.0,"StdResid_SD":0.9155,"Train_Time(s)":1.3121},{"Kernel":"RBF (ARD)","Train_R2":0.9222,"Test_R2":0.8633,"R2_Gap":0.0589,"Test_RMSE":4.8624,"Test_MAE":3.5,"LML":-37.7505,"CV_R2_Mean":0.874,"CV_R2_Std":0.0255,"CI95_Cov(%)":92.0,"StdResid_SD":0.9856,"Train_Time(s)":1.7629},{"Kernel":"RBF (Iso)","Train_R2":0.9512,"Test_R2":0.8557,"R2_Gap":0.0955,"Test_RMSE":4.9961,"Test_MAE":3.664,"LML":-51.2272,"CV_R2_Mean":0.8666,"CV_R2_Std":0.0393,"CI95_Cov(%)":96.0,"StdResid_SD":0.9259,"Train_Time(s)":0.8565},{"Kernel":"Matérn 5/2 (Iso)","Train_R2":0.957,"Test_R2":0.8516,"R2_Gap":0.1054,"Test_RMSE":5.0669,"Test_MAE":3.6772,"LML":-52.1704,"CV_R2_Mean":0.8704,"CV_R2_Std":0.0433,"CI95_Cov(%)":96.0,"StdResid_SD":0.9255,"Train_Time(s)":1.0575},{"Kernel":"Matérn 3/2 (Iso)","Train_R2":0.9661,"Test_R2":0.8358,"R2_Gap":0.1303,"Test_RMSE":5.3301,"Test_MAE":3.8051,"LML":-53.9699,"CV_R2_Mean":0.8638,"CV_R2_Std":0.0525,"CI95_Cov(%)":96.0,"StdResid_SD":0.9255,"Train_Time(s)":0.9233}],"bench_table":[{"Model":"Gradient Boosting","Train_R2":0.9968,"Test_R2":0.8908,"R2_Gap":0.106,"Test_RMSE":4.3461,"Test_MAE":3.4219,"Train_Time(s)":0.0652,"Bayesian_UQ":NaN},{"Model":"SVR (RBF)","Train_R2":0.9633,"Test_R2":0.8871,"R2_Gap":0.0762,"Test_RMSE":4.4196,"Test_MAE":2.986,"Train_Time(s)":0.0015,"Bayesian_UQ":NaN},{"Model":"GPR (Matérn 3/2 (ARD))","Train_R2":0.9429,"Test_R2":0.8804,"R2_Gap":0.0625,"Test_RMSE":4.5485,"Test_MAE":3.2517,"Train_Time(s)":1.7755,"Bayesian_UQ":"Exact Bayesian CI"},{"Model":"GPR (RBF Iso + White)","Train_R2":0.9512,"Test_R2":0.8557,"R2_Gap":0.0955,"Test_RMSE":4.9961,"Test_MAE":3.664,"Train_Time(s)":0.8565,"Bayesian_UQ":"Exact Bayesian CI"},{"Model":"Random Forest","Train_R2":0.9762,"Test_R2":0.8168,"R2_Gap":0.1593,"Test_RMSE":5.6294,"Test_MAE":4.524,"Train_Time(s)":0.2769,"Bayesian_UQ":"Heuristic (Tree Var)"},{"Model":"Linear Regression","Train_R2":0.397,"Test_R2":-0.1833,"R2_Gap":0.5803,"Test_RMSE":14.3075,"Test_MAE":10.6896,"Train_Time(s)":0.0015,"Bayesian_UQ":NaN}],"opt_table":[{"Strategy":"Max Mean (Exploitation)","Temperature(°C)":215.0,"Pressure(bar)":31.62,"Catalyst(wt%)":5.0,"GPR_Mean(%)":95.48,"GPR_Std(%)":4.48,"True_Conversion(%)":93.09},{"Strategy":"UCB (kappa=2.0)","Temperature(°C)":215.0,"Pressure(bar)":31.62,"Catalyst(wt%)":5.0,"GPR_Mean(%)":95.48,"GPR_Std(%)":4.48,"True_Conversion(%)":93.09},{"Strategy":"Expected Improvement (EI)","Temperature(°C)":215.0,"Pressure(bar)":31.62,"Catalyst(wt%)":5.0,"GPR_Mean(%)":95.48,"GPR_Std(%)":4.48,"True_Conversion(%)":93.09},{"Strategy":"Max Uncertainty (Pure Exploration)","Temperature(°C)":300.0,"Pressure(bar)":50.0,"Catalyst(wt%)":0.5,"GPR_Mean(%)":55.83,"GPR_Std(%)":8.65,"True_Conversion(%)":39.32},{"Strategy":"True Physics Optimum","Temperature(°C)":220.0,"Pressure(bar)":50.0,"Catalyst(wt%)":5.0,"GPR_Mean(%)":93.49,"GPR_Std(%)":4.88,"True_Conversion(%)":94.93}]};
+
+// ==================== 共用數學與 Cholesky GPR 引擎 ====================
+function normPdf(z) {
+    return Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+}
+function normCdf(z) {
+    // Abramowitz & Stegun 7.1.26 approximation (max error < 1.5e-7)
+    const sign = z < 0 ? -1 : 1;
+    const x = Math.abs(z) / Math.sqrt(2);
+    const t = 1.0 / (1.0 + 0.3275911 * x);
+    const poly = (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+    const erf = 1.0 - poly * Math.exp(-x * x);
+    return 0.5 * (1.0 + sign * erf);
+}
+
+function choleskyDecomp(A) {
+    const n = A.length;
+    const L = Array.from({ length: n }, () => new Float64Array(n));
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j <= i; j++) {
+            let sum = A[i][j];
+            for (let k = 0; k < j; k++) sum -= L[i][k] * L[j][k];
+            if (i === j) {
+                L[i][j] = Math.sqrt(Math.max(sum, 1e-10));
+            } else {
+                L[i][j] = sum / L[j][j];
+            }
+        }
+    }
+    return L;
+}
+
+function solveLower(L, b) {
+    const n = L.length;
+    const x = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+        let sum = b[i];
+        for (let j = 0; j < i; j++) sum -= L[i][j] * x[j];
+        x[i] = sum / L[i][i];
+    }
+    return x;
+}
+
+function solveUpperT(L, b) {
+    const n = L.length;
+    const x = new Float64Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+        let sum = b[i];
+        for (let j = i + 1; j < n; j++) sum -= L[j][i] * x[j];
+        x[i] = sum / L[i][i];
+    }
+    return x;
+}
+
+function kernel1D(x1, x2, type, l, sf) {
+    const r = Math.abs(x1 - x2);
+    const sf2 = sf * sf;
+    if (type === 'rbf') {
+        return sf2 * Math.exp(-0.5 * (r * r) / (l * l));
+    } else if (type === 'matern32') {
+        const s = Math.sqrt(3) * r / l;
+        return sf2 * (1 + s) * Math.exp(-s);
+    } else if (type === 'matern52') {
+        const s = Math.sqrt(5) * r / l;
+        return sf2 * (1 + s + (s * s) / 3.0) * Math.exp(-s);
+    } else if (type === 'periodic') {
+        const p = 2.0;
+        const s = Math.sin(Math.PI * r / p);
+        return sf2 * Math.exp(-2.0 * (s * s) / (l * l));
+    }
+    return sf2 * Math.exp(-0.5 * (r * r) / (l * l));
+}
+
+function fitPredictGP1D(xs, ys, xGrid, type, l, sf, sn) {
+    const n = xs.length;
+    const m = xGrid.length;
+    const mu = new Float64Array(m);
+    const sd = new Float64Array(m);
+    if (n === 0) {
+        const priorSd = Math.sqrt(sf * sf + sn * sn);
+        for (let i = 0; i < m; i++) { mu[i] = 0; sd[i] = priorSd; }
+        return { mu, sd, lml: NaN, termFit: 0, termComp: 0, termConst: 0, L: null };
+    }
+    const K = Array.from({ length: n }, (_, i) => {
+        const row = new Float64Array(n);
+        for (let j = 0; j < n; j++) {
+            row[j] = kernel1D(xs[i], xs[j], type, l, sf) + (i === j ? sn * sn + 1e-8 : 0);
+        }
+        return row;
+    });
+    const L = choleskyDecomp(K);
+    const vY = solveLower(L, ys);
+    const alpha = solveUpperT(L, vY);
+
+    let yKy = 0, logDet = 0;
+    for (let i = 0; i < n; i++) {
+        yKy += vY[i] * vY[i];
+        logDet += Math.log(L[i][i]);
+    }
+    const termFit = -0.5 * yKy;
+    const termComp = -logDet;
+    const termConst = -0.5 * n * Math.log(2 * Math.PI);
+    const lml = termFit + termComp + termConst;
+
+    const kVec = new Float64Array(n);
+    for (let q = 0; q < m; q++) {
+        for (let i = 0; i < n; i++) kVec[i] = kernel1D(xGrid[q], xs[i], type, l, sf);
+        let meanVal = 0;
+        for (let i = 0; i < n; i++) meanVal += kVec[i] * alpha[i];
+        const v = solveLower(L, kVec);
+        let vNorm2 = 0;
+        for (let i = 0; i < n; i++) vNorm2 += v[i] * v[i];
+        const varVal = Math.max(sf * sf + sn * sn - vNorm2, 1e-9);
+        mu[q] = meanVal;
+        sd[q] = Math.sqrt(varVal);
+    }
+    return { mu, sd, lml, termFit, termComp, termConst, L };
+}
+
+// Deterministic pseudo-random normal for reproducible prior/posterior curves
+function seededNormals(count, seed) {
+    let s = seed >>> 0;
+    const out = new Float64Array(count);
+    for (let i = 0; i < count; i += 2) {
+        s = (1664525 * s + 1013904223) >>> 0;
+        const u1 = Math.max(s / 4294967296, 1e-9);
+        s = (1664525 * s + 1013904223) >>> 0;
+        const u2 = s / 4294967296;
+        const r = Math.sqrt(-2.0 * Math.log(u1));
+        out[i] = r * Math.cos(2 * Math.PI * u2);
+        if (i + 1 < count) out[i + 1] = r * Math.sin(2 * Math.PI * u2);
+    }
+    return out;
+}
+
+function drawPosteriorSamples1D(xs, ys, xSub, type, l, sf, sn, numCurves) {
+    const m = xSub.length;
+    const n = xs.length;
+    let Kpost = Array.from({ length: m }, (_, i) => {
+        const row = new Float64Array(m);
+        for (let j = 0; j < m; j++) row[j] = kernel1D(xSub[i], xSub[j], type, l, sf) + (i === j ? 1e-5 : 0);
+        return row;
+    });
+    const mu = new Float64Array(m);
+    if (n > 0) {
+        const K = Array.from({ length: n }, (_, i) => {
+            const row = new Float64Array(n);
+            for (let j = 0; j < n; j++) row[j] = kernel1D(xs[i], xs[j], type, l, sf) + (i === j ? sn * sn + 1e-7 : 0);
+            return row;
+        });
+        const L = choleskyDecomp(K);
+        const alpha = solveUpperT(L, solveLower(L, ys));
+        const V = [];
+        for (let q = 0; q < m; q++) {
+            const kv = new Float64Array(n);
+            for (let i = 0; i < n; i++) kv[i] = kernel1D(xSub[q], xs[i], type, l, sf);
+            let mv = 0;
+            for (let i = 0; i < n; i++) mv += kv[i] * alpha[i];
+            mu[q] = mv;
+            V.push(solveLower(L, kv));
+        }
+        for (let i = 0; i < m; i++) {
+            for (let j = 0; j <= i; j++) {
+                let dot = 0;
+                for (let k = 0; k < n; k++) dot += V[i][k] * V[j][k];
+                const val = Kpost[i][j] - dot;
+                Kpost[i][j] = val;
+                Kpost[j][i] = val;
+            }
+        }
+    }
+    const Lp = choleskyDecomp(Kpost);
+    const curves = [];
+    for (let c = 0; c < numCurves; c++) {
+        const z = seededNormals(m, 1001 + c * 97);
+        const yCurve = new Float64Array(m);
+        for (let i = 0; i < m; i++) {
+            let s = mu[i];
+            for (let j = 0; j <= i; j++) s += Lp[i][j] * z[j];
+            yCurve[i] = s;
+        }
+        curves.push(yCurve);
+    }
+    return curves;
+}
+
+// Helper: draw rounded capsule label (prevents line/dot overlap)
+function drawPillLabel(ctx, text, x, y, bgColor, textColor, align = 'center') {
+    ctx.save();
+    ctx.font = '700 11px "JetBrains Mono", "Noto Sans TC", sans-serif';
+    const w = ctx.measureText(text).width + 12;
+    const h = 20;
+    let rx = x - w / 2;
+    if (align === 'left') rx = x;
+    if (align === 'right') rx = x - w;
+    const ry = y - h / 2;
+    ctx.fillStyle = bgColor;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx, ry, w, h, 5);
+    else ctx.rect(rx, ry, w, h);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 52, 96, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, rx + w / 2, ry + h / 2);
+    ctx.restore();
+}
+
+// ==================== 全域階段切換 ====================
+let currentStage = 0;
+let showAllMode = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    if (showAllMode) toggleShowAll(false);
+    document.querySelectorAll('.stage-section').forEach((sec, i) => {
+        sec.classList.toggle('hidden', i !== idx);
+    });
+    document.querySelectorAll('#stageTabs button').forEach((btn, i) => {
+        btn.classList.toggle('step-tab-active', i === idx);
+    });
+    if (idx === 0) renderS0();
+    if (idx === 1) renderS1();
+    if (idx === 2) renderS2();
+    if (idx === 3) renderS3();
+    if (idx === 4) renderS4();
+}
+
+function toggleShowAll(force) {
+    showAllMode = typeof force === 'boolean' ? force : !showAllMode;
+    const btn = document.getElementById('toggleAllBtn');
+    if (showAllMode) {
+        btn.textContent = '📑 切換單步模式';
+        document.querySelectorAll('.stage-section').forEach(s => s.classList.remove('hidden'));
+        renderS0(); renderS1(); renderS2(); renderS3(); renderS4();
+    } else {
+        btn.textContent = '📖 展開全部單元';
+        document.querySelectorAll('.stage-section').forEach((s, i) => s.classList.toggle('hidden', i !== currentStage));
+    }
+}
+
+// ==================== STEP 0: 1D 互動點選後驗 ====================
+const s0TrueFn = x => 1.35 * Math.sin(1.25 * x - 0.4) + 0.45 * Math.cos(2.3 * x) - 0.12 * (x - 2.5) * (x - 2.5) + 0.55;
+let s0Points = [];
+
+function s0Reset() {
+    const xs = [0.6, 1.3, 2.0, 2.7, 3.5, 4.1];
+    const noise = [0.08, -0.10, 0.06, -0.09, 0.11, -0.07];
+    s0Points = xs.map((x, i) => ({ x, y: s0TrueFn(x) + noise[i] }));
+    renderS0();
+}
+function s0AddOutlier() {
+    s0Points.push({ x: 2.35, y: -1.15 });
+    renderS0();
+}
+function s0Clear() {
+    s0Points = [];
+    renderS0();
+}
+
+function renderS0() {
+    const canvas = document.getElementById('canvasS0');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const pad = { l: 52, r: 22, t: 24, b: 40 };
+    const xMin = 0, xMax = 6.0, yMin = -2.2, yMax = 2.6;
+    const toX = x => pad.l + (x - xMin) / (xMax - xMin) * (W - pad.l - pad.r);
+    const toY = y => H - pad.b - (y - yMin) / (yMax - yMin) * (H - pad.t - pad.b);
+
+    const kType = document.getElementById('s0Kernel').value;
+    const l = parseFloat(document.getElementById('s0SliderL').value);
+    const sf = parseFloat(document.getElementById('s0SliderSf').value);
+    const sn = parseFloat(document.getElementById('s0SliderSn').value);
+    document.getElementById('s0ValL').textContent = l.toFixed(2);
+    document.getElementById('s0ValSf').textContent = sf.toFixed(2);
+    document.getElementById('s0ValSn').textContent = sn.toFixed(2);
+
+    const showTrue = document.getElementById('s0ShowTrue').checked;
+    const showSamples = document.getElementById('s0ShowSamples').checked;
+    const showExtrap = document.getElementById('s0ShowExtrap').checked;
+
+    const Ngrid = 180;
+    const xGrid = Array.from({ length: Ngrid }, (_, i) => xMin + (xMax - xMin) * i / (Ngrid - 1));
+    const xs = s0Points.map(p => p.x);
+    const ys = s0Points.map(p => p.y);
+    const res = fitPredictGP1D(xs, ys, xGrid, kType, l, sf, sn);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Extrapolation shade (x > 4.5)
+    if (showExtrap) {
+        const exX = toX(4.5);
+        ctx.fillStyle = 'rgba(254, 226, 226, 0.55)';
+        ctx.fillRect(exX, pad.t, W - pad.r - exX, H - pad.t - pad.b);
+        ctx.strokeStyle = '#dc2626';
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(exX, pad.t); ctx.lineTo(exX, H - pad.b); ctx.stroke();
+        ctx.setLineDash([]);
+        drawPillLabel(ctx, '外推警戒區 (x > 4.5)', (exX + W - pad.r) / 2, pad.t + 16, 'rgba(254,242,242,0.95)', '#b91c1c');
+    }
+
+    // Grid
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= 6; x += 1) {
+        ctx.beginPath(); ctx.moveTo(toX(x), pad.t); ctx.lineTo(toX(x), H - pad.b); ctx.stroke();
+    }
+    for (let y = -2; y <= 2; y += 1) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(y)); ctx.lineTo(W - pad.r, toY(y)); ctx.stroke();
+    }
+
+    // 95% CI band
+    ctx.fillStyle = 'rgba(54, 134, 201, 0.22)';
+    ctx.beginPath();
+    for (let i = 0; i < Ngrid; i++) {
+        const px = toX(xGrid[i]), py = toY(res.mu[i] + 1.96 * res.sd[i]);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    for (let i = Ngrid - 1; i >= 0; i--) {
+        ctx.lineTo(toX(xGrid[i]), toY(res.mu[i] - 1.96 * res.sd[i]));
+    }
+    ctx.closePath(); ctx.fill();
+
+    // Posterior sample curves
+    if (showSamples) {
+        const xSub = Array.from({ length: 65 }, (_, i) => xMin + (xMax - xMin) * i / 64);
+        const curves = drawPosteriorSamples1D(xs, ys, xSub, kType, l, sf, sn, 3);
+        const sColors = ['rgba(14,165,233,0.55)', 'rgba(245,158,11,0.55)', 'rgba(139,92,246,0.55)'];
+        curves.forEach((cy, ci) => {
+            ctx.strokeStyle = sColors[ci];
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let i = 0; i < xSub.length; i++) {
+                const px = toX(xSub[i]), py = toY(cy[i]);
+                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        });
+    }
+
+    // True curve
+    if (showTrue) {
+        ctx.strokeStyle = '#16a34a';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let i = 0; i < Ngrid; i++) {
+            const px = toX(xGrid[i]), py = toY(s0TrueFn(xGrid[i]));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    // Posterior mean
+    ctx.strokeStyle = '#0f3460';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < Ngrid; i++) {
+        const px = toX(xGrid[i]), py = toY(res.mu[i]);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Data points
+    s0Points.forEach(p => {
+        ctx.fillStyle = '#e11d48';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(toX(p.x), toY(p.y), 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    // Axes & Labels
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 11px "Inter", sans-serif';
+    ctx.textAlign = 'center';
+    for (let x = 0; x <= 6; x += 1) ctx.fillText(x.toFixed(1), toX(x), H - pad.b + 16);
+    ctx.fillText('Normalized Reaction Input x (Click Canvas to Add Data Point)', (pad.l + W - pad.r) / 2, H - 7);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let y = -2; y <= 2; y += 1) ctx.fillText(y.toFixed(1), pad.l - 8, toY(y));
+
+    // KPIs
+    const idxIn = Math.round(2.4 / 6.0 * (Ngrid - 1));
+    const idxOut = Math.round(5.6 / 6.0 * (Ngrid - 1));
+    document.getElementById('s0KpiN').textContent = s0Points.length;
+    document.getElementById('s0KpiLml').textContent = isNaN(res.lml) ? '先驗' : res.lml.toFixed(2);
+    document.getElementById('s0KpiSin').textContent = res.sd[idxIn].toFixed(2);
+    document.getElementById('s0KpiSout').textContent = res.sd[idxOut].toFixed(2);
+}
+
+// ==================== STEP 1: 核函數與 LML 奧卡姆剃刀 ====================
+const s1DemoX = [0.4, 0.9, 1.4, 1.9, 2.4, 2.9, 3.4, 3.9, 4.4, 4.9];
+const s1DemoY = [0.22, 0.85, 1.42, 1.68, 1.32, 0.55, -0.21, -0.58, -0.35, 0.12];
+
+function s1AutoOptimal() {
+    const kType = document.getElementById('s1Kernel').value;
+    const sn = parseFloat(document.getElementById('s1SliderSn').value);
+    let bestL = 0.85, bestLml = -1e9;
+    for (let l = 0.15; l <= 3.001; l += 0.05) {
+        const r = fitPredictGP1D(s1DemoX, s1DemoY, [0], kType, l, 1.1, sn);
+        if (r.lml > bestLml) { bestLml = r.lml; bestL = l; }
+    }
+    document.getElementById('s1SliderL').value = bestL.toFixed(2);
+    renderS1();
+}
+
+function renderS1() {
+    const kType = document.getElementById('s1Kernel').value;
+    const lCur = parseFloat(document.getElementById('s1SliderL').value);
+    const sn = parseFloat(document.getElementById('s1SliderSn').value);
+    document.getElementById('s1ValL').textContent = lCur.toFixed(2);
+    document.getElementById('s1ValSn').textContent = sn.toFixed(2);
+
+    // Left Canvas: k(r) + 3 prior samples
+    const c1 = document.getElementById('canvasS1Kernel');
+    const ctx1 = c1.getContext('2d');
+    const W = c1.width, H = c1.height;
+    const pad = { l: 48, r: 18, t: 24, b: 36 };
+    ctx1.clearRect(0, 0, W, H);
+    ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, W, H);
+
+    // Split vertically: top half k(x, 0), bottom half prior draws
+    const midY = 148;
+    const toX = x => pad.l + (x + 2.5) / 5.0 * (W - pad.l - pad.r);
+    const toYk = v => midY - 12 - v * 105;
+    const toYp = v => H - pad.b - ((v + 2.5) / 5.0) * (H - pad.b - midY - 18);
+
+    // Top: k(x,0)
+    ctx1.strokeStyle = '#e2e8f0';
+    ctx1.strokeRect(pad.l, pad.t, W - pad.l - pad.r, midY - pad.t - 10);
+    ctx1.strokeStyle = '#0f3460'; ctx1.lineWidth = 2.6;
+    ctx1.beginPath();
+    for (let i = 0; i <= 120; i++) {
+        const x = -2.5 + 5.0 * i / 120;
+        const val = kernel1D(x, 0, kType, lCur, 1.0);
+        if (i === 0) ctx1.moveTo(toX(x), toYk(val)); else ctx1.lineTo(toX(x), toYk(val));
+    }
+    ctx1.stroke();
+    drawPillLabel(ctx1, `相關函數 k(x, 0) | ℓ = ${lCur.toFixed(2)}`, W / 2 + 20, pad.t + 14, 'rgba(239,246,255,0.95)', '#1e3a8a');
+
+    // Bottom: 3 prior random curves
+    ctx1.strokeStyle = '#e2e8f0';
+    ctx1.strokeRect(pad.l, midY + 8, W - pad.l - pad.r, H - pad.b - midY - 8);
+    const xSub = Array.from({ length: 65 }, (_, i) => -2.5 + 5.0 * i / 64);
+    const curves = drawPosteriorSamples1D([], [], xSub, kType, lCur, 1.0, 0.001, 3);
+    const cols = ['#2563eb', '#ea580c', '#059669'];
+    curves.forEach((cy, ci) => {
+        ctx1.strokeStyle = cols[ci]; ctx1.lineWidth = 1.9;
+        ctx1.beginPath();
+        for (let i = 0; i < xSub.length; i++) {
+            const px = toX(xSub[i]), py = Math.max(midY + 10, Math.min(H - pad.b - 2, toYp(cy[i])));
+            if (i === 0) ctx1.moveTo(px, py); else ctx1.lineTo(px, py);
+        }
+        ctx1.stroke();
+    });
+    drawPillLabel(ctx1, '先驗隨機取樣曲線 (Prior Draws)', W / 2 + 20, midY + 22, 'rgba(240,253,244,0.95)', '#166534');
+    ctx1.fillStyle = '#475569'; ctx1.font = '600 11px "Inter", sans-serif'; ctx1.textAlign = 'center';
+    ctx1.fillText('Distance / Input x  (−2.5 to +2.5)', (pad.l + W - pad.r) / 2, H - 10);
+
+    // Right Canvas: LML decomposition curve over l in [0.15, 3.0]
+    const c2 = document.getElementById('canvasS1Lml');
+    const ctx2 = c2.getContext('2d');
+    ctx2.clearRect(0, 0, W, H);
+    ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, W, H);
+
+    const ls = [], fits = [], comps = [], totals = [];
+    let optL = 0.15, optTot = -1e9;
+    for (let i = 0; i <= 57; i++) {
+        const lv = 0.15 + 0.05 * i;
+        const r = fitPredictGP1D(s1DemoX, s1DemoY, [0], kType, lv, 1.1, sn);
+        ls.push(lv); fits.push(r.termFit); comps.push(r.termComp); totals.push(r.lml);
+        if (r.lml > optTot) { optTot = r.lml; optL = lv; }
+    }
+    const yLo = -30, yHi = 8;
+    const toXl = lv => pad.l + (lv - 0.15) / (3.0 - 0.15) * (W - pad.l - pad.r);
+    const toYl = v => H - pad.b - (Math.max(yLo, Math.min(yHi, v)) - yLo) / (yHi - yLo) * (H - pad.t - pad.b);
+
+    // Grid
+    ctx2.strokeStyle = '#e2e8f0'; ctx2.lineWidth = 1;
+    for (let y = -25; y <= 5; y += 5) {
+        ctx2.beginPath(); ctx2.moveTo(pad.l, toYl(y)); ctx2.lineTo(W - pad.r, toYl(y)); ctx2.stroke();
+    }
+
+    const drawLine = (arr, color, lw, dash = []) => {
+        ctx2.strokeStyle = color; ctx2.lineWidth = lw; ctx2.setLineDash(dash);
+        ctx2.beginPath();
+        arr.forEach((v, i) => {
+            const px = toXl(ls[i]), py = toYl(v);
+            if (i === 0) ctx2.moveTo(px, py); else ctx2.lineTo(px, py);
+        });
+        ctx2.stroke(); ctx2.setLineDash([]);
+    };
+    drawLine(fits, '#0284c7', 2.0, [5, 3]);
+    drawLine(comps, '#d97706', 2.0, [5, 3]);
+    drawLine(totals, '#059669', 3.0, []);
+
+    // Optimal peak marker
+    ctx2.fillStyle = '#059669';
+    ctx2.beginPath(); ctx2.arc(toXl(optL), toYl(optTot), 5.5, 0, Math.PI * 2); ctx2.fill();
+
+    // Current l vertical cursor
+    const curRes = fitPredictGP1D(s1DemoX, s1DemoY, [0], kType, lCur, 1.1, sn);
+    ctx2.strokeStyle = '#7c3aed'; ctx2.lineWidth = 2; ctx2.setLineDash([4, 3]);
+    ctx2.beginPath(); ctx2.moveTo(toXl(lCur), pad.t); ctx2.lineTo(toXl(lCur), H - pad.b); ctx2.stroke();
+    ctx2.setLineDash([]);
+    ctx2.fillStyle = '#7c3aed';
+    ctx2.beginPath(); ctx2.arc(toXl(lCur), toYl(curRes.lml), 6, 0, Math.PI * 2); ctx2.fill();
+
+    ctx2.strokeStyle = '#475569'; ctx2.lineWidth = 1.4;
+    ctx2.strokeRect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b);
+    ctx2.fillStyle = '#334155'; ctx2.font = '600 11px "Inter", sans-serif';
+    ctx2.textAlign = 'center';
+    [0.5, 1.0, 1.5, 2.0, 2.5, 3.0].forEach(v => ctx2.fillText(v.toFixed(1), toXl(v), H - pad.b + 15));
+    ctx2.fillText('Length Scale ℓ  (Green: Total LML | Blue: Fit | Amber: Complexity)', (pad.l + W - pad.r) / 2, H - 6);
+    ctx2.textAlign = 'right'; ctx2.textBaseline = 'middle';
+    [-25, -15, -5, 5].forEach(v => ctx2.fillText(String(v), pad.l - 6, toYl(v)));
+
+    // Update formula board
+    document.getElementById('s1TermFit').textContent = curRes.termFit.toFixed(2);
+    document.getElementById('s1TermComp').textContent = (curRes.termComp >= 0 ? '+' : '') + curRes.termComp.toFixed(2);
+    document.getElementById('s1TermConst').textContent = curRes.termConst.toFixed(2);
+    document.getElementById('s1TermTotal').textContent = curRes.lml.toFixed(2);
+
+    const diffOpt = Math.abs(lCur - optL);
+    let msg = `最佳奧卡姆平衡點位於 ℓ* = ${optL.toFixed(2)}（最高 LML = ${optTot.toFixed(2)}）。`;
+    if (lCur < optL - 0.25) msg += ' 目前 ℓ 過短：資料擬合項雖高，但「複雜度懲罰項」劇烈惡化 → 過擬合！';
+    else if (lCur > optL + 0.35) msg += ' 目前 ℓ 過長：模型過於簡化，導致「資料擬合項」崩跌 → 欠擬合！';
+    else if (diffOpt <= 0.12) msg += ' 🎯 已落入 LML 最大峰區間！完美兼顧擬合度與簡潔度。';
+    document.getElementById('s1Note').textContent = msg;
+}
+
+// ==================== STEP 2: 貝葉斯優化步進演繹 ====================
+const s2TrueConv = T => {
+    const tNorm = (T - 100) / 200;
+    const pNorm = (35 - 1) / 49;
+    const te = 36 * Math.exp(-((T - 220) ** 2) / 5000);
+    const pe = 23 * (1 - Math.exp(-0.1 * 35));
+    const ce = 26 * (1 - Math.exp(-1.5 * 3.5));
+    const inter = 3.5 * tNorm * pNorm;
+    const deact = -12 * Math.max(0, T - 275) ** 2 / 400;
+    return Math.max(0, Math.min(100, te + pe + ce + inter + deact + 8));
+};
+let s2History = [];
+let s2Timer = null;
+
+function s2Reset() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2AutoBtn').textContent = '⚡ 自動播放'; }
+    s2History = [
+        { T: 115, y: s2TrueConv(115) },
+        { T: 165, y: s2TrueConv(165) },
+        { T: 285, y: s2TrueConv(285) },
+    ];
+    renderS2();
+}
+function s2StepBack() {
+    if (s2History.length > 3) { s2History.pop(); renderS2(); }
+}
+function s2ComputeNext() {
+    const mode = document.getElementById('s2AcqMode').value;
+    const kappa = parseFloat(document.getElementById('s2SliderK').value);
+    const Tgrid = Array.from({ length: 101 }, (_, i) => 100 + 2 * i);
+    const xs = s2History.map(p => (p.T - 200) / 58.0);
+    const ys = s2History.map(p => (p.y - 72.0) / 14.5);
+    const xGrid = Tgrid.map(T => (T - 200) / 58.0);
+    const gp = fitPredictGP1D(xs, ys, xGrid, 'matern32', 1.35, 1.35, 0.14);
+    const mu = gp.mu.map(v => v * 14.5 + 72.0);
+    const sd = gp.sd.map(v => v * 14.5);
+    const yBest = Math.max(...s2History.map(p => p.y));
+    const acq = new Float64Array(Tgrid.length);
+    for (let i = 0; i < Tgrid.length; i++) {
+        if (mode === 'ucb') acq[i] = mu[i] + kappa * sd[i];
+        else if (mode === 'std') acq[i] = sd[i];
+        else {
+            const imp = mu[i] - yBest - 0.3;
+            const z = imp / Math.max(sd[i], 1e-6);
+            acq[i] = Math.max(0, imp * normCdf(z) + sd[i] * normPdf(z));
+        }
+    }
+    let bestIdx = 0;
+    for (let i = 1; i < acq.length; i++) if (acq[i] > acq[bestIdx]) bestIdx = i;
+    return { Tgrid, mu, sd, acq, bestIdx, nextT: Tgrid[bestIdx] };
+}
+function s2StepNext() {
+    if (s2History.length >= 15) return;
+    const info = s2ComputeNext();
+    const yNew = s2TrueConv(info.nextT);
+    s2History.push({ T: info.nextT, y: yNew });
+    renderS2();
+}
+function s2ToggleAuto() {
+    const btn = document.getElementById('s2AutoBtn');
+    if (s2Timer) {
+        clearInterval(s2Timer); s2Timer = null; btn.textContent = '⚡ 自動播放';
+    } else {
+        btn.textContent = '⏸ 暫停播放';
+        s2Timer = setInterval(() => {
+            if (s2History.length >= 12) { s2ToggleAuto(); return; }
+            s2StepNext();
+        }, 700);
+    }
+}
+
+function renderS2() {
+    const kappa = parseFloat(document.getElementById('s2SliderK').value);
+    document.getElementById('s2ValK').textContent = kappa.toFixed(1);
+    const info = s2ComputeNext();
+    const { Tgrid, mu, sd, acq, bestIdx, nextT } = info;
+    const showTruth = document.getElementById('s2ShowTruth').checked;
+    const mode = document.getElementById('s2AcqMode').value;
+
+    // Top Canvas: Posterior
+    const c1 = document.getElementById('canvasS2Top');
+    const ctx1 = c1.getContext('2d');
+    const W = c1.width, H1 = c1.height;
+    const pad = { l: 52, r: 20, t: 22, b: 32 };
+    const toX = T => pad.l + (T - 100) / 200 * (W - pad.l - pad.r);
+    const toY = v => H1 - pad.b - (v - 30) / 85 * (H1 - pad.t - pad.b);
+
+    ctx1.clearRect(0, 0, W, H1);
+    ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, W, H1);
+    ctx1.strokeStyle = '#e2e8f0'; ctx1.lineWidth = 1;
+    [40, 60, 80, 100].forEach(y => { ctx1.beginPath(); ctx1.moveTo(pad.l, toY(y)); ctx1.lineTo(W - pad.r, toY(y)); ctx1.stroke(); });
+
+    // 95% CI
+    ctx1.fillStyle = 'rgba(54, 134, 201, 0.22)';
+    ctx1.beginPath();
+    for (let i = 0; i < Tgrid.length; i++) {
+        const px = toX(Tgrid[i]), py = toY(Math.min(115, mu[i] + 1.96 * sd[i]));
+        if (i === 0) ctx1.moveTo(px, py); else ctx1.lineTo(px, py);
+    }
+    for (let i = Tgrid.length - 1; i >= 0; i--) ctx1.lineTo(toX(Tgrid[i]), toY(Math.max(30, mu[i] - 1.96 * sd[i])));
+    ctx1.closePath(); ctx1.fill();
+
+    if (showTruth) {
+        ctx1.strokeStyle = '#16a34a'; ctx1.lineWidth = 2; ctx1.setLineDash([6, 4]);
+        ctx1.beginPath();
+        Tgrid.forEach((T, i) => {
+            if (i === 0) ctx1.moveTo(toX(T), toY(s2TrueConv(T))); else ctx1.lineTo(toX(T), toY(s2TrueConv(T)));
+        });
+        ctx1.stroke(); ctx1.setLineDash([]);
+    }
+    ctx1.strokeStyle = '#0f3460'; ctx1.lineWidth = 2.8;
+    ctx1.beginPath();
+    Tgrid.forEach((T, i) => { if (i === 0) ctx1.moveTo(toX(T), toY(mu[i])); else ctx1.lineTo(toX(T), toY(mu[i])); });
+    ctx1.stroke();
+
+    // Next query line
+    ctx1.strokeStyle = '#ea580c'; ctx1.lineWidth = 2; ctx1.setLineDash([4, 3]);
+    ctx1.beginPath(); ctx1.moveTo(toX(nextT), pad.t); ctx1.lineTo(toX(nextT), H1 - pad.b); ctx1.stroke();
+    ctx1.setLineDash([]);
+
+    // Points
+    s2History.forEach((p, idx) => {
+        ctx1.fillStyle = idx < 3 ? '#64748b' : '#e11d48';
+        ctx1.strokeStyle = '#ffffff'; ctx1.lineWidth = 2;
+        ctx1.beginPath(); ctx1.arc(toX(p.T), toY(p.y), idx === s2History.length - 1 ? 7 : 5.5, 0, Math.PI * 2);
+        ctx1.fill(); ctx1.stroke();
+    });
+    drawPillLabel(ctx1, `下輪推薦: ${nextT}°C`, Math.max(pad.l + 65, Math.min(W - pad.r - 65, toX(nextT))), pad.t + 14, 'rgba(255,247,237,0.95)', '#c2410c');
+
+    ctx1.strokeStyle = '#475569'; ctx1.lineWidth = 1.4;
+    ctx1.strokeRect(pad.l, pad.t, W - pad.l - pad.r, H1 - pad.t - pad.b);
+    ctx1.fillStyle = '#334155'; ctx1.font = '600 11px "Inter", sans-serif';
+    ctx1.textAlign = 'right'; ctx1.textBaseline = 'middle';
+    [40, 60, 80, 100].forEach(y => ctx1.fillText(y + '%', pad.l - 6, toY(y)));
+
+    // Bottom Canvas: Acquisition Function
+    const c2 = document.getElementById('canvasS2Bot');
+    const ctx2 = c2.getContext('2d');
+    const H2 = c2.height;
+    const pad2 = { l: 52, r: 20, t: 22, b: 32 };
+    const aMin = Math.min(...acq), aMax = Math.max(...acq, aMin + 1e-4);
+    const toYa = v => H2 - pad2.b - (v - aMin) / (aMax - aMin) * (H2 - pad2.t - pad2.b - 6);
+
+    ctx2.clearRect(0, 0, W, H2);
+    ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, W, H2);
+    ctx2.fillStyle = 'rgba(234, 88, 12, 0.16)';
+    ctx2.beginPath();
+    ctx2.moveTo(toX(Tgrid[0]), H2 - pad2.b);
+    Tgrid.forEach((T, i) => ctx2.lineTo(toX(T), toYa(acq[i])));
+    ctx2.lineTo(toX(Tgrid[Tgrid.length - 1]), H2 - pad2.b);
+    ctx2.closePath(); ctx2.fill();
+
+    ctx2.strokeStyle = '#ea580c'; ctx2.lineWidth = 2.4;
+    ctx2.beginPath();
+    Tgrid.forEach((T, i) => { if (i === 0) ctx2.moveTo(toX(T), toYa(acq[i])); else ctx2.lineTo(toX(T), toYa(acq[i])); });
+    ctx2.stroke();
+
+    ctx2.fillStyle = '#16a34a'; ctx2.strokeStyle = '#0f3460'; ctx2.lineWidth = 1.8;
+    ctx2.beginPath(); ctx2.arc(toX(nextT), toYa(acq[bestIdx]), 6.5, 0, Math.PI * 2); ctx2.fill(); ctx2.stroke();
+
+    ctx2.strokeStyle = '#475569'; ctx2.lineWidth = 1.4;
+    ctx2.strokeRect(pad2.l, pad2.t, W - pad2.l - pad2.r, H2 - pad2.t - pad2.b);
+    ctx2.fillStyle = '#334155'; ctx2.font = '600 11px "Inter", sans-serif'; ctx2.textAlign = 'center';
+    [100, 150, 200, 250, 300].forEach(T => ctx2.fillText(T + '°C', toX(T), H2 - pad2.b + 14));
+    const modeLbl = mode === 'ucb' ? `Acquisition: UCB (κ=${kappa.toFixed(1)})` : (mode === 'ei' ? 'Acquisition: Expected Improvement (EI)' : 'Acquisition: Pure Exploration (Max σ)');
+    drawPillLabel(ctx2, modeLbl, pad2.l + 140, pad2.t + 12, 'rgba(255,247,237,0.95)', '#9a3412');
+
+    // KPIs & Log
+    const bestObs = Math.max(...s2History.map(p => p.y));
+    document.getElementById('s2KpiIter').textContent = s2History.length;
+    document.getElementById('s2KpiBest').textContent = bestObs.toFixed(1) + '%';
+    document.getElementById('s2KpiNextT').textContent = nextT + '°C';
+    document.getElementById('s2KpiCost').textContent = `NT$ ${s2History.length}萬`;
+    document.getElementById('s2Log').innerHTML = s2History.map((p, i) =>
+        `<div class="flex justify-between ${i >= 3 ? 'text-emerald-700 font-bold' : 'text-slate-500'}"><span>#${i + 1} (${i < 3 ? '初始' : 'BO推薦'})</span><span>T=${p.T}°C → ${p.y.toFixed(2)}%</span></div>`
+    ).reverse().join('');
+}
+
+// ==================== STEP 3: 雜訊與 ARD 實測實驗室 ====================
+let s3ActiveTab = 'noise';
+
+function s3SelectTab(tab) {
+    s3ActiveTab = tab;
+    const map = { noise: 's3BtnNoise', kernel: 's3BtnKernel', bench: 's3BtnBench' };
+    Object.entries(map).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (k === tab) { el.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white'; }
+        else { el.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300'; }
+    });
+    renderS3();
+}
+
+function renderS3() {
+    const cMain = document.getElementById('canvasS3Main');
+    const ctx = cMain.getContext('2d');
+    const W = cMain.width, H = cMain.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    let rows = [], labels = [], vals = [], colors = [], xMin = 0, xMax = 1, unit = '', title = '';
+    const tbl = document.getElementById('s3Table');
+
+    if (s3ActiveTab === 'noise') {
+        rows = GPR_DATA.noise_table;
+        title = '雜訊建模策略實測 Test R² 對照（同一組 75/25 切分 · 理論標準化雜訊 = 0.0581）';
+        labels = ['alpha = 1e-6 (無雜訊)', 'alpha = 0.32 (固定)', 'RBF + WhiteKernel ★'];
+        vals = rows.map(r => r.Test_R2);
+        colors = ['#e11d48', '#f59e0b', '#059669'];
+        xMin = 0.4; xMax = 0.96; unit = '';
+        tbl.innerHTML = `<thead class="bg-[#0F3460] text-white"><tr><th class="p-2.5">雜訊策略</th><th class="p-2.5 text-center">Train R²</th><th class="p-2.5 text-center">Test R²</th><th class="p-2.5 text-center">泛化差 ΔR²</th><th class="p-2.5 text-center">RMSE (%)</th><th class="p-2.5 text-center">LML</th><th class="p-2.5 text-center">95% CI</th><th class="p-2.5 text-center">殘差 SD</th></tr></thead><tbody>`
+            + rows.map((r, i) => `<tr class="${i === 2 ? 'bg-emerald-50 font-bold text-emerald-900' : 'border-t'}"><td class="p-2.5">${r.Strategy}</td><td class="p-2.5 text-center font-mono-code">${r.Train_R2.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.Test_R2.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.R2_Gap.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.Test_RMSE.toFixed(2)}%</td><td class="p-2.5 text-center font-mono-code">${r.LML.toFixed(2)}</td><td class="p-2.5 text-center font-mono-code">${r['CI95_Coverage(%)'].toFixed(1)}%</td><td class="p-2.5 text-center font-mono-code">${r.StdResid_SD.toFixed(3)}</td></tr>`).join('') + '</tbody>';
+    } else if (s3ActiveTab === 'kernel') {
+        rows = GPR_DATA.kernel_table;
+        title = '7 種核函數 Test R² 比較（深藍：ARD 各向異性核 ｜ 淺藍：Isotropic 各向同性核）';
+        labels = rows.map(r => r.Kernel);
+        vals = rows.map(r => r.Test_R2);
+        colors = rows.map(r => r.Kernel.includes('ARD') ? '#0f3460' : '#60a5fa');
+        xMin = 0.78; xMax = 0.91; unit = '';
+        tbl.innerHTML = `<thead class="bg-[#0F3460] text-white"><tr><th class="p-2.5">核函數 (+ WhiteKernel)</th><th class="p-2.5 text-center">Train R²</th><th class="p-2.5 text-center">Test R²</th><th class="p-2.5 text-center">RMSE (%)</th><th class="p-2.5 text-center">LML</th><th class="p-2.5 text-center">5-Fold CV R²</th><th class="p-2.5 text-center">95% CI</th></tr></thead><tbody>`
+            + rows.map((r, i) => `<tr class="${i === 0 ? 'bg-emerald-50 font-bold text-emerald-900' : 'border-t'}"><td class="p-2.5">${r.Kernel}</td><td class="p-2.5 text-center font-mono-code">${r.Train_R2.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.Test_R2.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.Test_RMSE.toFixed(3)}%</td><td class="p-2.5 text-center font-mono-code">${r.LML.toFixed(2)}</td><td class="p-2.5 text-center font-mono-code">${r.CV_R2_Mean.toFixed(4)} ± ${r.CV_R2_Std.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r['CI95_Cov(%)'].toFixed(1)}%</td></tr>`).join('') + '</tbody>';
+    } else {
+        rows = GPR_DATA.bench_table;
+        title = '六種回歸模型 Test RMSE (%) 實測比較（越低越好 · 深藍為 GPR 系列）';
+        labels = rows.map(r => r.Model);
+        vals = rows.map(r => r.Test_RMSE);
+        colors = rows.map(r => r.Model.includes('GPR') ? '#0f3460' : '#94a3b8');
+        xMin = 0; xMax = 16.5; unit = '%';
+        tbl.innerHTML = `<thead class="bg-[#0F3460] text-white"><tr><th class="p-2.5">回歸模型</th><th class="p-2.5 text-center">Train R²</th><th class="p-2.5 text-center">Test R²</th><th class="p-2.5 text-center">泛化差 ΔR²</th><th class="p-2.5 text-center">Test RMSE</th><th class="p-2.5 text-center">Test MAE</th><th class="p-2.5 text-center">貝葉斯 UQ</th></tr></thead><tbody>`
+            + rows.map(r => `<tr class="${r.Model.includes('Matérn') ? 'bg-emerald-50 font-bold text-emerald-900' : 'border-t'}"><td class="p-2.5">${r.Model}</td><td class="p-2.5 text-center font-mono-code">${r.Train_R2.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.Test_R2.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.R2_Gap.toFixed(4)}</td><td class="p-2.5 text-center font-mono-code">${r.Test_RMSE.toFixed(2)}%</td><td class="p-2.5 text-center font-mono-code">${r.Test_MAE.toFixed(2)}%</td><td class="p-2.5 text-center">${r.Bayesian_UQ}</td></tr>`).join('') + '</tbody>';
+    }
+
+    document.getElementById('s3ChartTitle').textContent = title;
+    const pad = { l: 175, r: 58, t: 20, b: 30 };
+    const barH = Math.min(34, (H - pad.t - pad.b) / labels.length - 10);
+    const step = (H - pad.t - pad.b) / labels.length;
+
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) {
+        const gx = pad.l + k / 4 * (W - pad.l - pad.r);
+        ctx.beginPath(); ctx.moveTo(gx, pad.t); ctx.lineTo(gx, H - pad.b); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '600 10.5px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+        const gv = xMin + k / 4 * (xMax - xMin);
+        ctx.fillText(gv.toFixed(unit ? 1 : 2) + unit, gx, H - 10);
+    }
+
+    labels.forEach((lbl, i) => {
+        const cy = pad.t + step * i + step / 2;
+        const frac = Math.max(0.02, Math.min(1, (vals[i] - xMin) / (xMax - xMin)));
+        const bw = frac * (W - pad.l - pad.r);
+        ctx.fillStyle = colors[i];
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(pad.l, cy - barH / 2, bw, barH, 4);
+        else ctx.rect(pad.l, cy - barH / 2, bw, barH);
+        ctx.fill();
+        ctx.fillStyle = '#1e293b'; ctx.font = '700 11.5px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, pad.l - 10, cy);
+        ctx.textAlign = 'left'; ctx.font = '700 11.5px "JetBrains Mono", monospace';
+        ctx.fillText(vals[i].toFixed(unit ? 2 : 4) + unit, pad.l + bw + 6, cy);
+    });
+
+    // Right Canvas: Best Model Test Parity Plot (N=25)
+    const cP = document.getElementById('canvasS3Parity');
+    const ctxP = cP.getContext('2d');
+    const Wp = cP.width, Hp = cP.height;
+    const pp = { l: 48, r: 18, t: 22, b: 36 };
+    const toPx = v => pp.l + (v - 38) / 62 * (Wp - pp.l - pp.r);
+    const toPy = v => Hp - pp.b - (v - 38) / 62 * (Hp - pp.t - pp.b);
+    ctxP.clearRect(0, 0, Wp, Hp);
+    ctxP.fillStyle = '#ffffff'; ctxP.fillRect(0, 0, Wp, Hp);
+    ctxP.strokeStyle = '#e2e8f0';
+    [40, 55, 70, 85, 100].forEach(v => {
+        ctxP.beginPath(); ctxP.moveTo(toPx(v), pp.t); ctxP.lineTo(toPx(v), Hp - pp.b); ctxP.stroke();
+        ctxP.beginPath(); ctxP.moveTo(pp.l, toPy(v)); ctxP.lineTo(Wp - pp.r, toPy(v)); ctxP.stroke();
+    });
+    // Diagonal
+    ctxP.strokeStyle = '#dc2626'; ctxP.lineWidth = 2; ctxP.setLineDash([6, 4]);
+    ctxP.beginPath(); ctxP.moveTo(toPx(38), toPy(38)); ctxP.lineTo(toPx(100), toPy(100)); ctxP.stroke();
+    ctxP.setLineDash([]);
+
+    GPR_DATA.test_points.forEach(pt => {
+        const yAct = pt[3], yPred = pt[4], ySd = pt[5];
+        const inCi = Math.abs(yAct - yPred) <= 1.96 * ySd;
+        ctxP.strokeStyle = inCi ? 'rgba(100,116,139,0.55)' : 'rgba(225,29,72,0.85)';
+        ctxP.lineWidth = 1.6;
+        ctxP.beginPath(); ctxP.moveTo(toPx(yAct), toPy(yPred - 1.96 * ySd)); ctxP.lineTo(toPx(yAct), toPy(yPred + 1.96 * ySd)); ctxP.stroke();
+        ctxP.fillStyle = inCi ? '#f2994a' : '#e11d48';
+        ctxP.strokeStyle = '#0f3460'; ctxP.lineWidth = 1.2;
+        ctxP.beginPath(); ctxP.arc(toPx(yAct), toPy(yPred), 5, 0, Math.PI * 2); ctxP.fill(); ctxP.stroke();
+    });
+    drawPillLabel(ctxP, 'R² = 0.8804 | 95% CI = 92.0% (23/25)', pp.l + 140, pp.t + 14, 'rgba(236,253,245,0.95)', '#065f46');
+    ctxP.strokeStyle = '#475569'; ctxP.lineWidth = 1.4;
+    ctxP.strokeRect(pp.l, pp.t, Wp - pp.l - pp.r, Hp - pp.t - pp.b);
+    ctxP.fillStyle = '#334155'; ctxP.font = '600 10.5px "Inter", sans-serif'; ctxP.textAlign = 'center';
+    [40, 60, 80, 100].forEach(v => ctxP.fillText(v + '%', toPx(v), Hp - pp.b + 14));
+    ctxP.fillText('Actual Conversion (%)', (pp.l + Wp - pp.r) / 2, Hp - 6);
+    ctxP.textAlign = 'right'; ctxP.textBaseline = 'middle';
+    [40, 60, 80, 100].forEach(v => ctxP.fillText(v + '%', pp.l - 6, toPy(v)));
+}
+
+// ==================== STEP 4: 3D 觸媒反應器精確 Cholesky 模擬器 ====================
+function exactCatalystPhysics(T, P, Cat) {
+    const tN = (T - 100) / 200;
+    const pN = (P - 1) / 49;
+    const te = 36 * Math.exp(-((T - 220) ** 2) / 5000);
+    const pe = 23 * (1 - Math.exp(-0.1 * P));
+    const ce = 26 * (1 - Math.exp(-1.5 * Cat));
+    const inter = 3.5 * tN * pN;
+    const deact = -12 * Math.max(0, T - 275) ** 2 / 400;
+    return Math.max(0, Math.min(100, te + pe + ce + inter + deact + 8));
+}
+
+function predictExactGPR3D(T, P, Cat) {
+    const M = GPR_DATA.model;
+    const xs0 = (T - M.x_mean[0]) / M.x_scale[0];
+    const xs1 = (P - M.x_mean[1]) / M.x_scale[1];
+    const xs2 = (Cat - M.x_mean[2]) / M.x_scale[2];
+    const Xtr = M.X_train_scaled;
+    const n = Xtr.length;
+    const l0 = M.length_scales[0], l1 = M.length_scales[1], l2 = M.length_scales[2];
+    const cVal = M.const_val;
+    const sqrt3 = Math.sqrt(3.0);
+
+    const kStar = new Float64Array(n);
+    let muS = 0;
+    for (let i = 0; i < n; i++) {
+        const d0 = (xs0 - Xtr[i][0]) / l0;
+        const d1 = (xs1 - Xtr[i][1]) / l1;
+        const d2 = (xs2 - Xtr[i][2]) / l2;
+        const s = sqrt3 * Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2);
+        const kv = cVal * (1.0 + s) * Math.exp(-s);
+        kStar[i] = kv;
+        muS += kv * M.alpha[i];
+    }
+    // Forward solve L * v = kStar
+    const L = M.L;
+    const v = new Float64Array(n);
+    let vNorm2 = 0;
+    for (let i = 0; i < n; i++) {
+        let sum = kStar[i];
+        const Li = L[i];
+        for (let j = 0; j < i; j++) sum -= Li[j] * v[j];
+        const vi = sum / Li[i];
+        v[i] = vi;
+        vNorm2 += vi * vi;
+    }
+    const varS = Math.max(cVal + M.noise_level - vNorm2, 1e-9);
+    const mu = muS * M.y_scale + M.y_mean;
+    const sd = Math.sqrt(varS) * M.y_scale;
+    return { mu, sd };
+}
+
+function colorViridis(t) {
+    const stops = [
+        [68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]
+    ];
+    const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(x));
+    const f = x - idx;
+    const a = stops[idx], b = stops[idx + 1];
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)})`;
+}
+
+function s4Preset(T, P, Cat) {
+    document.getElementById('s4SliderT').value = T;
+    document.getElementById('s4SliderP').value = P;
+    document.getElementById('s4SliderCat').value = Cat;
+    renderS4();
+}
+
+function renderS4() {
+    const T = parseFloat(document.getElementById('s4SliderT').value);
+    const P = parseFloat(document.getElementById('s4SliderP').value);
+    const Cat = parseFloat(document.getElementById('s4SliderCat').value);
+    const mode = document.getElementById('s4MapMode').value;
+
+    document.getElementById('s4ValT').textContent = T.toFixed(1) + ' °C';
+    document.getElementById('s4ValP').textContent = P.toFixed(2) + ' bar';
+    document.getElementById('s4ValCat').textContent = Cat.toFixed(1) + ' wt%';
+
+    // Exact design domain bounds check (no false alarms at 5.0 wt% or 50 bar)
+    const B = GPR_DATA.model.bounds;
+    const alerts = [];
+    if (T < B[0][0] || T > B[0][1]) alerts.push(`溫度 ${T.toFixed(1)}°C 超出設計域 [${B[0][0]}, ${B[0][1]}]°C`);
+    if (P < B[1][0] || P > B[1][1]) alerts.push(`壓力 ${P.toFixed(1)} bar 超出設計域 [${B[1][0]}, ${B[1][1]}] bar`);
+    if (Cat < B[2][0] || Cat > B[2][1]) alerts.push(`觸媒 ${Cat.toFixed(1)} wt% 超出設計域 [${B[2][0]}, ${B[2][1]}] wt%`);
+
+    const banner = document.getElementById('s4ExtrapBanner');
+    const pill = document.getElementById('s4StatusPill');
+    if (alerts.length > 0) {
+        banner.classList.remove('hidden');
+        document.getElementById('s4ExtrapMsg').textContent = alerts.join('；') + '！';
+        pill.textContent = '⚠ 外推警告';
+        pill.className = 'px-2 py-0.5 rounded bg-rose-600 text-white';
+    } else {
+        banner.classList.add('hidden');
+        pill.textContent = '✓ 設計域內';
+        pill.className = 'px-2 py-0.5 rounded bg-emerald-500 text-white';
+    }
+
+    const pred = predictExactGPR3D(T, P, Cat);
+    const trueVal = exactCatalystPhysics(T, P, Cat);
+    document.getElementById('s4OutMean').textContent = pred.mu.toFixed(2) + '%';
+    document.getElementById('s4OutStd').textContent = '±' + pred.sd.toFixed(2) + '%';
+    document.getElementById('s4OutCi').textContent = `[${(pred.mu - 1.96 * pred.sd).toFixed(1)}%, ${(pred.mu + 1.96 * pred.sd).toFixed(1)}%]`;
+    document.getElementById('s4OutUcb').textContent = (pred.mu + 2.0 * pred.sd).toFixed(2) + '%';
+    document.getElementById('s4OutTrue').textContent = trueVal.toFixed(2) + '%';
+
+    // Left Canvas: 2D Heatmap (T in [100,300], P in [1,50])
+    const cM = document.getElementById('canvasS4Map');
+    const ctxM = cM.getContext('2d');
+    const Wm = cM.width, Hm = cM.height;
+    const pm = { l: 46, r: 16, t: 18, b: 36 };
+    const pw = Wm - pm.l - pm.r, ph = Hm - pm.t - pm.b;
+    const nx = 32, ny = 24;
+    const gridVals = [];
+    let vMin = 1e9, vMax = -1e9;
+    for (let j = 0; j < ny; j++) {
+        const pv = 1 + 49 * j / (ny - 1);
+        for (let i = 0; i < nx; i++) {
+            const tv = 100 + 200 * i / (nx - 1);
+            const r = predictExactGPR3D(tv, pv, Cat);
+            const val = mode === 'mean' ? r.mu : (mode === 'std' ? r.sd : r.mu + 2 * r.sd);
+            gridVals.push(val);
+            if (val < vMin) vMin = val;
+            if (val > vMax) vMax = val;
+        }
+    }
+    ctxM.clearRect(0, 0, Wm, Hm);
+    const cw = pw / nx, ch = ph / ny;
+    for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+            const val = gridVals[j * nx + i];
+            const tNorm = (val - vMin) / Math.max(vMax - vMin, 1e-6);
+            ctxM.fillStyle = colorViridis(mode === 'std' ? 1 - tNorm : tNorm);
+            ctxM.fillRect(pm.l + i * cw, pm.t + (ny - 1 - j) * ch, Math.ceil(cw) + 1, Math.ceil(ch) + 1);
+        }
+    }
+    const toMx = tv => pm.l + (tv - 100) / 200 * pw;
+    const toMy = pv => pm.t + ph - (pv - 1) / 49 * ph;
+
+    // Training points
+    GPR_DATA.train_points.forEach(pt => {
+        ctxM.fillStyle = 'rgba(255,255,255,0.75)';
+        ctxM.strokeStyle = 'rgba(15,23,42,0.8)'; ctxM.lineWidth = 1;
+        ctxM.beginPath(); ctxM.arc(toMx(pt[0]), toMy(pt[1]), 2.6, 0, Math.PI * 2); ctxM.fill(); ctxM.stroke();
+    });
+
+    // Crosshair for current (T, P) if in [100, 300]
+    if (T >= 100 && T <= 300) {
+        const cx = toMx(T), cy = toMy(P);
+        ctxM.strokeStyle = '#ffffff'; ctxM.lineWidth = 1.6; ctxM.setLineDash([4, 3]);
+        ctxM.beginPath(); ctxM.moveTo(cx, pm.t); ctxM.lineTo(cx, pm.t + ph); ctxM.stroke();
+        ctxM.beginPath(); ctxM.moveTo(pm.l, cy); ctxM.lineTo(pm.l + pw, cy); ctxM.stroke();
+        ctxM.setLineDash([]);
+        ctxM.fillStyle = '#f97316'; ctxM.strokeStyle = '#ffffff'; ctxM.lineWidth = 2.2;
+        ctxM.beginPath(); ctxM.arc(cx, cy, 7, 0, Math.PI * 2); ctxM.fill(); ctxM.stroke();
+    }
+    ctxM.strokeStyle = '#0f3460'; ctxM.lineWidth = 1.5; ctxM.strokeRect(pm.l, pm.t, pw, ph);
+    ctxM.fillStyle = '#334155'; ctxM.font = '600 10.5px "Inter", sans-serif'; ctxM.textAlign = 'center';
+    [100, 150, 200, 250, 300].forEach(v => ctxM.fillText(v + '°C', toMx(v), Hm - 18));
+    ctxM.fillText('Temperature (°C)', pm.l + pw / 2, Hm - 4);
+    ctxM.textAlign = 'right'; ctxM.textBaseline = 'middle';
+    [1, 15, 30, 50].forEach(v => ctxM.fillText(v + '', pm.l - 6, toMy(v)));
+    const mTitles = { mean: `2D 後驗均值 μ(T, P) [Cat=${Cat.toFixed(1)} wt%]`, std: `2D 不確定性 σ(T, P) [低→亮黃, 高→深紫]`, ucb: `2D UCB = μ + 2σ 採集曲面 [Cat=${Cat.toFixed(1)} wt%]` };
+    document.getElementById('s4MapTitle').textContent = mTitles[mode];
+
+    // Right Canvas: 1D Temperature Slice (60..340°C)
+    const cS = document.getElementById('canvasS4Slice');
+    const ctxS = cS.getContext('2d');
+    const Ws = cS.width, Hs = cS.height;
+    const ps = { l: 46, r: 14, t: 18, b: 36 };
+    const toSx = tv => ps.l + (tv - 60) / 280 * (Ws - ps.l - ps.r);
+    const toSy = v => Hs - ps.b - (Math.max(10, Math.min(115, v)) - 10) / 105 * (Hs - ps.t - ps.b);
+
+    ctxS.clearRect(0, 0, Ws, Hs);
+    ctxS.fillStyle = '#ffffff'; ctxS.fillRect(0, 0, Ws, Hs);
+    // Extrapolation red zones
+    ctxS.fillStyle = 'rgba(254, 226, 226, 0.55)';
+    ctxS.fillRect(ps.l, ps.t, toSx(100) - ps.l, Hs - ps.t - ps.b);
+    ctxS.fillRect(toSx(300), ps.t, Ws - ps.r - toSx(300), Hs - ps.t - ps.b);
+
+    const Ts = [], mus = [], sds = [], trs = [];
+    for (let tv = 60; tv <= 340; tv += 4) {
+        const r = predictExactGPR3D(tv, P, Cat);
+        Ts.push(tv); mus.push(r.mu); sds.push(r.sd); trs.push(exactCatalystPhysics(tv, P, Cat));
+    }
+    ctxS.fillStyle = 'rgba(54, 134, 201, 0.24)';
+    ctxS.beginPath();
+    Ts.forEach((tv, i) => { const x = toSx(tv), y = toSy(mus[i] + 1.96 * sds[i]); if (i === 0) ctxS.moveTo(x, y); else ctxS.lineTo(x, y); });
+    for (let i = Ts.length - 1; i >= 0; i--) ctxS.lineTo(toSx(Ts[i]), toSy(mus[i] - 1.96 * sds[i]));
+    ctxS.closePath(); ctxS.fill();
+
+    // True physics
+    ctxS.strokeStyle = '#16a34a'; ctxS.lineWidth = 1.8; ctxS.setLineDash([5, 4]);
+    ctxS.beginPath();
+    Ts.forEach((tv, i) => { if (i === 0) ctxS.moveTo(toSx(tv), toSy(trs[i])); else ctxS.lineTo(toSx(tv), toSy(trs[i])); });
+    ctxS.stroke(); ctxS.setLineDash([]);
+
+    // Mean
+    ctxS.strokeStyle = '#0f3460'; ctxS.lineWidth = 2.6;
+    ctxS.beginPath();
+    Ts.forEach((tv, i) => { if (i === 0) ctxS.moveTo(toSx(tv), toSy(mus[i])); else ctxS.lineTo(toSx(tv), toSy(mus[i])); });
+    ctxS.stroke();
+
+    // Current T marker
+    ctxS.strokeStyle = alerts.length ? '#dc2626' : '#ea580c'; ctxS.lineWidth = 1.8; ctxS.setLineDash([4, 3]);
+    ctxS.beginPath(); ctxS.moveTo(toSx(T), ps.t); ctxS.lineTo(toSx(T), Hs - ps.b); ctxS.stroke(); ctxS.setLineDash([]);
+    ctxS.fillStyle = alerts.length ? '#dc2626' : '#f97316'; ctxS.strokeStyle = '#ffffff'; ctxS.lineWidth = 2;
+    ctxS.beginPath(); ctxS.arc(toSx(T), toSy(pred.mu), 6.5, 0, Math.PI * 2); ctxS.fill(); ctxS.stroke();
+    drawPillLabel(ctxS, `T=${T.toFixed(0)}°C: ${pred.mu.toFixed(1)}±${pred.sd.toFixed(1)}%`, Math.max(ps.l + 82, Math.min(Ws - ps.r - 82, toSx(T))), ps.t + 14, alerts.length ? 'rgba(254,226,226,0.95)' : 'rgba(239,246,255,0.95)', alerts.length ? '#991b1b' : '#0f3460');
+
+    ctxS.strokeStyle = '#475569'; ctxS.lineWidth = 1.4; ctxS.strokeRect(ps.l, ps.t, Ws - ps.l - ps.r, Hs - ps.t - ps.b);
+    ctxS.fillStyle = '#334155'; ctxS.font = '600 10.5px "Inter", sans-serif'; ctxS.textAlign = 'center';
+    [60, 100, 180, 260, 300, 340].forEach(v => ctxS.fillText(v + '°C', toSx(v), Hs - 18));
+    ctxS.fillText(`Temperature Slice (P=${P.toFixed(1)} bar, Cat=${Cat.toFixed(1)} wt%)`, ps.l + (Ws - ps.l - ps.r) / 2, Hs - 4);
+    ctxS.textAlign = 'right'; ctxS.textBaseline = 'middle';
+    [20, 50, 80, 100].forEach(v => ctxS.fillText(v + '%', ps.l - 6, toSy(v)));
+}
+
+// ==================== STEP 5: 互動隨堂測驗 ====================
+const QUIZ_QUESTIONS = [
+    {
+        q: '1. 高斯過程回歸 (GPR) 的後驗預測方差 Σ* = K** − K*ᵀ (K + σₙ²I)⁻¹ K* 主要取決於下列何者？',
+        opts: [
+            '僅取決於訓練集與測試集的輸入座標幾何分佈 (X, X*) 與核超參數，不直接依賴 y 值',
+            '完全由測試點的真實標籤 y* 決定',
+            '永遠為常數，不隨輸入位置改變',
+            '隨訓練樣本數增加而單調上升'
+        ],
+        ans: 0,
+        exp: '在標準高斯假設下，後驗方差公式只包含核矩陣 K、K*、K** 與雜訊方差 σₙ²，因此只要知道實驗點位置就能量化該處的認知不確定性！'
+    },
+    {
+        q: '2. 最大化對數邊際似然 (LML) 為何能自動避免過擬合（奧卡姆剃刀效應）？',
+        opts: [
+            '因為它強迫所有特徵權重等於零',
+            '因為 −½ yᵀ K_y⁻¹ y（資料擬合項）與 −½ log|K_y|（複雜度懲罰項）彼此制衡',
+            '因為它使用 K-Fold 交叉驗證把所有資料切分',
+            '因為它忽略實驗量測雜訊'
+        ],
+        ans: 1,
+        exp: '過短的長度尺度 ℓ 雖能讓擬合項變佳，但行列式 |K_y| 會急遽增大使複雜度懲罰項 −½ log|K_y| 惡化，因此 LML 自然選出簡潔且貼合數據的超參數。'
+    },
+    {
+        q: '3. 在本單元觸媒反應實測中，為何「RBF + WhiteKernel」的測試 R² (0.8557) 遠高於固定 alpha=0.32 (0.7170)？',
+        opts: [
+            'WhiteKernel 讓樣本數自動加倍',
+            'WhiteKernel 由 LML 自動學得貼近真實誤差的雜訊方差 (noise_level=0.0739 → σ̂ₙ=3.95%)，避免過度平滑',
+            '固定 alpha=0.32 會把 RBF 核變成線性核',
+            'WhiteKernel 可以將計算複雜度從 O(N³) 降為 O(N)'
+        ],
+        ans: 1,
+        exp: '真實標準化雜訊方差僅約 0.0581，人工固定 alpha=0.32 高估了 5.5 倍導致過度正則化；WhiteKernel 則自動反推出 3.95% 誤差，大幅釋放模型擬合能力。'
+    },
+    {
+        q: '4. 檢視最佳模型 Matérn 3/2 (ARD) 學得的長度尺度 [4.29, 10.11, 74.31]，哪個操作變數對轉化率最敏感？',
+        opts: [
+            'Catalyst_Loading（ℓ = 74.31 最大，最敏感）',
+            'Pressure（ℓ = 10.11 居中，最敏感）',
+            'Temperature（ℓ = 4.29 最小，微幅變動即引起顯著變化）',
+            '三個變數敏感度完全相同'
+        ],
+        ans: 2,
+        exp: 'ARD 中長度尺度 ℓ 越小代表相關性衰減越快、目標對該變數越敏感！Temperature 呈現倒 U 型活性峰與 >275°C 高溫失活，因此 ℓ 最小。'
+    },
+    {
+        q: '5. 若手動以 StandardScaler (scaler_y) 標準化 y 後訓練 GPR，如何正確還原預測標準差 y_std？',
+        opts: [
+            '呼叫 scaler_y.inverse_transform(y_std_scaled)',
+            '直接乘以標準差縮放倍數：y_std = y_std_scaled * scaler_y.scale_[0]',
+            '直接加上訓練集均值：y_std = y_std_scaled + scaler_y.mean_[0]',
+            '不需要還原，直接使用標準化數值即可'
+        ],
+        ans: 1,
+        exp: '標準差是尺度量（非位置量），平移不改變標準差！若誤用 inverse_transform 會把 y 的均值 (~71.9%) 加進標準差，造成完全錯誤的區間寬度。'
+    },
+    {
+        q: '6. 在貝葉斯優化尋找最佳觸媒反應條件時，為何 UCB / EI 比「純探索 (Max σ)」更實用？',
+        opts: [
+            '因為 Max σ 完全不計算不確定性',
+            '純探索會把預算浪費在樣本稀少但低產率的角落（如 300°C 高溫失活區），而 UCB/EI 同時兼顧高預測均值與探索潛力',
+            '因為 UCB 永遠只挑選溫度最低的點',
+            '因為 EI 只能在線性模型上使用'
+        ],
+        ans: 1,
+        exp: '實測證實 Max σ 選中 (300°C, 50 bar, 0.5 wt%) 真實轉化率僅 39.32%；UCB 與 EI 則精準鎖定 (215°C, 31.6 bar, 5.0 wt%)，真實轉化率高達 93.09% 且節省逾 36% 壓縮壓力！'
+    }
+];
+let quizAnswers = {};
+
+function renderQuiz() {
+    const box = document.getElementById('quizContainer');
+    box.innerHTML = QUIZ_QUESTIONS.map((item, qi) => {
+        const picked = quizAnswers[qi];
+        const optsHtml = item.opts.map((opt, oi) => {
+            let cls = 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-700';
+            if (picked !== undefined) {
+                if (oi === item.ans) cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-bold';
+                else if (oi === picked) cls = 'bg-rose-50 border-rose-500 text-rose-900 font-bold';
+                else cls = 'bg-slate-50 border-slate-200 text-slate-400';
+            }
+            return `<button onclick="answerQuiz(${qi},${oi})" class="quiz-opt-btn w-full text-left px-3 py-2 rounded-lg border text-xs leading-snug ${cls}">${String.fromCharCode(65 + oi)}. ${opt}</button>`;
+        }).join('');
+        const fb = picked !== undefined
+            ? `<div class="mt-2.5 p-2.5 rounded-lg text-xs leading-relaxed ${picked === item.ans ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-900 border border-rose-200'}"><strong>${picked === item.ans ? '✓ 正確！' : '✕ 再想想：'}</strong>${item.exp}</div>`
+            : '';
+        return `<div class="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between"><div><div class="text-sm font-bold text-[#0F3460] mb-2.5">${item.q}</div><div class="space-y-1.5">${optsHtml}</div></div>${fb}</div>`;
+    }).join('');
+    let score = 0;
+    Object.entries(quizAnswers).forEach(([qi, oi]) => { if (QUIZ_QUESTIONS[qi].ans === oi) score++; });
+    document.getElementById('quizScore').textContent = score;
+}
+function answerQuiz(qi, oi) { quizAnswers[qi] = oi; renderQuiz(); }
+function resetQuiz() { quizAnswers = {}; renderQuiz(); }
+
+// ==================== 事件綁定與初始化 ====================
+window.addEventListener('DOMContentLoaded', () => {
+    // Canvas S0 click to add experimental point
+    const c0 = document.getElementById('canvasS0');
+    if (c0) {
+        c0.addEventListener('click', e => {
+            const rect = c0.getBoundingClientRect();
+            const px = (e.clientX - rect.left) * (c0.width / rect.width);
+            const py = (e.clientY - rect.top) * (c0.height / rect.height);
+            const pad = { l: 52, r: 22, t: 24, b: 40 };
+            if (px >= pad.l && px <= c0.width - pad.r && py >= pad.t && py <= c0.height - pad.b) {
+                const x = (px - pad.l) / (c0.width - pad.l - pad.r) * 6.0;
+                const y = 2.6 - (py - pad.t) / (c0.height - pad.t - pad.b) * 4.8;
+                s0Points.push({ x, y });
+                renderS0();
+            }
+        });
+    }
+    // Canvas S4 Map click to jump (T, P)
+    const c4 = document.getElementById('canvasS4Map');
+    if (c4) {
+        c4.addEventListener('click', e => {
+            const rect = c4.getBoundingClientRect();
+            const px = (e.clientX - rect.left) * (c4.width / rect.width);
+            const py = (e.clientY - rect.top) * (c4.height / rect.height);
+            const pm = { l: 46, r: 16, t: 18, b: 36 };
+            const pw = c4.width - pm.l - pm.r, ph = c4.height - pm.t - pm.b;
+            if (px >= pm.l && px <= pm.l + pw && py >= pm.t && py <= pm.t + ph) {
+                const T = Math.round(100 + (px - pm.l) / pw * 200);
+                const P = Math.round((1 + (1 - (py - pm.t) / ph) * 49) * 2) / 2;
+                document.getElementById('s4SliderT').value = T;
+                document.getElementById('s4SliderP').value = P;
+                renderS4();
+            }
+        });
+    }
+
+    s0Reset();
+    s2Reset();
+    renderQuiz();
+    renderS1();
+    renderS3();
+    renderS4();
+
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+});
+
+</script>
+</body>
+</html>
