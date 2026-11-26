@@ -5,14 +5,47 @@
     "gbdt",
     "svc"
   ],
-  "meta_learner": "LogisticRegression",
   "cv_type": "StratifiedKFold",
   "cv_folds": 5,
   "stack_method": "predict_proba",
-  "test_accuracy": 0.84,
-  "test_precision": 0.9444444444444444,
-  "test_recall": 0.85,
-  "test_f1": 0.8947368421052632,
-  "test_roc_auc": 0.91609375,
-  "training_time_seconds": 6.209244728088379
+  "standard_meta": {
+    "meta_learner": "LogisticRegression(max_iter=1000)",
+    "meta_weights": {
+      "lr": 1.092681,
+      "rf": 1.985928,
+      "gbdt": 1.33419,
+      "svc": 2.768152
+    },
+    "meta_intercept": -3.538151,
+    "cv_f1_mean": 0.930463,
+    "cv_roc_auc": 0.925732,
+    "test_accuracy": 0.87,
+    "test_precision": 0.903614,
+    "test_recall": 0.9375,
+    "test_f1": 0.920245,
+    "defective_recall": 0.6,
+    "test_macro_f1": 0.784447,
+    "test_roc_auc": 0.916562,
+    "training_time_seconds": 3.9999
+  },
+  "balanced_meta": {
+    "meta_learner": "LogisticRegression(max_iter=1000, class_weight='balanced')",
+    "meta_weights": {
+      "lr": 1.018265,
+      "rf": 2.745197,
+      "gbdt": 1.085144,
+      "svc": 3.079853
+    },
+    "meta_intercept": -5.423145,
+    "cv_f1_mean": 0.902357,
+    "cv_roc_auc": 0.926855,
+    "test_accuracy": 0.84,
+    "test_precision": 0.944444,
+    "test_recall": 0.85,
+    "test_f1": 0.894737,
+    "defective_recall": 0.8,
+    "test_macro_f1": 0.780702,
+    "test_roc_auc": 0.916562,
+    "training_time_seconds": 3.9658
+  }
 }

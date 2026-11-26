@@ -1,19 +1,19 @@
 {
-    "model_name": "SVR",
-    "model_type": "SVR",
-    "training_date": "2026-01-22 12:55:59",
+    "model_name": "CatBoost",
+    "model_type": "CatBoostRegressor",
+    "training_date": "2026-11-26 15:30:29",
     "performance_metrics": {
-        "test_r2": 0.8683620664755227,
-        "test_mae": 2.648068776435015,
-        "test_rmse": 3.28910081764645,
-        "test_mape": 0.03450396437211044,
-        "cv_r2_mean": 0.8325824718524822,
-        "cv_r2_std": 0.012594235637033517
+        "test_r2": 0.858037007733906,
+        "test_mae": 2.7404183127799566,
+        "test_rmse": 3.415656824267826,
+        "test_mape_pct": 3.6578005214521383,
+        "cv_r2_mean": 0.8174036703060535,
+        "cv_r2_std": 0.05389309289620207
     },
     "training_info": {
         "training_samples": 400,
         "test_samples": 100,
-        "training_time_seconds": 0.032539,
+        "training_time_seconds": 0.378114,
         "random_seed": 42
     },
     "features": {

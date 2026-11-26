@@ -1,7 +1,7 @@
 # Unit 13: XGBoost 模型 (Extreme Gradient Boosting)
 
 **課程名稱**：AI 在化工上之應用  
-**課程代碼**：CHE-AI-114  
+**課程代碼**：ChemE 3590  
 **授課教師**：莊曜禎 助理教授  
 **單元主題**：XGBoost 模型  
 **適用對象**：化學工程學系學生  
@@ -144,16 +144,16 @@ XGBoost 的每一棵 $f_k$ 本質上就是 Unit 11 學過的**回歸決策樹（
 
 | 第幾棵樹 | 訓練目標 | 效果 |
 |---------|---------|------|
-| $f_1$（第 1 棵） | 直接預測 $y_i$ | 粗估，誤差大 |
-| $f_2$（第 2 棵） | 擬合殘差 $y_i - \hat{y}_i^{(1)}$ | 修正第 1 棵的誤差 |
-| $f_3$（第 3 棵） | 擬合殘差 $y_i - \hat{y}_i^{(2)}$ | 再修正殘餘誤差 |
+| $f_1$ （第 1 棵） | 直接預測 $y_i$ | 粗估，誤差大 |
+| $f_2$ （第 2 棵） | 擬合殘差 $y_i - \hat{y}_i^{(1)}$ | 修正第 1 棵的誤差 |
+| $f_3$ （第 3 棵） | 擬合殘差 $y_i - \hat{y}_i^{(2)}$ | 再修正殘餘誤差 |
 | $\vdots$ | $\vdots$ | 逐步收斂 |
-| $f_K$（第 $K$ 棵） | 擬合殘差 $y_i - \hat{y}_i^{(K-1)}$ | 精細修正 |
+| $f_K$ （第 $K$ 棵） | 擬合殘差 $y_i - \hat{y}_i^{(K-1)}$ | 精細修正 |
 
-最終預測為所有樹的加總：
+最終預測為所有樹的加總（從第 1 棵粗估開始，後續各棵逐步修正殘差，共累加 $K$ 棵）：
 
 $$
-\hat{y}_i = \underbrace{\eta \cdot f_1(x_i)}_{\text{第 1 棵}} + \underbrace{\eta \cdot f_2(x_i)}_{\text{修正殘差}} + \cdots + \underbrace{\eta \cdot f_K(x_i)}_{\text{第 } K \text{ 棵}}
+\hat{y}_i = \eta \cdot f_1(x_i) + \eta \cdot f_2(x_i) + \cdots + \eta \cdot f_K(x_i)
 $$
 
 **XGBoost vs. Random Forest：同為決策樹集成，差異在哪？**
@@ -170,7 +170,7 @@ $$
 
 > 💡 **一句話總結**：XGBoost = **K 棵小決策樹的串行加法集成**，每棵樹只做「當前誤差的一小步修正」，K 步累加後獲得強大預測力。Random Forest 則是 K 棵樹的**並行平均**，各自獨立訓練。
 
-> ⚠️ **精確補充**：嚴格來說，XGBoost 並非直接擬合原始殘差 $y_i - \hat{y}_i$，而是擬合**損失函數對預測值的負梯度**（以二階泰勒展開近似，產生梯度 $g_i$ 與 Hessian $h_i$，詳見 2.3 節）。這讓它能統一處理 MSE、Log loss 等任意可微損失函數，是 XGBoost 相比傳統 GBDT 的核心創新。
+> ⚠️ **精確補充**：嚴格來說，XGBoost 並非直接擬合原始殘差 $y_i - \hat{y}_i$ ，而是擬合**損失函數對預測值的負梯度**（以二階泰勒展開近似，產生梯度 $g_i$ 與 Hessian $h_i$ ，詳見 2.3 節）。這讓它能統一處理 MSE、Log loss 等任意可微損失函數，是 XGBoost 相比傳統 GBDT 的核心創新。
 
 ---
 
@@ -178,10 +178,10 @@ $$
 
 **直覺說明**：XGBoost 希望預測準確（損失小），同時避免模型過複雜（正則化），兩者需要取得平衡。
 
-XGBoost 的目標是最小化以下目標函數：
+XGBoost 的目標是最小化由「訓練損失項（衡量預測準確度）」與「正則化項（懲罰模型複雜度）」組成的目標函數：
 
 $$
-\mathcal{L}(\phi) = \underbrace{\sum_{i=1}^{n} l(y_i, \hat{y}_i)}_{\text{損失項：衡量預測準確度}} + \underbrace{\sum_{k=1}^{K} \Omega(f_k)}_{\text{正則化項：懲罰模型複雜度}}
+\mathcal{L}(\phi) = \sum_{i=1}^{n} l(y_i, \hat{y}_i) + \sum_{k=1}^{K} \Omega(f_k)
 $$
 
 其中：
@@ -232,7 +232,7 @@ $$
 \bigl(x_{(j_1)} \leq \theta_1\bigr) \;\cap\; \bigl(x_{(j_2)} > \theta_2\bigr) \;\cap\; \cdots \;\cap\; \bigl(x_{(j_D)} \leq \theta_D\bigr) \;\Rightarrow\; x_i \in R_t,\quad f_k(x_i) = w_t
 $$
 
-例如 $d=3$（溫度 $T$、壓力 $P$、流量 $F$）、深度 $D=3$ 的一條路徑可能是：
+例如 $d=3$ （溫度 $T$ 、壓力 $P$ 、流量 $F$ ）、深度 $D=3$ 的一條路徑可能是：
 
 $$
 (T \leq 320) \;\cap\; (P > 2.5) \;\cap\; (F \leq 150) \;\Rightarrow\; w_t = -3.2
@@ -242,11 +242,11 @@ $$
 
 | 輸入維度 | $f_k(x_i)$ 的幾何形狀 |
 |---------|----------------------|
-| $d=1$（1 個特徵） | 數線上的分段常數階梯函數 |
-| $d=2$（2 個特徵） | 平面上的矩形格子，每格一個常數 |
-| $d \geq 3$（多特徵） | $d$ 維超空間中的超矩形分割，每個超矩形輸出常數 $w_t$ |
+| $d=1$ （1 個特徵） | 數線上的分段常數階梯函數 |
+| $d=2$ （2 個特徵） | 平面上的矩形格子，每格一個常數 |
+| $d \geq 3$ （多特徵） | $d$ 維超空間中的超矩形分割，每個超矩形輸出常數 $w_t$ |
 
-> 💡 **高維度的關鍵洞察**：雖然輸入空間是 $d$ 維，但每次分割**只看一個維度**（軸對齊）。深度 $D$ 的樹最多涉及 $D$ 個特徵（可重複）。多棵樹累加後，複雜的特徵交互效應從眾多簡單軸對齊分割的組合中湧現，這正是 GBDT 系列方法強大的根源。
+> 💡 **高維度的關鍵洞察**：雖然輸入空間是 $d$ 維，但每次分割**只看一個維度**（軸對齊）。深度 $D$ 的樹最多涉及 $D$ 個特徵（可重複）。多棵樹累加後，複雜的特徵交互效應便由眾多簡單軸對齊分割彼此疊加而湧現，這正是 GBDT 系列方法強大的根源。
 
 ---
 
@@ -375,10 +375,10 @@ $$
 
 **直覺說明**：葉節點數量過多或葉節點權重過大的樹，容易記住訓練資料但泛化能力差（過擬合）。正則化項就是對這類樹額外扣分。
 
-XGBoost 定義樹的複雜度為：
+XGBoost 定義樹的複雜度由「葉節點數量懲罰 $\gamma T$ 」與「葉節點權重 L2 懲罰 $\frac{1}{2}\lambda\sum w_j^2$ 」兩部分構成：
 
 $$
-\Omega(f_t) = \underbrace{\gamma T}_{\text{葉節點數量懲罰}} + \underbrace{\frac{1}{2} \lambda \sum_{j=1}^{T} w_j^2}_{\text{葉節點權重懲罰（L2）}}
+\Omega(f_t) = \gamma T + \frac{1}{2} \lambda \sum_{j=1}^{T} w_j^2
 $$
 
 | 符號 | 意義 | 對應超參數 | 效果 |
@@ -869,7 +869,7 @@ $$\text{Weight}(f) = \sum_{k=1}^{K} \sum_{t \in \mathcal{T}_k} \mathbf{1}[f_t = 
 
 $$\text{Gain}(f) = \frac{\sum_{\text{使用 } f \text{ 分裂的節點}} \text{Gain}_\text{split}}{\text{使用 } f \text{ 的分裂次數}}$$
 
-其中每次分裂的增益（來自 Section 2.8）為：
+其中每次分裂的增益（來自 Section 2.7）為：
 
 $$\text{Gain}_\text{split} = \frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{G_P^2}{H_P+\lambda}\right] - \gamma$$
 
@@ -886,9 +886,9 @@ $$\text{Cover}(f) = \frac{\sum_{\text{使用 } f \text{ 分裂的節點}} \sum_{
 
 統計特徵 $f$ 每次分裂平均影響多少樣本（以 Hessian $h_i$ 加權計算）。
 
-- 對於 MSE 回歸：$h_i = 1$，等同於樣本數
-- 對於 Logistic 分類：$h_i = \hat{p}_i(1-\hat{p}_i)$，反映預測不確定性
-- **用途**：了解特徵在資料分布上的「覆蓋廣度」
+- 對於 MSE 回歸： $h_i = 1$ ，等同於樣本數
+- 對於 Logistic 分類： $h_i = \hat{p}_i(1-\hat{p}_i)$ ，反映預測不確定性
+- **用途**：了解特徵在資料分佈上的「覆蓋廣度」
 
 ---
 
@@ -1156,15 +1156,13 @@ print(f"最佳 RMSE: {cv_results['test-rmse-mean'].iloc[-1]:.4f}")
 ### 7.4 學習曲線分析
 
 ```python
-# 訓練時記錄每輪的分數
+# 訓練時記錄每輪的分數（XGBoost 1.7+/2.x 推薦於建構子設定 eval_metric）
 eval_set = [(X_train, y_train), (X_test, y_test)]
-eval_result = {}
 
-model = XGBRegressor(n_estimators=200, learning_rate=0.05)
+model = XGBRegressor(n_estimators=200, learning_rate=0.05, eval_metric='rmse')
 model.fit(
     X_train, y_train,
     eval_set=eval_set,
-    eval_metric='rmse',
     verbose=False
 )
 
@@ -1389,62 +1387,79 @@ y_pred = model.predict(X_test)
 
 #### 10.1.1 案例背景
 
-**問題描述**：化工設備故障多分類診斷系統  
-**數據規模**：150,000 個時間序列數據點  
-**特徵數量**：30 個（15 傳感器 + 8 設備參數 + 7 衍生特徵）  
-**預測目標**：7 種設備狀態（極度不平衡）
+**問題描述**：化工設備故障多分類診斷系統（對應 `Unit13_XGBoost_Classification.ipynb`）  
+**數據規模**：150,000 個時間序列數據點（60% 訓練 / 20% 驗證 / 20% 測試）  
+**特徵數量**：30 個（15 感測器 + 8 設備參數 + 7 衍生特徵）  
+**預測目標**：7 種設備狀態（極度不平衡，正常與緊急停機比例約 70：1）
 
-**類別分布（模擬真實場景）**：
-- 0: 正常運行 (70.0% - 105,000)
-- 1: 輕微磨損 (15.0% - 22,500)
-- 2: 溫度異常 (5.0% - 7,500)
-- 3: 壓力波動 (4.0% - 6,000)
-- 4: 泄漏警告 (3.0% - 4,500)
-- 5: 嚴重故障 (2.0% - 3,000)
-- 6: 緊急停機 (1.0% - 1,500) ⚠️
+**類別分佈（實測抽樣統計）**：
+- 0：正常運行 (`Normal`) — 104,965 筆 (69.98%)
+- 1：輕微磨損 (`Minor Wear`) — 22,545 筆 (15.03%)
+- 2：溫度異常 (`Temp Abnormal`) — 7,648 筆 (5.10%)
+- 3：壓力波動 (`Pressure Fluct`) — 5,958 筆 (3.97%)
+- 4：洩漏警告 (`Leak Warning`) — 4,444 筆 (2.96%)
+- 5：嚴重故障 (`Severe Fault`) — 2,961 筆 (1.97%)
+- 6：緊急停機 (`Emergency Stop`) — 1,479 筆 (0.99%) ⚠️
+
+![類別分佈視覺化](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/class_distribution.png)
 
 **數據特徵類型**：
 
-1. **傳感器數據（15個）**：
-   - 溫度：入口/出口/壁面/環境
-   - 壓力：進料/出料/差壓
-   - 流量：進料/產品/循環
-   - 振動：X/Y/Z軸
-   - 聲音、電流消耗
+1. **感測器數據（15 個）**：
+   - 溫度：入口 / 出口 / 壁面 / 環境
+   - 壓力：進料 / 出料 / 差壓
+   - 流量：進料 / 產品 / 循環
+   - 振動：X / Y / Z 軸
+   - 聲音 (`Noise_Level`)、電流消耗 (`Current`)
 
-2. **設備參數（8個）**：
-   - 運行時間、啟停次數、維護間隔
-   - 設備年齡、型號、操作員、班次
-   - 負載率
+2. **設備參數（8 個）**：
+   - 運行時間、啟停次數、維護間隔 (`Days_Since_Maintenance`)
+   - 設備年齡、型號 (`Equipment_Model`)、操作員、班次
+   - 負載率 (`Load_Factor`)
 
-3. **衍生特徵（7個）**：
-   - 溫差、壓降比、振動幅度
-   - 滾動標準差、時間特徵
-   - 健康指數、異常計數
+3. **衍生特徵（7 個）**：
+   - 入出口溫差 (`Temp_Diff_IO`)、壁面環境溫差 (`Temp_Diff_Ambient`)、壓降比 (`Pressure_Drop_Ratio`)、振動幅度 (`Vibration_Magnitude`)
+   - 時間特徵 (`Hour_of_Day`)
+   - 設備健康指數 (`Health_Index`)、異常計數 (`Abnormal_Count`)
 
-#### 10.1.2 數據預處理策略
+![關鍵特徵類別密度分佈](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/feature_distribution_by_class.png)
 
-**處理類別不平衡的方法**：
+> 💡 **EDA 觀察**：以機率密度正規化直方圖檢視 4 項核心指標，可見 `Temp_Inlet` 對溫度異常具明顯右移區分度，`Pressure_Diff` 在壓力波動時變異大幅拓寬，`Vibration_Magnitude` 與 `Health_Index` 則呈現漸進式劣化偏移。
+
+#### 10.1.2 防洩漏數據前處理與不平衡處理策略
+
+本實戰特別落實「**嚴格防資料洩漏**」與「**XGBoost 原生缺失值處理**」雙軌設計：
+- **XGBoost 模型**：直接輸入含 5% 隨機缺失值（前 10 個核心感測器欄位共約 74,565 個 `NaN`）之特徵，由演算法自動學習最佳預設分支方向。
+- **sklearn 基線模型（LR / RF / SVM / GBDT）**：在 60% / 20% / 20% 分層抽樣分割**之後**，僅於訓練集擬合 `SimpleImputer(strategy='median')` 與 `StandardScaler()`，再轉換驗證與測試集，徹底杜絕資料洩漏。
+
+**處理極度不平衡多分類的方法**：
 ```python
 from sklearn.utils.class_weight import compute_sample_weight
 
-# 1. 計算樣本權重
+# 1. 計算多分類平衡樣本權重（依各類別頻率反比加權）
 sample_weights = compute_sample_weight('balanced', y_train)
 
-# 2. 在 XGBoost 中使用
+# 2. 在 XGBoost 中使用（XGBoost 1.x 用 gpu_hist；2.x 改用 tree_method='hist', device='cuda'）
 xgb_model = XGBClassifier(
     n_estimators=300,
     max_depth=8,
     learning_rate=0.05,
-    tree_method='gpu_hist',  # GPU 加速
+    subsample=0.8,
+    colsample_bytree=0.8,
+    reg_alpha=0.1,
+    reg_lambda=1.0,
+    tree_method='gpu_hist',
     gpu_id=0,
-    early_stopping_rounds=30  # 早停（置於建構子）
+    eval_metric='mlogloss',
+    early_stopping_rounds=30,
+    random_state=42
 )
 
 xgb_model.fit(
-    X_train, y_train,
+    X_train, y_train,              # 直接接收含 NaN 缺失值之特徵
     eval_set=[(X_val, y_val)],
-    sample_weight=sample_weights  # 關鍵：處理不平衡
+    sample_weight=sample_weights,  # 關鍵：處理 70:1 極度不平衡
+    verbose=False
 )
 ```
 
@@ -1452,171 +1467,144 @@ xgb_model.fit(
 - 訓練集：60% (90,000 筆)
 - 驗證集：20% (30,000 筆)
 - 測試集：20% (30,000 筆)
-- 使用分層抽樣（stratify）保持類別比例
+- 使用分層抽樣（`stratify=y`）確保 7 個類別在三份資料集中比例完全一致。
 
 #### 10.1.3 模型性能比較
 
-訓練了 6 個不同模型進行對比：
+在相同的 30,000 筆獨立測試集上對比 6 個模型（實測結果已同步匯出至 `model_comparison.csv`）：
 
-| 模型 | Accuracy | F1 (Macro) | F1 (Weighted) | 訓練時間 (秒) |
-|------|----------|------------|---------------|--------------|
-| **XGBoost (GPU)** | **0.8412** | **0.7577** | **0.8469** | **9.50** ⚡ |
-| XGBoost (CPU) | 0.8400 | 0.7528 | 0.8457 | 13.21 |
-| Random Forest | 0.8375 | 0.7409 | 0.8423 | 3.64 |
-| sklearn GBDT | 0.8255 | 0.7515 | 0.8348 | 578.25 🐢 |
-| Logistic Regression | 0.8051 | 0.7196 | 0.8159 | 13.54 |
-| SVM | 0.7938 | 0.7295 | 0.8090 | 123.24 |
+| 模型 | Accuracy | F1 (Macro) | F1 (Weighted) | 訓練時間 (秒) | 相較 sklearn GBDT 加速 |
+|------|----------|------------|---------------|--------------|----------------------|
+| **XGBoost (GPU, `gpu_hist`)** | **0.8414** | 0.7554 | **0.8471** | **9.53** ⚡ | **66.3x** |
+| **XGBoost (CPU, `hist`)** | 0.8408 | 0.7555 | 0.8466 | 15.68 | **40.3x** |
+| Random Forest | 0.8380 | 0.7441 | 0.8427 | **4.43** | 142.5x |
+| sklearn GBDT (50 棵樹) | 0.8273 | **0.7560** | 0.8364 | 631.53 🐢 | 1.0x (基準) |
+| Logistic Regression | 0.8052 | 0.7196 | 0.8160 | 14.87 | 42.5x |
+| SVM (RBF, 20K 子集) | 0.7938 | 0.7295 | 0.8090 | 159.39 | 4.0x |
 
 ![模型性能比較](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/model_comparison.png)
 
 #### 10.1.4 關鍵發現與分析
 
-**1️⃣ XGBoost 優勢明顯但不壓倒性**
+**1️⃣ XGBoost 綜合表現居冠，與 Random Forest 差距收斂的原因**
 
-**性能分析**：
-- XGBoost (GPU) 最佳，但僅比 Random Forest 高 **0.46%**
-- 原因分析：
-  - ✅ **數據規模適中**（150K），RF 已能充分學習
-  - ✅ **特徵工程充分**：衍生特徵已捕捉關鍵模式
-  - ✅ **類別分離度高**：不同故障類型特徵差異明顯
-  - ✅ **RF 超參數優化良好**：max_depth=15, n_estimators=100
-
-**為什麼 XGBoost 沒有壓倒性優勢？**
+- **XGBoost (GPU)** 在 Accuracy (`0.8414`) 與 F1 (Weighted) (`0.8471`) 均居第一，且於含 5% 原始缺失值的情況下無需填補即超越所有經過中位數填補的基線模型。
+- XGBoost (GPU) 的 F1 (Weighted) 比 Random Forest (`0.8427`) 高 **+0.43%**（Accuracy 高 **+0.34%**），差距看似不大，背後有明確的工程原因：
 
 | 原因 | 說明 |
 |------|------|
-| **問題不夠困難** | 類別邊界相對清晰，RF 已足夠 |
-| **數據量級適中** | 150K 樣本，XGBoost 優勢未充分發揮 |
-| **特徵工程成功** | Health_Index, Vibration_Magnitude 等衍生特徵已非常有效 |
-| **RF 配置優良** | 深度與樹數量設置合理 |
-| **XGBoost 未極致調參** | 仍有超參數優化空間 |
+| **特徵工程充分** | `Abnormal_Count`、`Temp_Diff_Ambient`、`Vibration_Magnitude` 等衍生特徵已清晰表徵主要故障模式 |
+| **多數類別分離度高** | 溫度異常、壓力波動、洩漏警告的物理特徵邊界明確，樹模型皆易識別 |
+| **Random Forest 配置得當** | `max_depth=15, n_estimators=100, class_weight='balanced'` 已具強大表達力 |
+| **極少數類別樣本重疊** | Severe Fault 與 Emergency Stop 共用高噪音與高壁溫特徵，形成 Bayes 誤差瓶頸 |
 
-**2️⃣ 訓練速度對比**
+**2️⃣ 訓練速度對比（XGBoost 的系統層面優勢）**
 
 ```
-sklearn GBDT:  578.25 秒（極慢）
-XGBoost (CPU): 13.21 秒 (43.8x 加速)
-XGBoost (GPU): 9.50 秒 (60.9x 加速)
-Random Forest: 3.64 秒（最快，但性能稍差）
+sklearn GBDT (50 trees):  631.53 秒（單核心序列構樹，耗時超過 10 分鐘）
+SVM (僅用 20K 子集):      159.39 秒（核矩陣隨樣本數超線性膨脹）
+XGBoost (CPU, 300 trees):  15.68 秒（較 sklearn GBDT 快 40.3x，樹數多 6 倍！）
+XGBoost (GPU, 300 trees):   9.53 秒（較 sklearn GBDT 快 66.3x，較 CPU 快 1.65x）
+Random Forest (100 trees):  4.43 秒（多核心平行最快，但 F1 Macro 落後 1.13%）
 ```
 
-**GPU 加速效果**：1.39x（CPU → GPU）
-- 在 150K 樣本規模下，GPU 優勢不明顯
-- 建議 > 500K 樣本時使用 GPU
+- **GPU 加速效果**：在 90K 訓練樣本（150K 總樣本）下，GPU 相較 CPU 加速 **1.65x**；當資料量超過 500K 或特徵維度破百時，GPU 的平行直方圖加速將更為顯著。
 
-**3️⃣ 類別不平衡處理效果**
+**3️⃣ 類別不平衡與各類別詳細表現（Classification Report）**
 
-**F1 Score 分析**：
-- **F1 (Macro)**: 0.7577（未加權平均，反映少數類別性能）
-- **F1 (Weighted)**: 0.8469（加權平均，反映整體性能）
-- **差距**: 8.92%
+以下為最佳模型 **XGBoost (GPU)** 於 30,000 筆測試集上之各類別詳細指標（同步自 `classification_report.csv`）：
 
-說明模型對少數類別（緊急停機 1%）仍有挑戰，但 `sample_weight` 有效改善。
+| 類別 | Precision | Recall | F1-Score | Support | 診斷解讀 |
+|------|-----------|--------|----------|---------|----------|
+| **Normal** | 0.9286 | 0.8599 | 0.8930 | 20,993 | 主體類別高精確率；部分樣本被保守判為 Minor Wear |
+| **Minor Wear** | 0.5223 | 0.7013 | 0.5987 | 4,509 | 與正常運行的振動分佈重疊，誤報較多 |
+| **Temp Abnormal** | 0.9656 | 0.9725 | 0.9691 | 1,530 | 入口/出口溫度特徵顯著，診斷極精準 |
+| **Pressure Fluct** | 0.9442 | 0.9513 | 0.9477 | 1,191 | 壓差波動特徵清晰，F1 近 0.95 |
+| **Leak Warning** | 0.9772 | 0.9651 | 0.9711 | 889 | 產品流量驟降訊號明確，F1 居七類之冠 |
+| **Severe Fault** | 0.6616 | 0.8750 | 0.7535 | 592 | 高召回率 (87.5%)，吸收大量鄰近緊急停機樣本 |
+| **Emergency Stop** | 0.2952 | 0.1047 | 0.1546 | 296 | 僅佔 1%，與 Severe Fault 特徵高度重疊 |
+| **Macro Avg** | 0.7564 | 0.7757 | 0.7554 | 30,000 | 反映少數類別整體辨識瓶頸 |
+| **Weighted Avg** | 0.8600 | 0.8414 | 0.8471 | 30,000 | 整體加權綜合表現優異 |
 
-**改進建議**：
-```python
-# 針對極少數類別進一步優化
-xgb_model = XGBClassifier(
-    n_estimators=500,  # 增加樹數量
-    max_depth=10,      # 增加深度
-    learning_rate=0.03, # 降低學習率
-    subsample=0.7,     # 增加隨機性
-    colsample_bytree=0.7,
-    reg_alpha=0.5,     # 增加 L1 正則化（特徵選擇）
-    reg_lambda=2.0,    # 增加 L2 正則化（平滑）
-    tree_method='gpu_hist'  # GPU 加速
-)
-```
-
-#### 10.1.5 混淆矩陣分析
+#### 10.1.5 混淆矩陣與 ROC / PR 曲線深度診斷
 
 ![Confusion Matrix](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/confusion_matrix_xgboost.png)
 
-**觀察重點**：
-- 正常運行（Class 0）：準確率最高
-- 緊急停機（Class 6）：召回率較低（樣本極少）
-- 主要混淆：相鄰嚴重程度的類別（如 Class 5 vs 6）
+**混淆矩陣關鍵觀察**：
+- **高純度故障類別**：`Temp Abnormal`（1,488 / 1,530）、`Pressure Fluct`（1,133 / 1,191）與 `Leak Warning`（858 / 889）幾乎全部落在對角線上，展現極高診斷可靠度。
+- **邊界混淆區一（Normal ↔ Minor Wear）**：2,880 筆 Normal 被預測為 Minor Wear、1,335 筆 Minor Wear 被預測為 Normal，反映初期磨損與正常背景振動存在漸進重疊區。
+- **邊界混淆區二（Severe Fault ↔ Emergency Stop）**：296 筆真實 `Emergency Stop` 中有 **265 筆（89.5%）被判為 Severe Fault、0 筆漏判為 Normal**！換言之，模型 100% 攔截了所有重度危險狀態（Severe + Emergency 合併召回率為 100%），只是在最後一哩路（Class 5 vs Class 6）難以僅靠相同感測器區分。
 
-#### 10.1.6 特徵重要性分析
+![ROC 與 PR 曲線](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/roc_pr_curves.png)
+
+**ROC-AUC vs PR-AUC 經典教學洞見**：
+- 觀察右圖與左圖的劇烈反差：`Emergency Stop` 的 **ROC-AUC 高達 0.990**，看似幾近完美，但其 **PR-AUC 卻僅為 0.322**（`Severe Fault` 亦為 ROC-AUC `0.995` vs PR-AUC `0.680`）。
+- **物理與數學原因**：在 70：1 極度不平衡資料下，絕大多數負樣本（29,704 筆）都輕易被排除，使得 False Positive Rate 極低，從而撐高 ROC-AUC；相對地，Precision-Recall 曲線直接衡量正類檢出純度，能誠實揭露極少數類別的真實挑戰。因此**化工安全診斷務必同時審查 PR-AUC 與混淆矩陣**。
+
+#### 10.1.6 特徵重要性分析（Gain 實測排名）
 
 ![Feature Importance](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/feature_importance.png)
 
-**Top 10 最重要特徵**：
+**XGBoost (GPU) Top 10 最重要特徵（同步自 `feature_importance.csv`）**：
 
-| 排名 | 特徵名稱 | 重要性分數 | 類型 |
-|------|---------|-----------|------|
-| 1 | Health_Index | 0.185 | 衍生特徵 |
-| 2 | Vibration_Magnitude | 0.142 | 衍生特徵 |
-| 3 | Temp_Diff_IO | 0.098 | 衍生特徵 |
-| 4 | Days_Since_Maintenance | 0.087 | 設備參數 |
-| 5 | Operating_Hours | 0.076 | 設備參數 |
-| 6 | Abnormal_Count | 0.065 | 衍生特徵 |
-| 7 | Temp_Inlet | 0.054 | 傳感器 |
-| 8 | Noise_Level | 0.048 | 傳感器 |
-| 9 | Current | 0.041 | 傳感器 |
-| 10 | Pressure_Drop_Ratio | 0.039 | 衍生特徵 |
+| 排名 | 特徵名稱 | Gain 重要性分數 | 特徵類型 | 物理與故障機制意義 |
+|------|---------|----------------|---------|------------------|
+| 1 | **`Noise_Level`** | **0.2048** | 感測器 | 嚴重故障與緊急停機（Class 5–6）最顯著的聲學異常訊號 |
+| 2 | **`Abnormal_Count`** | **0.1459** | 衍生特徵 | 整合多感測器越界次數，精準分離中重度故障（Class 2–6） |
+| 3 | **`Temp_Inlet`** | **0.0808** | 感測器 | 溫度異常（Class 2）之核心觸發變數 |
+| 4 | **`Days_Since_Maintenance`** | **0.0743** | 設備參數 | 維護間隔越長，中重度故障（Class 3–6）機率顯著上升 |
+| 5 | **`Temp_Diff_Ambient`** | **0.0619** | 衍生特徵 | 壁面與環境溫差，有效捕捉嚴重過熱與散熱失效 |
+| 6 | **`Flow_Product`** | **0.0559** | 感測器 | 洩漏警告（Class 4）造成產品流量驟降的直接證據 |
+| 7 | **`Current`** | **0.0553** | 感測器 | Class 4–6 發生時驅動馬達電流顯著飆升 |
+| 8 | **`Vibration_Magnitude`** | **0.0420** | 衍生特徵 | 三軸合成振動幅度，主導輕微磨損（Class 1）與重度故障偵測 |
+| 9 | **`Temp_Outlet`** | **0.0308** | 感測器 | 出口溫度異常，與 `Temp_Inlet` 共同鎖定熱異常 |
+| 10 | **`Start_Stop_Count`** | **0.0272** | 設備參數 | 頻繁啟停累積機械熱應力，關聯重度故障風險 |
 
-**關鍵洞察**：
-- ✅ **衍生特徵最重要**：前 3 名都是衍生特徵
-- ✅ **綜合指標最有效**：Health_Index 整合多個原始特徵
-- ✅ **維護歷史關鍵**：Days_Since_Maintenance 排名第 4
-- ✅ **原始傳感器次要**：需透過衍生特徵才能發揮價值
-
-**實務建議**：
-1. **持續監控 Health_Index**：作為預警核心指標
-2. **強化維護計劃**：依 Days_Since_Maintenance 預防性維護
-3. **振動監測系統**：Vibration_Magnitude 是關鍵故障前兆
-4. **溫度差異監控**：Temp_Diff_IO 異常表示熱交換問題
+> 💡 **關鍵洞察**：
+> - 前 10 名特徵累計貢獻超過 **77.9%** 的總分裂增益，涵蓋了所有 7 種故障的核心物理誘因（聲學、溫度、流量、電流、振動與維護歷史）。
+> - 值得注意的是，複合指標 `Health_Index` 排名第 13 位 (`0.0158`)，因為 XGBoost 能直接由 `Vibration_Magnitude`、`Days_Since_Maintenance` 與 `Start_Stop_Count` 自行切出更精細的非線性條件，而不必完全依賴人工線性加權公式。
 
 #### 10.1.7 數據規模影響分析
 
 ![Data Scaling Analysis](outputs/P3_Unit13_XGBoost_Classification_Advanced/figs/data_scaling_analysis.png)
 
-訓練不同樣本數量的模型：
+以固定輕量配置（`n_estimators=50, max_depth=6, learning_rate=0.1`, CPU `hist`）於不同訓練樣本數下實測（同步自 `data_scaling.csv`）：
 
-| 樣本數 | Accuracy | F1 (Weighted) | 訓練時間 (秒) |
-|--------|----------|---------------|--------------|
-| 5,000 | 0.7823 | 0.7892 | 0.68 |
-| 10,000 | 0.8102 | 0.8156 | 1.25 |
-| 30,000 | 0.8289 | 0.8378 | 3.45 |
-| 50,000 | 0.8356 | 0.8421 | 5.82 |
-| 85,000 | 0.8398 | 0.8448 | 9.17 |
+| 訓練樣本數 | Accuracy | F1 (Macro) | F1 (Weighted) | 訓練時間 (秒) |
+|-----------|----------|------------|---------------|--------------|
+| 5,000 | 0.8084 | 0.7414 | 0.8212 | 0.71 |
+| 10,000 | 0.8072 | 0.7468 | 0.8208 | 0.86 |
+| 30,000 | 0.8009 | 0.7346 | 0.8154 | 1.18 |
+| 50,000 | 0.8068 | 0.7482 | 0.8204 | 1.47 |
+| 85,000 | **0.8164** | **0.7569** | **0.8284** | 1.96 |
 
-**觀察**：
-- 5K → 85K：F1 Score 提升 **5.56%**
-- 訓練時間與樣本數**線性增長**
-- 50K 後性能提升趨緩（邊際效益遞減）
+**觀察與解讀**：
+- 當訓練樣本數從 5K 成長 17 倍至 85K，XGBoost (`hist`) 訓練時間僅由 `0.71s` 溫和增至 `1.96s`（僅 2.76 倍，展現極佳的直方圖分箱擴展性）。
+- 在 50 棵樹的淺配置下，樣本數增至 85K 時 F1 (Macro) 提升至 `0.7569`；進一步增加樹數量至 300 棵與深度至 8（10.1.3 節完整模型），F1 (Weighted) 再躍升至 `0.8471`。
 
 #### 10.1.8 實務部署建議
 
 **1. 模型選擇**：
-- 若追求極致性能：XGBoost
-- 若追求性價比：Random Forest（性能接近，訓練超快）
-- 若資源受限：Logistic Regression（13秒訓練，81.6% F1）
+- **追求最高綜合 F1 與缺失值穩健性**：XGBoost GPU / CPU（F1 Weighted `0.8471`，無需線上缺失值填補管線）。
+- **追求極致訓練效率與低維護成本**：Random Forest（`4.43s`，F1 Weighted `0.8427`，但需維護填補器）。
+- **超低延遲線性基準**：Logistic Regression（`14.87s`，F1 Weighted `0.8160`）。
 
-**2. 監控策略**：
+**2. 安全關鍵告警策略（針對 Emergency Stop）**：
+- 混淆矩陣顯示模型已 100% 攔截 `Severe Fault + Emergency Stop`；部署時應將 `P(Class 5) + P(Class 6)` 合併設為「紅色高危告警」，並調降 Class 6 的觸發機率閾值（如由 argmax 改為 `> 0.20`），以最大化緊急停機召回率。
+- 即時監控核心 Top 5 感測與衍生指標：
 ```python
-# 即時監控 Top 5 特徵
 monitor_features = [
-    'Health_Index',
-    'Vibration_Magnitude',
-    'Temp_Diff_IO',
+    'Noise_Level',
+    'Abnormal_Count',
+    'Temp_Inlet',
     'Days_Since_Maintenance',
-    'Abnormal_Count'
+    'Temp_Diff_Ambient'
 ]
-
-# 設定警報閾值
-threshold = {
-    'Health_Index': 60,  # < 60 發出警告
-    'Vibration_Magnitude': 8,  # > 8 異常
-    'Days_Since_Maintenance': 150  # > 150 天需維護
-}
 ```
 
-**3. 持續改進**：
-- 收集更多緊急停機案例（當前僅 1500 筆）
-- 加入時序特徵（滾動窗口統計）
-- 使用 SMOTE 或 ADASYN 合成少數類別樣本
+**3. 持續改進方向**：
+- 導入針對極少數故障（Class 6）的專屬感測器（如急停閥狀態、軸承高頻加速度計）以打破與 Class 5 的特徵重疊。
+- 搭配時間窗滾動斜率（如過去 1 小時溫升速率 $\Delta T / \Delta t$ ）捕捉故障惡化趨勢。
 
 ---
 
@@ -1624,271 +1612,208 @@ threshold = {
 
 #### 10.2.1 案例背景
 
-**問題描述**：預測化工廠每小時能源消耗（化工製程能效優化核心任務）  
-**數據規模**：100,000 筆歷史生產數據  
+**問題描述**：預測化工廠每小時能源消耗（對應 `Unit13_XGBoost_Regression.ipynb`）  
+**數據規模**：100,000 筆每小時歷史生產模擬數據  
 **特徵數量**：27 個（10 基礎 + 15 衍生 + 2 類別）  
-**預測目標**：每小時能源消耗 (Energy_Consumption, kWh) - 連續值回歸  
-**挑戰**：含 5% 缺失值、10% 異常值、日內週期性與季節性波動
+**預測目標**：每小時能源消耗 (`Energy_Consumption`, kWh) — 連續值回歸  
+**挑戰**：5 個核心感測器含 5% 缺失值（共 25,000 個 `NaN`）、3 個核心變數含 10% 異常值（正常值的 2–5 倍）、日內週期與季節性波動。
 
 **特徵分類**：
 
-1. **基礎特徵（10個）**：
-   - Feed_Flow (進料流量, kg/h)
-   - Feed_Temp (進料溫度, °C)
-   - Pressure (反應壓力, bar)
-   - Composition (進料組成, mol fraction)
-   - Steam_Flow (蒸汽流量, kg/h)
-   - Cooling_Water (冷卻水流量, m³/h)
-   - Ambient_Temp (環境溫度, °C)
-   - Humidity (濕度, %)
-   - Operating_Hours (累計運行時間, h)
-   - Load_Factor (負載率, 0-1)
+1. **基礎特徵（10 個）**：
+   - `Feed_Flow` (進料流量, kg/h)、`Feed_Temp` (進料溫度, °C)、`Pressure` (反應壓力, bar)、`Composition` (進料組成, mol fraction)
+   - `Steam_Flow` (蒸汽流量, kg/h)、`Cooling_Water` (冷卻水流量, m³/h)
+   - `Ambient_Temp` (環境溫度, °C)、`Humidity` (濕度, %)
+   - `Operating_Hours` (累計運行時間, h)、`Load_Factor` (負載率, 0–1)
 
-2. **類別特徵（2個）**：
-   - Equipment_Status (設備狀態：A/B/C)
-   - Operation_Mode (操作模式：1/2/3)
+2. **類別特徵（2 個）**：
+   - `Equipment_Status` (設備狀態：A / B / C)
+   - `Operation_Mode` (操作模式：1 / 2 / 3)
 
-3. **衍生特徵（15個）**（含時間特徵）：
-   - 時間特徵：Hour, Day_of_Week, Month, Season
-   - 滾動統計：Feed_Flow_Mean, Feed_Flow_Std, Feed_Temp_Max, Feed_Temp_Min
-   - 交互特徵：Temp_Flow_Interaction, Pressure_Composition_Interaction
-   - 多項式特徵：Temp_Squared, Flow_Cubed（捕捉非線性）
-   - 滯後特徵：Feed_Flow_Lag1, Feed_Temp_Lag2（t-1, t-2 時刻）
-   - 溫差特徵：Temp_Diff_Ambient（進料溫度 - 環境溫度）
+3. **衍生特徵（15 個）**：
+   - 時間特徵（4 個）：`Hour`, `Day_of_Week`, `Month`, `Season`
+   - 10 小時滾動統計（4 個）：`Feed_Flow_Mean`, `Feed_Flow_Std`, `Feed_Temp_Max`, `Feed_Temp_Min`
+   - 交互特徵（2 個）：`Temp_Flow_Interaction`, `Pressure_Composition_Interaction`
+   - 多項式特徵（2 個）：`Temp_Squared`, `Flow_Cubed`（捕捉三次方非線性輸送能耗）
+   - 滯後特徵（2 個）：`Feed_Flow_Lag1`, `Feed_Temp_Lag2`
+   - 溫差特徵（1 個）：`Temp_Diff_Ambient`（進料溫度 − 環境溫度）
 
-#### 10.2.2 數據探索性分析
+#### 10.2.2 數據分佈與挑戰摘要
 
-**數據分布特徵**：
-- 能源消耗範圍：約 200-700 kWh（均值約 480 kWh，含日內週期性）
-- 存在明顯的日內週期性效應（日間用電高）與季節性效應
-- 設備狀態 Equipment_Status 的三個類別：A/B/C
-- 5% 缺失值集中在 Feed_Flow、Pressure、Cooling_Water
-
-**相關性分析（Top 5）**：
-1. Feed_Flow - Energy_Consumption: **r = 0.70** ⭐ 最強正相關
-2. Steam_Flow - Energy_Consumption: **r = 0.55**
-3. Pressure - Energy_Consumption: **r = 0.50** （高壓操作耗能增加）
-4. Equipment_Status - Energy_Consumption: **r = 0.48** （C 狀態用電最高）
-5. Load_Factor - Energy_Consumption: **r = 0.35**
+**數據分佈特徵**：
+- 能源消耗主要落在約 240–770 kWh（受流量三次方、溫度與設備老化綜合影響），並含標準差 $\sigma = 8\text{ kWh}$ 的量測隨機雜訊（決定了任何無過擬合模型的理論 RMSE 下界約為 8 kWh）。
+- 存在顯著的日內週期性效應（正弦變化）與季節性效應（夏季耗能較高、冬季較低）。
+- 5% 隨機缺失值注入於 `Feed_Flow`、`Feed_Temp`、`Pressure`、`Steam_Flow`、`Cooling_Water`（各 5,000 筆）；10% 異常值（2–5 倍尖峰）注入於 `Feed_Flow`、`Feed_Temp`、`Pressure`。
 
 #### 10.2.3 XGBoost 模型訓練策略
 
 **數據切分**：
 - 訓練集：60,000 筆 (60%)
-- 驗證集：20,000 筆 (20%) - 用於早停與超參數調整
-- 測試集：20,000 筆 (20%) - 最終性能評估
+- 驗證集：20,000 筆 (20%) — 用於早停監控（`early_stopping_rounds=50`）
+- 測試集：20,000 筆 (20%) — 最終獨立性能評估
 
-**處理缺失值**：
+**處理缺失值與類別變數**：
+- **XGBoost**：直接接收含 5% `NaN` 缺失值之原始特徵，搭配 `LabelEncoder` 轉換 `Equipment_Status` 與 `Operation_Mode`。
+- **基線模型（Linear Regression / Random Forest / sklearn GBDT）**：在資料切分後僅對訓練集擬合 `SimpleImputer(strategy='mean')` 填補缺失值，避免資料洩漏。
+
 ```python
-# XGBoost 自動處理缺失值（無需手動填補）
-# 模型會學習將缺失值分配到左或右子樹
-xgb_model = XGBRegressor()
-xgb_model.fit(X_train, y_train)  # X_train 可包含 NaN
-```
+from xgboost import XGBRegressor
 
-**處理類別變數**：
-```python
-from sklearn.preprocessing import LabelEncoder
-
-# 對 2 個類別特徵進行編碼
-label_encoders = {}
-categorical_cols = ['Equipment_Status', 'Operation_Mode']
-
-for col in categorical_cols:
-    le = LabelEncoder()
-    X_train[col] = le.fit_transform(X_train[col])
-    X_val[col] = le.transform(X_val[col])    # 驗證集同步編碼
-    X_test[col] = le.transform(X_test[col])
-    label_encoders[col] = le
+xgb_model = XGBRegressor(
+    n_estimators=500,
+    learning_rate=0.05,
+    max_depth=7,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    tree_method='hist',        # GPU 加速可改為 gpu_hist (1.x) 或 device='cuda' (2.x)
+    eval_metric='rmse',
+    early_stopping_rounds=50,
+    random_state=42,
+    n_jobs=-1
+)
+xgb_model.fit(
+    X_train, y_train,          # 直接使用含缺失值的數據
+    eval_set=[(X_train, y_train), (X_val, y_val)],
+    verbose=False
+)
 ```
 
 #### 10.2.4 模型性能比較
 
-訓練了 5 個不同模型進行對比（100,000 筆訓練數據）：
+在相同的 20,000 筆測試集上對比 5 個回歸模型（實測結果已同步匯出至 `model_comparison.csv`）：
 
-| 模型 | 訓練時間 | Test RMSE | Test MAE | Test R² | 速度比較 | RMSE 改善 |
-|------|---------|-----------|----------|---------|---------|----------|
-| **Linear Regression** | 0.09s | 11.44 | 9.06 | 0.9819 | 1.0x (基準) | 0.0% |
-| **Random Forest** | 8.49s | 16.46 | 13.00 | 0.9625 | 98.4x ⚠️ | **-43.9%** ⬇️ |
-| **sklearn GBDT** | 95.16s | 10.84 | 8.56 | 0.9837 | 1102x ⚠️ | +5.2% |
-| **XGBoost (CPU)** | **5.17s** | **9.69** | **7.65** | **0.9870** | 59.9x | **+15.3%** ⭐ |
-| **XGBoost (GPU)** | **3.34s** | **9.70** | **7.64** | **0.9870** | 38.7x 🚀 | **+15.2%** ⭐ |
+| 模型 | 訓練時間 | Test RMSE (kWh) | Test MAE (kWh) | Test $R^2$ | 相對基準時間 | RMSE 改善 (vs LR) |
+|------|---------|-----------------|----------------|------------|-------------|------------------|
+| **Linear Regression** | **0.10s** | 11.44 | 9.06 | 0.9819 | 1.0x (基準) | 0.0% |
+| **Random Forest** | 16.59s | 16.46 | 13.00 | 0.9625 | 161.4x | **-43.9%** ⬇️ |
+| **sklearn GBDT** | 119.03s | 10.84 | 8.56 | 0.9837 | 1158.3x ⚠️ | +5.2% |
+| **XGBoost (CPU)** | **6.59s** | **9.69** | 7.65 | **0.9870** | 64.1x | **+15.3%** ⭐ |
+| **XGBoost (GPU)** | **4.13s** | **9.70** | **7.64** | **0.9870** | 40.2x 🚀 | **+15.2%** ⭐ |
 
 **關鍵發現**：
 
-1. **XGBoost 速度優勢明顯**：
-   - 比 sklearn GBDT 快 **18.4 倍**（CPU）和 **28.5 倍**（GPU）
-   - 比 Random Forest 快 1.64 倍且準確度高 2.45%
-
+1. **XGBoost 速度與精度雙冠**：
+   - 比 sklearn GBDT 快 **18.1 倍**（CPU）與 **28.8 倍**（GPU），且 RMSE 顯著再降 **10.6%**（10.84 → 9.69 kWh）。
+   - 比 Random Forest 快 **2.52 倍**（CPU）/ **4.02 倍**（GPU），且 $R^2$ 提升 **+2.45%**。
 2. **GPU 加速效果**：
-   - GPU vs CPU: **1.55x** 加速（100K 數據）
-   - 建議：數據量 > 500K 時 GPU 優勢更明顯
-
-3. **預測準確度**：
-   - XGBoost 相比 Linear Regression RMSE 改善 **15.3%**
-   - XGBoost 相比 sklearn GBDT RMSE 改善 **10.6%**
-   - R² 達到 **0.9870**（解釋 98.7% 變異）
-
-4. **Random Forest 表現異常**：
-   - 訓練時間長（8.49s）但性能最差（RMSE 16.46）
-   - 原因：RF 每節點隨機抽取 $\sqrt{27} \approx 5$ 個特徵，使得主導性特徵 Flow_Cubed（60% 重要性）在大多數分裂點中無法入選，削弱了對此強非線性效應的學習能力
+   - 在 60K 訓練樣本下，GPU (`4.13s`) 相較 CPU (`6.59s`) 加速 **1.59x**，且測試集 $R^2$ 完全一致 (`0.9870`)。
+3. **極度逼近理論雜訊下界**：
+   - 本資料注入了 $\sigma = 8\text{ kWh}$ 的不可約隨機雜訊加上 5% 缺失值與 10% 感測器尖峰異常值，XGBoost 仍達成 `RMSE = 9.69 kWh` 與 `R² = 0.9870`（相較 Linear Regression RMSE 改善 **15.3%**）。
+4. **為什麼 Random Forest 表現不如 Linear Regression？**
+   - 因特徵工程已顯式展開 `Flow_Cubed` 與 `Temp_Squared`，使 Linear Regression 得以直接利用這些非線性基底（達到 $R^2 = 0.9819$ ）；反觀 Random Forest 受限於 `max_depth=15` 與每節點隨機抽樣策略，且面對 10% 異常尖峰放大效應時易產生切點偏移，導致 `RMSE = 16.46 kWh`。
 
 #### 10.2.5 特徵重要性分析
 
-**XGBoost (CPU) 特徵重要性 (Gain) - Top 10**：
+**XGBoost (CPU) 特徵重要性 (Gain) — Top 10（同步自 `feature_importance.csv`）**：
 
-| 排名 | 特徵名稱 | 重要性 | 解釋 |
-|------|---------|--------|------|
-| 1 | **Flow_Cubed** | 0.6019 | 流量三次方（非線性效應）⭐ |
-| 2 | Operating_Hours | 0.1158 | 設備累計運行時間 |
-| 3 | Pressure_Composition_Interaction | 0.0590 | 壓力×組成交互作用 |
-| 4 | Feed_Flow | 0.0509 | 原料流量 |
-| 5 | Equipment_Status_Encoded | 0.0482 | 設備狀態 |
-| 6 | Operation_Mode_Encoded | 0.0308 | 操作模式 |
-| 7 | Temp_Flow_Interaction | 0.0202 | 溫度×流量交互 |
-| 8 | Steam_Flow | 0.0135 | 蒸汽流量 |
-| 9 | Season | 0.0127 | 季節效應 |
-| 10 | Pressure | 0.0075 | 反應壓力 |
+| 排名 | 特徵名稱 | Gain 重要性 | 物理與製程解釋 |
+|------|---------|------------|--------------|
+| 1 | **`Flow_Cubed`** | **0.6019** | 流量三次方（泵浦／壓縮機輸送能耗之強非線性主導項）⭐ |
+| 2 | **`Operating_Hours`** | **0.1158** | 設備累計運行時間（熱交換器結垢與機組老化造成能耗緩升） |
+| 3 | **`Pressure_Composition_Interaction`** | **0.0590** | 壓力 × 組成交互作用 |
+| 4 | **`Feed_Flow`** | **0.0509** | 基礎進料流量 |
+| 5 | **`Equipment_Status_Encoded`** | **0.0482** | 設備狀態等級（A / B / C 基礎耗能階躍） |
+| 6 | **`Operation_Mode_Encoded`** | **0.0308** | 操作模式（1 / 2 / 3 產能檔位） |
+| 7 | **`Temp_Flow_Interaction`** | **0.0202** | 溫度 × 流量熱負荷交互項 |
+| 8 | **`Steam_Flow`** | **0.0135** | 公用工程蒸汽流量 |
+| 9 | **`Season`** | **0.0127** | 季節環境效應 |
+| 10 | **`Pressure`** | **0.0075** | 反應系統壓力 |
 
 **關鍵洞察**：
-- **Flow_Cubed** 重要性高達 60.19%，說明能源消耗與流量存在強烈的非線性關係（三次方效應）
-- **Operating_Hours** 排名第二（11.58%），設備老化對能源消耗影響顯著
-- **交互作用特徵** 排名靠前（Pressure_Composition: 5.9%），證明特徵工程成功
-- **原始特徵** 重要性反而較低（Feed_Flow: 5.09%），衍生特徵捕捉更多信息
+- `Flow_Cubed` 單項即貢獻 **60.19%** 的總分裂增益，Top 5 特徵累計貢獻高達 **87.59%**，Top 10 累計達 **96.05%**。
+- 即使 `Feed_Flow` 本身含有 5% 缺失值與 10% 異常值，XGBoost 仍能藉由未受汙染的衍生交互項（`Flow_Cubed`、`Temp_Flow_Interaction`）與自動缺失路由維持極高精度。
 
-#### 10.2.6 視覺化分析
+#### 10.2.6 視覺化分析與數據規模擴展性
 
-**1. 模型性能對比圖**（三合一）：
+**1. 模型性能對比圖（三合一）**：
 
 ![Model Comparison](outputs/P3_Unit13_XGBoost_Regression_Advanced/figs/model_comparison.png)
 
-- **左圖：訓練時間**：sklearn GBDT 95.2s vs XGBoost 3.3s（GPU）
-- **中圖：預測誤差**：XGBoost RMSE 9.7 vs Random Forest 16.46
-- **右圖：模型擬合**：XGBoost R² 0.987 最優
+- **左圖（訓練時間）**：sklearn GBDT `119.03s` 遠高於 XGBoost CPU `6.59s` 與 GPU `4.13s`。
+- **中圖（預測誤差）**：XGBoost 達成最低測試 RMSE (`9.69` / `9.70 kWh`)，大幅領先 Random Forest (`16.46 kWh`)。
+- **右圖（模型擬合，聚焦 0.94–1.00）**：XGBoost 雙雙以 `R² = 0.9870` 領先全場。
 
-**2. 特徵重要性圖**：
+**2. 特徵重要性圖（Top 15）**：
 
 ![Feature Importance](outputs/P3_Unit13_XGBoost_Regression_Advanced/figs/feature_importance.png)
 
-- Flow_Cubed 壓倒性優勢（60%）
-- Top 5 特徵累計貢獻 85%
-
-**3. 數據規模影響分析**：
+**3. 數據規模影響分析（1,000 → 60,000 實際訓練樣本）**：
 
 ![Data Scaling](outputs/P3_Unit13_XGBoost_Regression_Advanced/figs/data_scaling_analysis.png)
 
-- **訓練時間**：XGBoost 近乎線性增長，sklearn GBDT 二次增長
-- **預測誤差**：5K 樣本後模型已收斂（RMSE ~ 10）
-- **建議**：20K 樣本即可達到接近最優性能
+實測數據（同步自 `data_scaling.csv`，XGBoost 200 棵樹 GPU vs sklearn GBDT 100 棵樹）：
 
-#### 10.2.7 模型診斷與驗證
+| 訓練樣本數 | XGBoost 訓練時間 | XGBoost Test RMSE | XGBoost Test $R^2$ | sklearn GBDT 訓練時間 | sklearn GBDT Test RMSE | 加速倍率 |
+|-----------|----------------|-------------------|--------------------|----------------------|----------------------|---------|
+| 1,000 | 1.09s | 19.19 | 0.9491 | 1.46s | 19.51 | 1.3x |
+| 5,000 | 1.16s | 13.21 | 0.9758 | 7.54s | 13.33 | 6.5x |
+| 10,000 | 1.26s | 11.84 | 0.9806 | 15.63s | 12.28 | 12.4x |
+| 20,000 | 1.32s | 11.07 | 0.9830 | 33.25s | 11.60 | 25.2x |
+| 40,000 | 1.46s | 10.47 | 0.9848 | 73.36s | 11.11 | **50.4x** |
+| 60,000 | 1.47s | **10.26** | **0.9854** | — | — | — |
 
-**1. 殘差分析**：
-```python
-residuals = y_test - y_pred
+- **訓練時間**：隨著訓練樣本數從 1K 增至 40K，sklearn GBDT 訓練時間暴增 **50.2 倍**（1.46s → 73.36s），而 XGBoost GPU 幾乎維持常數級成長（1.09s → 1.46s），在 40K 樣本時已達 **50.4 倍加速**！
+- **誤差收斂**：樣本數達 20K 以上後 RMSE 進入平緩收斂區（`11.07` → `10.26 kWh`），若進一步提升至 500 棵樹搭配早停（10.2.4 節完整模型），可再下探至 `9.69 kWh`。
 
-# 檢查殘差是否符合正態分布（N(0, σ²)）
-from scipy import stats
-statistic, p_value = stats.shapiro(residuals)
-print(f"Shapiro-Wilk Test: p-value = {p_value:.4f}")
-# p > 0.05: 殘差符合正態分布 ✅
+#### 10.2.7 模型診斷與驗證（學習曲線、Parity Plot 與殘差分佈）
 
-# 檢查異質變異（heteroscedasticity）
-plt.scatter(y_pred, residuals, alpha=0.3)
-plt.xlabel('Predicted Energy Consumption (kWh)')
-plt.ylabel('Residuals')
-plt.axhline(0, color='red', linestyle='--')
-plt.title('Residual Plot')
-plt.show()
-# 殘差隨機分佈，無明顯趨勢 ✅
-```
+![XGBoost 回歸三合一診斷圖](outputs/P3_Unit13_XGBoost_Regression_Advanced/figs/xgb_diagnostics.png)
 
-**2. 學習曲線**：
-```python
-results = xgb_model.evals_result()
-train_rmse = results['validation_0']['rmse']
-val_rmse = results['validation_1']['rmse']
-
-plt.plot(train_rmse, label='Train')
-plt.plot(val_rmse, label='Validation')
-plt.xlabel('Boosting Round')
-plt.ylabel('RMSE')
-plt.legend()
-plt.show()
-
-# 觀察：
-# - 訓練集 RMSE 持續下降（無過擬合）
-# - 驗證集 RMSE 在第 487 輪達到最低（早停生效）
-```
+**實測診斷結果解讀（XGBoost GPU，測試集 20,000 筆）**：
+- **左圖（學習曲線）**：前 100 輪內 Train 與 Validation RMSE 同步急速下降並貼合收斂，無明顯過擬合裂口；驗證集 RMSE 於第 **487 輪**達到最優（CPU 模型於第 **499 輪**達到最優）。
+- **中圖（Parity Plot）**：預測值與實際能耗在 240–770 kWh 全操作域緊密分佈於理想對角線 $y = x$ 兩側（ $R^2 = 0.9870$ ），高低負載區皆無系統性偏折。
+- **右圖（殘差分佈）**：殘差均值 `-0.1512 kWh`（幾近零偏差）、標準差 `9.6969 kWh`、偏度 (Skewness) `-0.0030`、峰度 (Kurtosis) `0.4088`，高度貼合零均值常態分佈曲線，證實模型已充分榨取製程規律，殘餘誤差主要來自物理隨機量測雜訊。
 
 #### 10.2.8 實務部署建議
 
 **1. 模型選擇**：
-- **生產環境**：XGBoost (GPU) - 速度最快（3.34s），性能最優（R² 0.987）
-- **邊緣設備**：Linear Regression - 最快（0.09s），性能尚可（R² 0.982）
-- **離線分析**：XGBoost (CPU) - 平衡選擇
+- **生產環境監控與節能排程**：XGBoost (GPU / CPU) — 精度最高（RMSE `9.69 kWh`, $R^2 = 0.9870$ ）且原生容忍感測器缺值。
+- **極低資源邊緣節點**：Linear Regression（`0.10s`, $R^2 = 0.9819$ ），前提是前端已計算完整非線性特徵且具穩定缺失值填補機制。
 
-**2. 監控與告警**：
+**2. 監控與即時歸因告警**：
 ```python
-# 即時預測能源消耗並告警
-def predict_with_monitoring(model, X_new):
+# 即時預測能源消耗並以 pred_contribs 進行特徵貢獻歸因
+def predict_with_monitoring(model, X_new, threshold=600.0):
     y_pred = model.predict(X_new)
-    
-    # 能源消耗過高告警
-    if y_pred > 600:
-        print(f"⚠️ 警告：預測能耗 {y_pred:.2f} kWh > 600")
-        # 分析原因
-        feature_contrib = model.get_booster().predict(
+    if y_pred[0] > threshold:
+        print(f"⚠️ 警告：預測能耗 {y_pred[0]:.2f} kWh > {threshold}")
+        # 透過 TreeSHAP 內建 pred_contribs 拆解單筆樣本各特徵貢獻
+        contrib = model.get_booster().predict(
             xgb.DMatrix(X_new), pred_contribs=True
-        )
-        print("主要影響因素（負貢獻）：")
-        # 輸出前 5 個負面影響特徵
-    
+        )[0][:-1]  # 最後一欄為 bias term
+        top_idx = np.argsort(contrib)[::-1][:5]
+        for idx in top_idx:
+            print(f"  + {X_new.columns[idx]}: {contrib[idx]:+.2f} kWh")
     return y_pred
 ```
 
-**3. 持續優化**：
-- **特徵工程**：嘗試更高階交互作用（如 Temperature × Pressure × Composition）
-- **時序建模**：加入更多滯後特徵（Energy_Consumption_lag1, Energy_Consumption_lag7）捕捉時間依賴
-- **在線學習**：每週用新數據微調模型（增量訓練）
+**3. 持續優化與經濟效益估算（情境推估）**：
+- 若原工廠人工經驗預測誤差約 `MAE = 12.5 kWh`，導入 XGBoost（實測 `MAE = 7.64 kWh`）可降低誤差約 **38.9%**（節省誤差幅度 `4.86 kWh`）。
+- 建議定期（每月／每季）重訓以追蹤設備老化曲線（`Operating_Hours` 漂移），並納入能耗本身的歷史滯後項進一步提升短期預測力。
 
-**4. A/B 測試結果**：
-```python
-# 在實際生產環境部署 2 週後的結果
-baseline_mae = 12.5  # 人工經驗預測
-xgboost_mae = 7.6    # XGBoost 預測
-
-improvement = (baseline_mae - xgboost_mae) / baseline_mae * 100
-print(f"MAE 改善: {improvement:.1f}%")  # 39.2% ⭐
-
-# 經濟效益
-# 假設 MAE 降低 4.9 kWh，8760 小時/年，電價 0.1 USD/kWh
-# 年節省: 4.9 * 8760 * 0.1 = 4,292 USD/年（單機台）
-```
-
-#### 10.2.9 與分類任務的對比總結
+#### 10.2.9 雙實戰案例對比總結
 
 | 維度 | 回歸任務（能耗預測） | 分類任務（故障診斷） |
 |------|---------------------|---------------------|
-| **數據規模** | 100,000 筆 | 150,000 筆 |
-| **特徵數量** | 27 個 | 30 個 |
-| **目標變數** | 連續值（kWh） | 7 類別（極度不平衡） |
-| **最佳模型** | XGBoost GPU (R²=0.987) | XGBoost GPU (F1-Weighted=0.847) |
-| **訓練時間** | 3.34s | 9.50s |
-| **GPU 加速** | 1.55x | 1.39x |
-| **vs sklearn GBDT** | 快 28.5x，RMSE 改善 10.6% | 快 60.9x，F1 (Weighted) 高 1.45% |
-| **vs Random Forest** | 準確度高 2.45% | 準確度高 0.46% |
-| **特徵工程影響** | 關鍵（衍生特徵 Top 3） | 關鍵（Health_Index 最重要） |
-| **缺失值處理** | XGBoost 自動（5%） | XGBoost 自動（5%） |
-| **類別不平衡** | 不適用 | 使用 sample_weight（70:1） |
-| **關鍵超參數** | n_estimators=500, max_depth=7 | n_estimators=300, max_depth=8 |
-| **早停機制** | 第 487 輪停止 | 第 158 輪停止 |
+| **對應 Notebook** | `Unit13_XGBoost_Regression.ipynb` | `Unit13_XGBoost_Classification.ipynb` |
+| **數據規模** | 100,000 筆（60K / 20K / 20K） | 150,000 筆（90K / 30K / 30K） |
+| **特徵數量** | 27 個（10 基礎 + 15 衍生 + 2 類別） | 30 個（15 感測器 + 8 參數 + 7 衍生） |
+| **目標變數** | 連續值（每小時能耗 kWh） | 7 類別（70：1 極度不平衡） |
+| **最佳模型表現** | XGBoost CPU/GPU ($R^2=0.9870$, RMSE `9.69`) | XGBoost GPU (F1-W `0.8471`, Acc `0.8414`) |
+| **訓練時間 (GPU / CPU)** | `4.13s` / `6.59s` | `9.53s` / `15.68s` |
+| **GPU 加速比 (vs CPU)** | **1.59x** | **1.65x** |
+| **vs sklearn GBDT** | 快 **28.8x**，RMSE 改善 **10.6%** | 快 **66.3x**，F1 (Weighted) 高 **+1.06%** |
+| **vs Random Forest** | 快 **4.02x**， $R^2$ 高 **+2.45%** | F1 (Weighted) 高 **+0.43%**（RF 訓練較快） |
+| **Top 3 關鍵特徵 (Gain)** | `Flow_Cubed` (60.2%)、`Operating_Hours` (11.6%)、`Pressure_Composition` (5.9%) | `Noise_Level` (20.5%)、`Abnormal_Count` (14.6%)、`Temp_Inlet` (8.1%) |
+| **缺失值處理** | XGBoost 原生處理（5% `NaN`） | XGBoost 原生處理（5% `NaN`） |
+| **類別不平衡處理** | 不適用 | `compute_sample_weight('balanced')` |
+| **核心超參數與最佳輪次** | `n_estimators=500, max_depth=7`（GPU 第 **487** 輪） | `n_estimators=300, max_depth=8`（第 **299** 輪） |
 
 **共同結論**：
-1. **XGBoost 全面優於傳統算法**（sklearn GBDT, Random Forest）
-2. **GPU 加速適中**（1.4-1.6x），大數據集優勢更明顯
-3. **特徵工程是成功關鍵**（衍生特徵重要性極高）
-4. **可解釋性強**（特徵重要性分析與化工原理一致）
+1. **XGBoost 綜合表現全面領先傳統演算法**（大幅超越 sklearn GBDT 之速度，並於兩大任務皆達成最高預測表現）。
+2. **GPU 加速在 100K–150K 級距提供 1.59–1.65x 穩定加速**，超過 500K 筆時效益將進一步放大。
+3. **防洩漏與原生缺失值路由兼具便利與精度**：無需為線上推論維護額外填補器即可穩定處理 5% 感測器缺值。
+4. **可解釋性與化工物理高度一致**：兩案例之 Gain 特徵重要性與診斷圖表皆清楚對應製程熱力、流體輸送與設備劣化機制。
 
 ---
 
@@ -2190,88 +2115,74 @@ print("\n模型已保存")
 
 **實戰案例執行結果摘要**：
 
-#### 分類任務 - 設備故障診斷
-- **數據規模**：150,000 筆，30 特徵，7 類別（極度不平衡：70% 正常 vs 1% 緊急）
-- **最佳模型**：XGBoost (GPU) - F1 Score: 0.8469, Accuracy: 0.8412
-- **GPU 加速**：1.39x (9.50s vs 13.21s CPU)
-- **速度優勢**：比 sklearn GBDT 快 **60.9 倍** (9.5s vs 578s)
-- **關鍵特徵**：
-  - Health_Index (18.5%) - 綜合健康指標最重要
-  - Vibration_Magnitude (14.2%) - 振動幅度第二
-  - Temp_Diff_IO (9.8%) - 溫度差異第三
-- **模型對比**：XGBoost 僅比 Random Forest 高 0.46%（特徵工程成功，RF 已足夠好）
-- **類別不平衡處理**：使用 `sample_weight` 成功處理 70:1 不平衡比例
+#### 分類任務 — 設備故障診斷 (`Unit13_XGBoost_Classification.ipynb`)
+- **數據規模**：150,000 筆，30 特徵，7 類別（極度不平衡：69.98% 正常 vs 0.99% 緊急停機）
+- **最佳模型**：XGBoost (GPU, `gpu_hist`) — F1 (Weighted) `0.8471`, Accuracy `0.8414`, F1 (Macro) `0.7554`
+- **GPU 加速**：**1.65x** (`9.53s` GPU vs `15.68s` CPU)
+- **速度優勢**：比 sklearn GBDT 快 **66.3 倍** (`9.53s` vs `631.53s`)
+- **關鍵特徵 (Gain Top 3)**：`Noise_Level` (`20.48%`)、`Abnormal_Count` (`14.59%`)、`Temp_Inlet` (`8.08%`)
+- **防洩漏與不平衡處理**：XGBoost 原生接收 5% 缺失值特徵，並搭配 `compute_sample_weight('balanced')` 處理 70：1 類別失衡；混淆矩陣顯示對重度危險狀態（Class 5+6）總體攔截率達 100%。
 
-#### 回歸任務 - 化工廠能源消耗預測
-- **數據規模**：100,000 筆，27 特徵
-- **最佳模型**：XGBoost (GPU) - R²: 0.9870, RMSE: 9.70, MAE: 7.64
+#### 回歸任務 — 化工廠能源消耗預測 (`Unit13_XGBoost_Regression.ipynb`)
+- **數據規模**：100,000 筆，27 特徵（60K 訓練 / 20K 驗證 / 20K 測試）
+- **最佳模型**：XGBoost (CPU / GPU) — $R^2 = 0.9870$ , RMSE `9.69` / `9.70 kWh`, MAE `7.65` / `7.64 kWh`
 - **性能提升**：
-  - 相較 Linear Regression RMSE 改善 **15.3%** (11.44 → 9.70)
-  - 相較 Random Forest R² 提升 **2.45%** (0.9625 → 0.9870)
-  - 相較 sklearn GBDT 快 **28.5 倍**且更準確
-- **關鍵特徵**：
-  - Flow_Cubed (60.19%) - 流量三次方最重要
-  - Operating_Hours (11.58%) - 設備運行時間第二
-  - Pressure_Composition_Interaction (5.90%) - 壓力×組成交互第三
-- **早停機制**：在第 487 輪自動停止（early_stopping_rounds=50）
+  - 相較 Linear Regression RMSE 改善 **15.3%** (`11.44` → `9.69 kWh`)
+  - 相較 Random Forest $R^2$ 提升 **+2.45%** (`0.9625` → `0.9870`) 且速度快 **4.02 倍** (GPU)
+  - 相較 sklearn GBDT 快 **28.8 倍** (`4.13s` vs `119.03s`) 且 RMSE 改善 **10.6%**
+- **關鍵特徵 (Gain Top 3)**：`Flow_Cubed` (`60.19%`)、`Operating_Hours` (`11.58%`)、`Pressure_Composition_Interaction` (`5.90%`)
+- **診斷與早停**：GPU 模型於第 `487` 輪達最佳驗證分數（CPU 第 `499` 輪），測試集殘差均值 `-0.1512 kWh`、標準差 `9.6969 kWh`、偏度 `-0.0030`。
 
-**生成的視覺化圖表**（見 `outputs/` 目錄）：
+**生成的視覺化圖表與輸出產物總覽**（共 11 張高解析圖表、7 份 CSV 報表與完整保存模型）：
 
-分類任務圖表：
-1. `model_comparison.png` - 6 個模型性能對比（F1, Accuracy, 訓練時間）
-2. `class_distribution.png` - 類別分布視覺化（柱狀圖 + 圓餅圖）
-3. `feature_distribution_by_class.png` - 關鍵特徵的類別差異分析
-4. `confusion_matrix_xgboost.png` - XGBoost 混淆矩陣（7×7）
-5. `roc_pr_curves.png` - ROC 與 Precision-Recall 曲線（One-vs-Rest）
-6. `feature_importance.png` - 特徵重要性排名（Top 20）
-7. `data_scaling_analysis.png` - 數據規模對性能的影響（5K → 85K）
+分類任務產物（`outputs/P3_Unit13_XGBoost_Classification_Advanced/`）：
+- 圖表（`figs/`，7 張）：`class_distribution.png`、`feature_distribution_by_class.png`、`model_comparison.png`、`confusion_matrix_xgboost.png`、`roc_pr_curves.png`、`feature_importance.png`、`data_scaling_analysis.png`
+- 報表（4 份 CSV）：`model_comparison.csv`、`classification_report.csv`、`feature_importance.csv`、`data_scaling.csv`
+- 模型與預處理器（`models/`）：`xgboost_classification_best.json`、`scaler_classification.pkl`、`imputer_classification.pkl`、`label_encoders_classification.pkl`、`feature_names_classification.pkl`
 
-回歸任務圖表：
-1. `model_comparison.png` - 5 個模型性能對比（訓練時間、RMSE、R²）
-2. `feature_importance.png` - 特徵重要性排名（Flow_Cubed 60.19%）
-3. `data_scaling_analysis.png` - 數據規模對性能的影響（訓練時間與預測誤差趨勢）
+回歸任務產物（`outputs/P3_Unit13_XGBoost_Regression_Advanced/`）：
+- 圖表（`figs/`，4 張）：`model_comparison.png`、`feature_importance.png`、`data_scaling_analysis.png`、`xgb_diagnostics.png`
+- 報表（3 份 CSV）：`model_comparison.csv`、`feature_importance.csv`、`data_scaling.csv`
+- 模型與編碼器（`models/`）：`xgboost_cpu_best.joblib`、`xgboost_cpu_best.json`、`label_encoders.joblib`
 
 ### 15.2 練習作業
 
-見 `Unit13_GBDT_Homework.ipynb`，包含：
+見 `Unit13_Ensemble_Learning_Homework.ipynb`，包含：
 - XGBoost 回歸與分類任務
-- 與 sklearn GBDT 的比較
+- 與 sklearn GBDT、Random Forest 的比較
 - 超參數調整練習
 - 化工案例分析
 
 ### 15.3 常見問題 FAQ
 
 **Q1: XGBoost 和 sklearn 的 GradientBoostingRegressor 有什麼區別？**  
-A: XGBoost 更快（2-60倍）、更準確（使用二階導數），支援更多功能（內建缺失值處理、GPU 加速、分佈式計算、早停機制）。實戰案例顯示 XGBoost 比 sklearn GBDT 快 **60.9 倍**（分類任務）和 **28.5 倍**（回歸任務）。
+A: XGBoost 更快（本單元實測快 18–66 倍）、更準確（使用二階導數與 L1/L2 正則化），支援更多功能（內建缺失值處理、GPU 加速、分佈式計算、早停機制）。實戰案例顯示 XGBoost (GPU) 比 sklearn GBDT 快 **66.3 倍**（分類任務：`9.53s` vs `631.53s`）與 **28.8 倍**（回歸任務：`4.13s` vs `119.03s`）。
 
 **Q2: 如何處理缺失值？**  
-A: XGBoost 會自動學習缺失值的最佳分配方向（向左或向右子樹），無需預先填補。訓練時會嘗試兩種方向並選擇損失函數較小的方向。
+A: XGBoost 會自動學習缺失值的最佳分配方向（向左或向右子樹），無需預先填補。訓練時會嘗試兩種方向並選擇分裂增益較大的方向。
 
 **Q3: 如何防止過擬合？**  
 A: 多層次防止策略：
    - **正則化**：使用 `reg_alpha` (L1) 和 `reg_lambda` (L2)
-   - **早停**：設定 `early_stopping_rounds=50`，監控驗證集
-   - **樹結構控制**：降低 `max_depth`，增加 `min_child_weight`
+   - **早停**：設定 `early_stopping_rounds=50`，監控獨立驗證集
+   - **樹結構控制**：降低 `max_depth`，增加 `min_child_weight` 與 `gamma`
    - **隨機採樣**：設定 `subsample=0.8`, `colsample_bytree=0.8`
-   - **降低學習率**：`learning_rate=0.05` 並增加 `n_estimators`
+   - **降低學習率**：`learning_rate=0.05` 並搭配足夠的 `n_estimators`
 
-**Q4: 為什麼我的 XGBoost 沒有顯著優於 Random Forest？**  
-A: 根據實戰案例分析，可能原因：
-   - **特徵工程已很成功**：衍生特徵（如 Health_Index）已捕捉關鍵模式
-   - **數據規模適中**：150K 樣本，RF 已能充分學習
-   - **問題不夠複雜**：類別邊界相對清晰
-   - **RF 配置優良**：超參數設置合理
-   - **XGBoost 未極致調參**：可進一步使用 GridSearch/Optuna 優化
-
-   改進建議：增加 `n_estimators` 至 500-1000，降低 `learning_rate` 至 0.01-0.03，增加正則化。
+**Q4: 為什麼我的 XGBoost 在分類案例中沒有大幅領先 Random Forest？**  
+A: 根據實戰案例分析（XGBoost F1-W `0.8471` vs RF `0.8427`，差距 `+0.43%`），主因包括：
+   - **特徵工程已很成功**：關鍵異常特徵（`Noise_Level`, `Abnormal_Count`, `Temp_Inlet`）已清晰區隔多數故障類別
+   - **數據規模適中**：90K 訓練樣本下 RF 已能充分學習
+   - **極少數類別存在固有重疊**：Severe Fault 與 Emergency Stop 共用多數感測異常，形成 Bayes 誤差下界
+   - **RF 配置優良**：`max_depth=15, n_estimators=100, class_weight='balanced'` 表現已具水準
 
 **Q5: GPU 加速效果如何？什麼時候該用 GPU？**  
-A: 根據實戰數據：
-   - **150K 樣本**：GPU 加速 **1.39x**（9.50s vs 13.21s）- 優勢不明顯
-   - **建議閾值**：資料量 > 500K 或特徵數 > 100 時使用 GPU
-   - **設定方法（XGBoost 1.x）**：`tree_method='gpu_hist'`
+A: 根據本單元雙案例實測數據：
+   - **100K–150K 樣本**：GPU 相較 CPU `hist` 加速 **1.59x**（回歸：`4.13s` vs `6.59s`）與 **1.65x**（分類：`9.53s` vs `15.68s`）
+   - **建議閾值**：資料量 $> 500\text{K}$ 或特徵數 $> 100$ 時 GPU 加速效益最顯著
+   - **設定方法（XGBoost 1.x）**：`tree_method='gpu_hist', gpu_id=0`
    - **設定方法（XGBoost 2.x 推薦）**：`tree_method='hist', device='cuda'`
-   - **注意事項**：需要 CUDA 環境，小數據集 GPU 初始化開銷反而更慢
+   - **注意事項**：需要 CUDA 環境，極小數據集 GPU 初始化開銷反而可能較慢
 
 **Q6: 如何處理極度不平衡的多分類問題（如 70:1）？**  
 A: 實戰驗證的有效策略：
@@ -2285,31 +2196,29 @@ A: 實戰驗證的有效策略：
    model.fit(X_train, y_train, sample_weight=sample_weights)
    
    # 3. 選擇適當評估指標
-   # 使用 F1 (Macro) 而非 Accuracy（Macro 不受類別比例影響）
+   # 同時檢視 F1 (Macro)、PR-AUC 與混淆矩陣（不可只看 Accuracy 或 ROC-AUC）
    
    # 4. 分層抽樣
    train_test_split(X, y, stratify=y)  # 保持類別比例
    
-   # 5. 加強正則化
-   reg_alpha=0.5, reg_lambda=2.0
+   # 5. 安全關鍵類別調降機率決策閾值
    ```
 
 **Q7: XGBoost、LightGBM、CatBoost 哪個最好？**  
 A: 沒有絕對最好，根據場景選擇：
    - **XGBoost**：通用首選，最成熟穩定，社群支持最好（Kaggle 主流）
-   - **LightGBM**：大數據集（> 10M）、追求極致速度
-   - **CatBoost**：類別特徵多、追求穩定性、不想調參
+   - **LightGBM**：大數據集（ $> 10\text{M}$ ）、追求極致訓練速度
+   - **CatBoost**：高基數類別特徵多、追求開箱即用穩定性
 
 **Q8: 為什麼我的模型訓練很慢？**  
 A: 加速策略（按重要性排序）：
-   1. **使用 hist 演算法**：`tree_method='hist'`（比 'exact' 快 2-5x）
+   1. **使用 hist 演算法**：`tree_method='hist'`（比 `'exact'` 快 2–5x）
    2. **並行化**：`n_jobs=-1`（使用所有 CPU 核心）
    3. **早停**：`early_stopping_rounds=50`（避免無效迭代）
-   4. **降低樹數量**：先用 100 棵樹測試，再根據驗證集增加
-   5. **減少樹深度**：`max_depth=5` 通常已足夠
-   6. **降低資料精度**：`X = X.astype('float32')`（從 float64 降為 float32）
+   4. **降低樹數量與深度**：先以 `n_estimators=100, max_depth=5` 驗證流程
+   5. **降低資料精度**：`X = X.astype('float32')`（從 float64 降為 float32）
 
-   實戰數據：sklearn GBDT 578秒 → XGBoost CPU 13秒 → XGBoost GPU 9.5秒
+   實戰數據：sklearn GBDT `631.53s` → XGBoost CPU `15.68s` → XGBoost GPU `9.53s`
 
 **Q9: 如何解釋 XGBoost 的預測結果？**  
 A: 多層次可解釋性工具：
@@ -2328,12 +2237,13 @@ A: 多層次可解釋性工具：
    # 單一樣本解釋
    shap.waterfall_plot(shap.Explanation(
        values=shap_values[0], 
+       base_values=explainer.expected_value,
        data=X_test.iloc[0]
    ))
    
-   # 3. Partial Dependence Plot
-   from sklearn.inspection import plot_partial_dependence
-   plot_partial_dependence(model, X_train, features=[0, 1, 2])
+   # 3. Partial Dependence Plot (scikit-learn 1.2+ 推薦寫法)
+   from sklearn.inspection import PartialDependenceDisplay
+   PartialDependenceDisplay.from_estimator(model, X_train, features=[0, 1, 2])
    ```
 
 **Q10: 模型部署後性能下降怎麼辦？**  
@@ -2365,32 +2275,32 @@ A: 持續監控與更新策略：
 根據兩個完整實戰案例，XGBoost 成功應用的關鍵：
 
 #### ✅ 技術層面
-1. **充分的特徵工程**：衍生特徵（Health_Index, Vibration_Magnitude）重要性排名前列
-2. **適當的數據規模**：1K-1M 樣本最適合（實戰：100K 回歸，150K 分類）
-3. **正確處理不平衡**：sample_weight 有效處理 70:1 極度不平衡
-4. **早停機制應用**：節省訓練時間，避免過擬合
-5. **超參數系統調整**：GridSearch 找到最佳配置
-6. **多模型對比**：確認 XGBoost 確實最優（相較 LR/RF/SVM/GBDT）
+1. **充分的特徵工程**：衍生特徵（回歸：`Flow_Cubed`、`Pressure_Composition_Interaction`；分類：`Abnormal_Count`、`Temp_Diff_Ambient`）皆名列前茅
+2. **適當的數據規模**：1K–1M 樣本最適合（實戰：100K 回歸，150K 分類）
+3. **正確處理不平衡**：`sample_weight` 有效處理 70：1 極度不平衡
+4. **早停機制應用**：搭配獨立驗證集節省訓練時間，避免過擬合
+5. **超參數系統調整**：透過 `max_depth`、`learning_rate`、`subsample` 與正則化協同優化
+6. **多模型對比**：與 LR / RF / SVM / sklearn GBDT 同場基準對比
 
 #### ✅ 流程層面
 1. **完整的數據切分**：60% 訓練 / 20% 驗證 / 20% 測試
-2. **分層抽樣**：stratify=y 保持類別比例
-3. **多維度評估**：Accuracy + F1 (Macro/Weighted) + Confusion Matrix
-4. **可視化分析**：7 張圖表全面展示模型性能
-5. **殘差分析**：確認預測無偏、隨機分佈
-6. **特徵重要性驗證**：與化工領域知識一致
+2. **嚴格防資料洩漏**：基線模型填補器與標準化器僅於訓練集擬合，XGBoost 直接接收含 `NaN` 原生特徵
+3. **多維度評估**：Accuracy + F1 (Macro/Weighted) + Confusion Matrix + ROC / PR 曲線
+4. **完整視覺化分析**：雙案例共產出 11 張高解析診斷圖表與 7 份量化 CSV 報表
+5. **殘差與學習曲線診斷**：確認回歸殘差呈零均值常態分佈（mean `-0.15 kWh`, skewness `-0.003`）
+6. **特徵重要性驗證**：與化工流體輸送、熱負荷與設備故障物理機制一致
 
 ### 16.2 常見陷阱與避免
 
-| 陷阱 | 表現 | 解決方案 | 實戰案例 |
-|------|------|---------|---------|
-| **過度期望 XGBoost** | 認為一定遠超 RF | 特徵工程成功時差距小 | 分類案例：+0.46% |
-| **忽略數據預處理** | 直接訓練原始數據 | 缺失值、類別編碼、分層抽樣 | 5% 缺失值妥善處理 |
-| **只看 Accuracy** | 不平衡數據誤導 | 使用 F1 (Macro) | F1 Weighted: 0.847 |
-| **忽略訓練時間** | sklearn GBDT 太慢 | 使用 XGBoost 或 LightGBM | 60.9x 加速 |
-| **GPU 盲目使用** | 小數據反而慢 | > 500K 樣本再用 GPU | 150K: 僅 1.39x 加速 |
-| **不監控驗證集** | 訓練集完美但過擬合 | early_stopping_rounds | 158 輪自動停止 |
-| **忽略可解釋性** | 黑盒模型不被接受 | SHAP + Feature Importance | Flow_Cubed 60.19% 最重要 |
+| 陷阱 | 表現 | 解決方案 | 實戰案例驗證 |
+|------|------|---------|-------------|
+| **過度期望 XGBoost** | 認為一定大幅碾壓 RF | 特徵工程成功時差距收斂，評估速度與精度權衡 | 分類案例 F1-W 差距 `+0.43%` |
+| **切分前填補缺失值** | 造成資料洩漏並浪費原生功能 | XGBoost 直接輸入 `NaN`；基線模型於分割後 fit | 雙案例皆妥善處理 5% `NaN` |
+| **只看 Accuracy / ROC-AUC** | 極度不平衡下嚴重誤判 | 併用 F1 (Macro)、PR-AUC 與混淆矩陣 | Class 6：ROC `0.990` vs PR `0.322` |
+| **忽略訓練時間成本** | sklearn GBDT 訓練過久 | 採用 XGBoost `hist` / `gpu_hist` | 分類加速 **66.3x**、回歸 **28.8x** |
+| **盲目依賴 GPU** | 小數據集初始化反增開銷 | $> 500\text{K}$ 樣本加速最明顯 | 100K–150K 實測 **1.59–1.65x** |
+| **不監控驗證集** | 無效迭代或過擬合 | 設定 `early_stopping_rounds` | 回歸 GPU 第 **487** 輪達最優 |
+| **忽略可解釋性** | 黑盒模型難獲現場信任 | Gain 重要性 + SHAP (`pred_contribs`) | `Flow_Cubed` (60.2%)、`Noise_Level` (20.5%) |
 
 ### 16.3 化工領域特殊考量
 
@@ -2426,8 +2336,8 @@ class ProductionModel:
 ```
 
 **領域知識驗證**：
-- 特徵重要性需符合化工原理（✅ 回歸案例 Flow_Cubed 最重要、分類案例 Health_Index 最重要）
-- 預測範圍需在物理限制內（能耗 200-700 kWh）
+- 特徵重要性需符合化工原理（✅ 回歸案例 `Flow_Cubed` 最重要、分類案例 `Noise_Level` 與 `Abnormal_Count` 最重要）
+- 預測範圍需在物理限制內（能耗 240–770 kWh）
 - 異常值檢測與處理（SHAP 值輔助）
 
 ### 16.4 後續學習路徑
@@ -2477,7 +2387,7 @@ XGBoost 是**表格數據的瑞士軍刀**，但不是萬能藥：
 
 **本單元完**
 
-下一單元：Unit14_LightGBM
+下一主題：`Unit13_LightGBM`（更快速的葉優先梯度提升框架）
 
 ---
 
@@ -2486,7 +2396,7 @@ XGBoost 是**表格數據的瑞士軍刀**，但不是萬能藥：
 - 課程單元：Unit 13 - XGBoost 模型 (Extreme Gradient Boosting)
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-05-27
+- 更新日期：2026-11-24
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

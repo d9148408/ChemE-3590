@@ -1,43 +1,64 @@
-# Unit13_Stacking | Stacking 堆疊法
+# Unit 13: Stacking 堆疊法 (Stacked Generalization)
+
+**課程名稱**：AI 在化工上之應用  
+**課程代碼**：ChemE 3590  
+**授課教師**：莊曜禎 助理教授  
+**單元主題**：Stacking 堆疊法（異質集成與元學習器融合）  
+**適用對象**：化學工程學系學生  
+
+---
+
+## 學習目標
+
+完成本單元後，學生將能夠：
+
+1. 理解 Stacking（堆疊泛化）的兩層異質集成架構（Base Layer + Meta Layer）及其與 Bagging、Boosting 的本質差異
+2. 掌握 Out-of-Fold（OOF）交叉驗證生成元特徵矩陣 $Z$ 的數學機制，徹底杜絕元學習器資料洩漏（Data Leakage）
+3. 熟練運用 `scikit-learn` 的 `StackingRegressor` 與 `StackingClassifier` 搭配 `Pipeline` 封裝尺度敏感模型
+4. 解析元學習器實際學得的組合權重（`final_estimator_.coef_`）與基礎模型殘差相關性，量化驗證「異質多樣性」與冗餘模型自動抑制機制
+5. 掌握 `passthrough=True` 消融分析與不平衡分類中的「雙重類別平衡（Double Balancing）」權衡設計
+6. 根據化工場域需求（精準數值軟測量 vs. 高可靠性出廠品管攔截）設計正確的模型組合、驗證流程與無洩漏部署管線
+
+---
 
 ## 一、Stacking 簡介
 
 ### 1.1 什麼是 Stacking？
 
-Stacking（堆疊法）是一種進階的集成學習方法，通過結合多個不同類型的基礎模型（Base Models）的預測結果，再訓練一個元學習器（Meta-learner）來產生最終預測。與 Bagging 和 Boosting 不同，Stacking 的核心思想是「模型的多樣性」——通過組合不同演算法的優勢，讓最終模型具有更強的泛化能力。
+**Stacking（堆疊法，全稱 Stacked Generalization）** 是由 David Wolpert（1992）提出、並由 Leo Breiman（1996）推廣至回歸問題的進階集成學習方法。其核心精神在於結合多個**異質基礎模型（Heterogeneous Base Models）**的預測結果，再交由第二層的**元學習器（Meta-Learner）**自動學習各模型的最佳組合權重與偏差校正，以輸出最終預測。
 
 **核心概念：**
-- **第一層（Base Layer）**：多個異質性的基礎模型獨立訓練
-- **第二層（Meta Layer）**：元學習器學習如何最佳組合基礎模型的預測結果
-- **多樣性**：基礎模型應選擇不同類型的演算法（如線性模型、樹模型、核方法等）
+- **第一層（Level-0 / Base Layer）**：多個來自不同演算法家族的基礎模型獨立學習資料模式
+- **第二層（Level-1 / Meta Layer）**：元學習器以第一層的跨折（Out-of-Fold）預測作為新特徵，學習最佳融合函數
+- **異質多樣性（Heterogeneous Diversity）**：基礎模型應選自假設空間互補的家族（如線性回歸、隨機森林、梯度提升樹、支持向量機），讓個別模型的系統性誤差在加權融合時彼此抵銷
 
 ### 1.2 為什麼需要 Stacking？
 
-在機器學習中，不同的演算法有各自的優勢和局限：
-- **線性模型**：擅長處理線性關係，計算快速但表達能力有限
-- **決策樹模型**：能捕捉非線性關係和交互作用，但容易過擬合
-- **SVM**：在高維空間表現優異，但對大數據集計算成本高
-- **神經網路**：強大的非線性擬合能力，但需要大量數據和調參
+在化工程序建模中，單一演算法往往各有擅長與盲區：
+- **線性模型（Ridge / Logistic Regression）**：擅長捕捉全域線性主趨勢、計算極快且可外推，但無法表達非線性曲率或交互項
+- **Bagging 樹模型（Random Forest）**：能捕捉高階特徵交互並降低變異數，但預測面呈階梯狀分段常數，對極端值平滑外插能力有限
+- **梯度提升樹（GBDT / XGBoost / LightGBM / CatBoost）**：透過序列殘差修正逼近複雜非線性邊界，單模型精度高，但在小樣本雜訊區易殘留局部波動
+- **核方法（SVR / SVC）**：透過 RBF 核在高維特徵空間構造平滑決策邊界與中心操作視窗，與樹模型的軸平行切割形成高度互補
 
-Stacking 通過結合這些模型的優勢，讓元學習器學習每個模型在不同情況下的可靠性，從而產生更穩健和準確的預測。
+Stacking 透過元學習器量化每個模型在交叉驗證中的真實可靠性與互補程度，既保留最強單模型的精度，又吸收異質模型的互補資訊以進一步降低泛化誤差。
 
 ### 1.3 Stacking vs. 其他集成方法
 
 | 特性 | Bagging | Boosting | Stacking |
-|------|---------|----------|----------|
-| **基礎模型** | 同質（相同演算法） | 同質（相同演算法） | 異質（不同演算法） |
-| **訓練方式** | 並行訓練 | 序列訓練 | 兩階段訓練 |
-| **組合方式** | 簡單平均/投票 | 加權組合 | 元學習器學習 |
-| **目標** | 降低方差 | 降低偏差 | 提升整體性能 |
-| **代表算法** | Random Forest | AdaBoost, XGBoost | StackingRegressor/Classifier |
+| :--- | :--- | :--- | :--- |
+| **基礎模型類型** | 同質（相同演算法，如多棵深決策樹） | 同質（相同弱學習器，如淺決策樹） | **異質（不同演算法家族）** |
+| **訓練方式** | 並行獨立訓練（Bootstrap 抽樣） | 序列迭代訓練（逐步修正殘差） | **兩階段訓練（OOF 交叉驗證 + 元學習器）** |
+| **組合方式** | 簡單平均／多數投票 | 依殘差梯度加權累加 | **元學習器學習最優權重與截距** |
+| **主要統計目標** | 降低變異數（Variance） | 降低偏差（Bias） | **融合互補偏差與變異數以逼近雜訊下界** |
+| **代表實作** | `RandomForest` | `XGBoost`, `LightGBM`, `CatBoost` | `StackingRegressor` / `StackingClassifier` |
 
 ---
 
 ## 二、Stacking 的數學原理
 
-### 2.1 基本架構
+### 2.1 基本兩層架構
 
-假設我們有 $M$ 個基礎模型和一個元學習器：
+假設輸入特徵矩陣為 $X \in \mathbb{R}^{n \times p}$ （ $n$ 筆樣本， $p$ 個特徵），我們選定 $M$ 個異質基礎模型 $f_1, f_2, \ldots, f_M$ 與一個元學習器 $g$ ：
 
 **第一層（Base Models）：**
 
@@ -45,1937 +66,576 @@ $$
 \hat{y}_1 = f_1(X), \quad \hat{y}_2 = f_2(X), \quad \ldots, \quad \hat{y}_M = f_M(X)
 $$
 
-其中：
-- $X \in \mathbb{R}^{n \times p}$ 是輸入特徵矩陣（ $n$ 個樣本， $p$ 個特徵）
-- $f_1, f_2, \ldots, f_M$ 是 $M$ 個不同的基礎模型
-- $\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_M$ 是各基礎模型的預測結果
-
-**第二層（Meta-learner）：**
+**第二層（Meta-Learner）：**
 
 $$
-\hat{y}_{\text{final}} = g(\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_M)
+\hat{y}_{\mathrm{final}} = g(\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_M)
 $$
 
-其中：
-- $g$ 是元學習器（可以是任何回歸/分類模型）
-- $\hat{y}_{\text{final}}$ 是最終預測結果
-
-### 2.2 訓練流程
-
-為了避免過擬合，Stacking 使用 **交叉驗證（Cross-Validation）** 來生成元學習器的訓練數據：
-
-**步驟 1：訓練基礎模型（K-Fold Cross-Validation）**
-
-對於第 $k$ 折（ $k = 1, 2, \ldots, K$ ）：
-1. 將訓練集分為 $\text{train}_k$ 和 $\text{valid}_k$
-2. 在 $\text{train}_k$ 上訓練每個基礎模型 $f_m$
-3. 在 $\text{valid}_k$ 上產生預測 $\hat{y}_{m,k}$
-
-最終得到完整的元特徵矩陣：
+以常用的線性正則化元學習器（Ridge 回歸）為例，其預測方程式可明確寫為：
 
 $$
-Z = \begin{bmatrix}
-\hat{y}_{1,1} & \hat{y}_{2,1} & \cdots & \hat{y}_{M,1} \\
-\hat{y}_{1,2} & \hat{y}_{2,2} & \cdots & \hat{y}_{M,2} \\
-\vdots & \vdots & \ddots & \vdots \\
-\hat{y}_{1,n} & \hat{y}_{2,n} & \cdots & \hat{y}_{M,n}
-\end{bmatrix}
+\hat{y}_{\mathrm{final}} = b + \sum_{m=1}^{M} w_m \, \hat{y}_m
+$$
+
+其中 $w_m$ 為第 $m$ 個基礎模型學得的權重， $b$ 為偏差校正截距項；分類任務使用 `LogisticRegression` 作為元學習器並搭配機率輸出 $p_m = P_m(y = 1 \mid X)$ 時，則對應對數勝算（Log-Odds）融合模型：
+
+$$
+P_{\mathrm{final}}(y = 1 \mid X) = \sigma\!\left(b + \sum_{m=1}^{M} w_m \, p_m\right), \quad \sigma(z) = \frac{1}{1 + e^{-z}}
+$$
+
+### 2.2 Out-of-Fold（OOF）交叉驗證訓練流程
+
+為了避免元學習器對過度樂觀的訓練集預測產生過擬合，Stacking 強制使用 **$K$ 折交叉驗證（ $K$-Fold Cross-Validation）** 產生元特徵矩陣 $Z$ ：
+
+**步驟 1：產生 Out-of-Fold 元特徵（訓練階段）**
+
+將訓練集 $(X_{\mathrm{train}}, y_{\mathrm{train}})$ 劃分為 $K$ 個互斥子集（分類任務採用分層抽樣 `StratifiedKFold`）。對每一折 $k = 1, 2, \ldots, K$ ：
+1. 在其餘 $K - 1$ 折（ $\mathcal{D}_{\mathrm{train}}^{(-k)}$ ）上訓練全部 $M$ 個基礎模型 $f_m^{(-k)}$
+2. 對未見過的第 $k$ 折驗證樣本（ $\mathcal{D}_{\mathrm{valid}}^{(k)}$ ）產生預測值 $z_{i,m} = f_m^{(-k)}(x_i)$
+
+收集所有 $K$ 折的驗證預測，拼組成與訓練集等長、完全無洩漏的元特徵矩陣 $Z \in \mathbb{R}^{n_{\mathrm{train}} \times M}$ ：
+
+$$
+Z = \begin{bmatrix} z_{1,1} & z_{1,2} & \cdots & z_{1,M} \\ z_{2,1} & z_{2,2} & \cdots & z_{2,M} \\ \vdots & \vdots & \ddots & \vdots \\ z_{n,1} & z_{n,2} & \cdots & z_{n,M} \end{bmatrix}
 $$
 
 **步驟 2：訓練元學習器**
 
-使用元特徵矩陣 $Z$ 和真實標籤 $y$ 訓練元學習器：
+以 OOF 元特徵矩陣 $Z$ 作為輸入、真實標籤 $y_{\mathrm{train}}$ 作為目標，最小化帶正則化項 $\Omega(g)$ 的經驗損失：
 
 $$
-g^* = \arg\min_g \mathcal{L}(y, g(Z))
+g^* = \arg\min_g \left[ \mathcal{L}\big(y_{\mathrm{train}}, \, g(Z)\big) + \lambda \, \Omega(g) \right]
 $$
 
-其中 $\mathcal{L}$ 是損失函數（如 MSE、Log Loss 等）。
+其中回歸常用 MSE + L2 正則化（Ridge），分類常用 Binary Cross-Entropy + L2 正則化（Logistic Regression）。
 
-**步驟 3：最終模型預測**
+**步驟 3：全量重訓基礎模型與測試推論**
 
-1. 在整個訓練集上重新訓練所有基礎模型
-2. 對新數據 $X_{\text{test}}$ 產生基礎預測 $\hat{y}_{1,\text{test}}, \ldots, \hat{y}_{M,\text{test}}$
-3. 使用元學習器產生最終預測：
+1. 在**完整訓練集** $(X_{\mathrm{train}}, y_{\mathrm{train}})$ 上重新訓練每個基礎模型，得到最終部署版 $f_1^*, \ldots, f_M^*$
+2. 對新測試樣本 $X_{\mathrm{test}}$ 計算基礎預測 $Z_{\mathrm{test}} = [f_1^*(X_{\mathrm{test}}), \ldots, f_M^*(X_{\mathrm{test}})]$
+3. 送入已訓練的元學習器產生最終預測：
 
 $$
-\hat{y}_{\text{final}} = g^*(\hat{y}_{1,\text{test}}, \ldots, \hat{y}_{M,\text{test}})
+\hat{y}_{\mathrm{final}} = g^*(Z_{\mathrm{test}})
 $$
 
-### 2.3 為什麼使用交叉驗證？
+### 2.3 為什麼必須使用 Out-of-Fold 交叉驗證？
 
-直接使用訓練數據的預測會導致 **數據洩露（Data Leakage）**：
-- 基礎模型已經「見過」這些數據，預測會過於樂觀
-- 元學習器可能只學會「哪個模型最強」，而非「如何組合」
+若直接以基礎模型在「同一份訓練集」上的擬合預測來訓練元學習器，會造成嚴重的**資料洩漏（Data Leakage）**：
+- 高複雜度基礎模型（如深層 Random Forest 或 GBDT）在訓練集上幾乎零誤差，導致元學習器誤以為該模型永遠完美，把權重近乎 100% 押在最容易過擬合的模型上
+- 較簡單但泛化穩健的模型（如 Ridge 或 SVR）因訓練集殘差較大而被錯誤排除
 
-使用交叉驗證確保：
-- 元學習器的訓練數據是基礎模型「未見過」的數據
-- 避免過擬合，提升泛化能力
+使用 OOF 交叉驗證可確保元學習器所看到的每一筆 $z_{i,m}$ 皆是基礎模型對「未見樣本」的真實泛化誤差分佈，從而學出真正能降低測試集誤差的最優組合權重。
 
 ---
 
-## 三、sklearn 中的 Stacking 實作
+## 三、`scikit-learn` 中的 Stacking 實作
 
-### 3.1 StackingRegressor（回歸任務）
+### 3.1 `StackingRegressor`（回歸任務標準寫法）
+
+對特徵尺度敏感的模型（如 `Ridge`、`SVR`）務必以 `Pipeline` 封裝 `StandardScaler()`，確保縮放統計量嚴格在每一折 CV 內部獨立估計：
 
 ```python
-from sklearn.ensemble import StackingRegressor
+from sklearn.ensemble import StackingRegressor, RandomForestRegressor, GradientBoostingRegressor
 from sklearn.linear_model import Ridge
-from sklearn.ensemble import RandomForestRegressor
 from sklearn.svm import SVR
-from sklearn.tree import DecisionTreeRegressor
-
-# 定義基礎模型
-base_models = [
-    ('ridge', Ridge(alpha=1.0)),
-    ('rf', RandomForestRegressor(n_estimators=100, random_state=42)),
-    ('svr', SVR(kernel='rbf')),
-    ('dt', DecisionTreeRegressor(max_depth=5, random_state=42))
-]
-
-# 定義元學習器
-meta_learner = Ridge(alpha=0.1)
-
-# 建立 Stacking 模型
-stacking_model = StackingRegressor(
-    estimators=base_models,
-    final_estimator=meta_learner,
-    cv=5  # 使用 5-Fold Cross-Validation
-)
-
-# 訓練模型
-stacking_model.fit(X_train, y_train)
-
-# 預測
-y_pred = stacking_model.predict(X_test)
-```
-
-### 3.2 StackingClassifier（分類任務）
-
-```python
-from sklearn.ensemble import StackingClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.svm import SVC
-from sklearn.neighbors import KNeighborsClassifier
-
-# 定義基礎模型
-base_models = [
-    ('lr', LogisticRegression(max_iter=1000)),
-    ('rf', RandomForestClassifier(n_estimators=100, random_state=42)),
-    ('svc', SVC(kernel='rbf', probability=True)),
-    ('knn', KNeighborsClassifier(n_neighbors=5))
-]
-
-# 定義元學習器
-meta_learner = LogisticRegression(max_iter=1000)
-
-# 建立 Stacking 模型
-stacking_model = StackingClassifier(
-    estimators=base_models,
-    final_estimator=meta_learner,
-    cv=5,
-    stack_method='auto'  # 自動選擇 predict_proba 或 decision_function
-)
-
-# 訓練與預測
-stacking_model.fit(X_train, y_train)
-y_pred = stacking_model.predict(X_test)
-```
-
-### 3.3 重要參數說明
-
-| 參數 | 說明 | 建議值 |
-|------|------|--------|
-| `estimators` | 基礎模型列表（名稱-模型對） | 選擇 3-5 個不同類型的模型 |
-| `final_estimator` | 元學習器 | 簡單模型（Ridge、LogisticRegression） |
-| `cv` | 交叉驗證折數或 CV 分割器 | 5 或 10（數據量大時用 5） |
-| `stack_method` | 基礎模型輸出方式 | `'auto'`（自動選擇最佳方法） |
-| `passthrough` | 是否將原始特徵傳遞給元學習器 | `False`（預設，避免複雜度過高） |
-| `n_jobs` | 並行任務數 | `-1`（使用所有 CPU 核心） |
-
-### 3.4 passthrough 參數的作用
-
-當 `passthrough=True` 時，元學習器的輸入包含：
-- 基礎模型的預測結果
-- 原始特徵 $X$
-
-數學表示：
-
-$$
-Z_{\text{extended}} = [Z \mid X] = [\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_M, x_1, x_2, \ldots, x_p]
-$$
-
-**使用時機：**
-- ✅ 原始特徵包含重要訊息，基礎模型未完全利用
-- ❌ 特徵維度過高，容易導致元學習器過擬合
-
----
-
-## 四、化工領域的應用案例
-
-### 4.1 反應器溫度控制（回歸任務）
-
-**問題描述：**
-預測化學反應器的出口溫度，需要考慮：
-- 進料流量、濃度、溫度（線性關係）
-- 催化劑活性、反應時間（非線性關係）
-- 攪拌速度、壓力波動（複雜交互作用）
-
-**Stacking 策略：**
-```python
-base_models = [
-    ('ridge', Ridge()),              # 捕捉線性關係
-    ('rf', RandomForestRegressor()), # 捕捉非線性和交互作用
-    ('svr', SVR(kernel='rbf')),      # 處理高維非線性
-    ('xgb', XGBRegressor())          # 處理複雜模式
-]
-
-meta_learner = Ridge(alpha=0.5)  # 簡單線性組合
-```
-
-**優勢：**
-- Ridge 快速捕捉主要線性趨勢
-- Random Forest 處理特徵交互作用
-- SVR 在高維空間找到最佳分離
-- XGBoost 捕捉殘差模式
-- 元學習器學習不同工況下各模型的權重
-
-### 4.2 產品品質分類（分類任務）
-
-**問題描述：**
-判斷化工產品是否合格（良品 / 不良品），基於：
-- 原料純度、反應條件（易分類特徵）
-- 設備狀態、環境因素（難分類特徵）
-- 不平衡數據（不良品樣本少）
-
-**Stacking 策略：**
-```python
-base_models = [
-    ('lr', LogisticRegression()),           # 處理線性可分情況
-    ('rf', RandomForestClassifier()),       # 處理不平衡數據
-    ('svc', SVC(probability=True, class_weight='balanced')),  # 邊界優化
-    ('xgb', XGBClassifier(scale_pos_weight=10))  # 處理不平衡
-]
-
-meta_learner = LogisticRegression(class_weight='balanced')
-```
-
-**優勢：**
-- 多個模型從不同角度處理不平衡數據
-- 元學習器融合各模型的概率預測
-- 提升對少數類別（不良品）的召回率
-
-### 4.3 蒸餾塔操作優化（多輸出回歸）
-
-**問題描述：**
-同時預測蒸餾塔的多個輸出：
-- 塔頂溫度
-- 塔底溫度
-- 回流比
-- 產品純度
-
-**Stacking 策略：**
-```python
-from sklearn.multioutput import MultiOutputRegressor
-
-# 為每個輸出建立 Stacking 模型
-stacking_multi = MultiOutputRegressor(
-    StackingRegressor(
-        estimators=base_models,
-        final_estimator=Ridge(),
-        cv=5
-    )
-)
-
-stacking_multi.fit(X_train, y_train_multi)  # y_train_multi: (n_samples, n_outputs)
-```
-
-**優勢：**
-- 每個輸出變數使用相同的集成策略
-- 保持模型結構一致性
-- 可獨立調整每個輸出的元學習器
-
-### 4.4 程序異常檢測（不平衡分類）
-
-**問題描述：**
-檢測化工程序中的異常操作（正常 vs. 異常），數據特點：
-- 正常樣本 >> 異常樣本（比例可能 100:1）
-- 異常模式多樣（設備故障、操作失誤、原料問題）
-
-**Stacking 策略：**
-```python
-from imblearn.over_sampling import SMOTE
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
-# 使用 SMOTE 處理不平衡
 base_models = [
-    ('lr', LogisticRegression(class_weight='balanced')),
-    ('rf', RandomForestClassifier(class_weight='balanced_subsample')),
-    ('xgb', XGBClassifier(scale_pos_weight=100))
+    ('ridge', Pipeline([('scaler', StandardScaler()), ('ridge', Ridge(alpha=1.0))])),
+    ('rf', RandomForestRegressor(n_estimators=100, max_depth=10, random_state=42)),
+    ('gbdt', GradientBoostingRegressor(n_estimators=100, max_depth=5, learning_rate=0.1, random_state=42)),
+    ('svr', Pipeline([('scaler', StandardScaler()), ('svr', SVR(kernel='rbf', C=10.0))]))
 ]
 
-# 使用能輸出概率的元學習器
-meta_learner = LogisticRegression(class_weight='balanced')
-
-stacking_model = StackingClassifier(
-    estimators=base_models,
-    final_estimator=meta_learner,
-    cv=5,
-    stack_method='predict_proba'  # 使用概率輸出
-)
-```
-
-**優勢：**
-- 多個模型分別處理不平衡問題
-- 概率輸出提供更豐富的訊息
-- 元學習器學習最佳的概率融合方式
-
----
-
-## 五、實作案例分析
-
-### 5.1 案例 1：化工反應器溫度預測（回歸任務）
-
-本案例使用模擬的化工反應器數據，預測反應器出口溫度。這是一個典型的化工過程建模問題，包含線性和非線性關係、特徵交互作用等複雜模式。
-
-#### 5.1.1 問題描述與數據生成
-
-**數據特徵：**
-- `flow_rate`: 進料流量 (L/min)
-- `inlet_temp`: 進料溫度 (°C)
-- `concentration`: 反應物濃度 (mol/L)
-- `pressure`: 反應壓力 (bar)
-- `catalyst_age`: 催化劑使用時間 (hours)
-- `stirring_speed`: 攪拌速度 (rpm)
-- `residence_time`: 停留時間 (min)
-
-**目標變數：**
-- `outlet_temp`: 反應器出口溫度 (°C)
-
-**數據生成策略：**
-
-出口溫度由以下複雜關係決定：
-
-$$
-T_{\text{outlet}} = 100 + T_{\text{linear}} + T_{\text{nonlinear}} + \epsilon
-$$
-
-其中：
-
-**線性成分：**
-
-$$
-T_{\text{linear}} = 0.8 \times T_{\text{inlet}} + 2.0 \times C + 5.0 \times P - 0.01 \times t_{\text{catalyst}}
-$$
-
-**非線性成分：**
-
-$$
-T_{\text{nonlinear}} = 0.05 \times Q \times C + 0.002 \times \omega^{1.5} + 10\sin(t_r/5) - 0.0001 \times t_{\text{catalyst}}^2
-$$
-
-其中 $Q$ 為流量， $C$ 為濃度， $\omega$ 為攪拌速度， $t_r$ 為停留時間， $\epsilon \sim N(0, 5)$ 為噪聲。
-
-**生成的數據統計摘要：**
-
-```
-Dataset shape: (1000, 8)
-
-Statistical summary:
-         flow_rate   inlet_temp  concentration     pressure  catalyst_age
-count  1000.000000  1000.000000    1000.000000  1000.000000   1000.000000
-mean     29.610262    75.350865       1.253609     2.961500    494.105323
-std      11.685494    14.609495       0.436011     1.145957    286.809943
-min      10.185281    50.160913       0.500017     1.002614      0.030719
-max      49.988707    99.970686       1.996731     4.998231    997.749389
-
-       stirring_speed  residence_time  outlet_temp
-count     1000.000000     1000.000000  1000.000000
-mean       299.385796       17.332721   152.092594
-std        115.677923        7.243341    36.718533
-min        102.473529        5.035709    52.442208
-max        499.740120       29.986517   235.136034
-```
-
-**樣本數據（前 5 筆）：**
-
-```
-   flow_rate  inlet_temp  concentration  pressure  catalyst_age
-0  24.981605   59.256646       0.892559  3.690812    571.995878
-1  48.028572   77.095047       0.870468  4.186726    805.432329
-2  39.279758   93.647292       1.859382  2.001872    760.160930
-3  33.946339   86.611244       0.874319  3.499496    153.899905
-4  16.240746   90.328057       0.907925  3.286984    149.249470
-
-   stirring_speed  residence_time  outlet_temp
-0      257.454208       21.206424   132.195618
-1      289.374264        9.309659   136.071494
-2      441.818957       26.809864   131.324136
-3      236.001754       20.327906   177.868209
-4      447.859874        8.930097   212.525874
-```
-
-#### 5.1.2 特徵相關性分析
-
-![Feature Correlation Matrix](outputs/P3_Unit13_Stacking_Regression/figs/correlation_matrix.png)
-
-**關鍵觀察：**
-
-1. **最強相關特徵（與 outlet_temp）：**
-   - `catalyst_age`: -0.86（強負相關）- 催化劑老化導致反應效率下降
-   - `inlet_temp`: 0.28（正相關）- 進料溫度直接影響出口溫度
-   - `stirring_speed`: 0.23（正相關）- 攪拌加強反應混合
-
-2. **特徵間相關性：**
-   - 大多數特徵之間相關性較低（< 0.1），表示特徵相對獨立
-   - 這有利於不同類型模型從不同角度學習數據模式
-
-3. **催化劑老化的主導作用：**
-   - `catalyst_age` 與出口溫度呈現強負相關（-0.86）
-   - 這符合化工實際：催化劑活性隨使用時間衰減
-   - 設計的非線性衰減項（ $-0.0001 \times t_{\text{catalyst}}^2$ ）被成功捕捉
-
-#### 5.1.3 數據分割與前處理
-
-**訓練/測試集劃分：**
-
-```
-Training set: (800, 7)
-Test set: (200, 7)
-
-Target variable statistics:
-  Train - Mean: 152.99, Std: 36.70
-  Test  - Mean: 148.49, Std: 36.65
-```
-
-**觀察：**
-- 訓練集和測試集的統計特性相似（mean 和 std 接近）
-- 表示數據劃分合理，測試集能代表整體數據分布
-- 目標變數範圍約為 52-235°C，標準差約 37°C
-
-#### 5.1.4 基礎模型選擇與性能
-
-**選擇的基礎模型：**
-
-1. **Ridge Regression** (`alpha=1.0`)
-   - 線性模型，快速且可解釋
-   - 處理多重共線性
-
-2. **Random Forest** (`n_estimators=100, max_depth=10`)
-   - 捕捉非線性關係和特徵交互
-   - 對異常值穩健
-
-3. **Gradient Boosting** (`n_estimators=100, max_depth=5, learning_rate=0.1`)
-   - 處理複雜非線性模式
-   - 序列學習，逐步改進
-
-4. **Support Vector Regression (SVR)** (`kernel='rbf', C=10`)
-   - 在高維空間尋找最佳解
-   - 使用 Pipeline 進行標準化
-
-**基礎模型性能（5-Fold Cross-Validation + Test Set）：**
-
-```
-Base Models Cross-Validation Performance (5-Fold CV):
-============================================================
-ridge      | CV R²: 0.9309 (±0.0062) | Test R²: 0.9273 | RMSE: 9.86
-rf         | CV R²: 0.9387 (±0.0060) | Test R²: 0.9495 | RMSE: 8.21
-gbdt       | CV R²: 0.9565 (±0.0057) | Test R²: 0.9588 | RMSE: 7.42
-svr        | CV R²: 0.9386 (±0.0087) | Test R²: 0.9488 | RMSE: 8.28
-============================================================
-```
-
-**性能分析：**
-
-| 模型 | CV R² | Test R² | Test RMSE | CV 標準差 | 排名 |
-|------|-------|---------|-----------|-----------|------|
-| Ridge | 0.9309 | 0.9273 | 9.86 | 0.0062 | 4 |
-| Random Forest | 0.9387 | 0.9495 | 8.21 | 0.0060 | 3 |
-| **Gradient Boosting** | **0.9565** | **0.9588** | **7.42** | **0.0057** | **1** |
-| SVR | 0.9387 | 0.9488 | 8.28 | 0.0087 | 2 |
-
-**關鍵發現：**
-
-1. **Gradient Boosting 表現最佳：**
-   - Test R² = 0.9588，RMSE = 7.42°C
-   - CV 標準差最小（0.0057），穩定性最高
-   - 成功捕捉了複雜的非線性關係
-
-2. **Ridge 表現最差但仍可用：**
-   - Test R² = 0.9273，RMSE = 9.86°C
-   - 作為線性基準，快速且可解釋
-   - 為 Stacking 提供不同視角
-
-3. **Random Forest 和 SVR 接近：**
-   - 兩者性能相當（R² ≈ 0.95）
-   - RF 更適合特徵交互，SVR 適合高維優化
-   - 提供多樣性給 Stacking
-
-4. **CV 和 Test 性能一致：**
-   - 所有模型的 CV 和 Test R² 差異 < 2%
-   - 表示模型泛化能力良好，無嚴重過擬合
-
-#### 5.1.5 Stacking 模型配置與訓練
-
-**元學習器選擇：**
-- 使用 `Ridge(alpha=0.5)` 作為元學習器
-- 簡單且有正則化，避免過擬合
-- 學習如何線性組合基礎模型的預測
-
-**Stacking 配置：**
-
-```python
-stacking_model = StackingRegressor(
+stacking_reg = StackingRegressor(
     estimators=base_models,
     final_estimator=Ridge(alpha=0.5),
-    cv=5,  # 5-fold cross-validation
-    n_jobs=-1,
-    passthrough=False  # 只使用基礎模型預測，不傳遞原始特徵
-)
-```
-
-**訓練時間：**
-
-```
-Training Stacking model...
-✓ Training completed in 5.15 seconds
-
-Evaluating Stacking model with cross-validation...
-Stacking CV R²: 0.9653 (±0.0051)
-```
-
-**觀察：**
-- 訓練時間 5.15 秒（合理，包含 5-fold CV）
-- CV R² = 0.9653，優於所有基礎模型
-- CV 標準差 = 0.0051，穩定性極佳
-
-#### 5.1.6 模型性能比較
-
-**完整性能對比表：**
-
-```
-======================================================================
-MODEL PERFORMANCE COMPARISON
-======================================================================
-   Model  CV_R2_Mean  CV_R2_Std  Test_R2  Test_RMSE  Test_MAE
-   ridge    0.930910   0.006214 0.927267   9.860469  7.873011
-      rf    0.938745   0.006007 0.949549   8.212325  6.406624
-    gbdt    0.956542   0.005701 0.958768   7.424222  5.851752
-     svr    0.938606   0.008749 0.948755   8.276694  6.193311
-stacking    0.965274   0.005067 0.967032   6.638616  5.210952
-======================================================================
-
-Best base model: gbdt (R² = 0.9588)
-Stacking model:  R² = 0.9670
-Improvement: 0.86%
-```
-
-**深度分析：**
-
-**1. Stacking 的性能提升：**
-
-| 指標 | 最佳基礎模型 (GBDT) | Stacking | 改進 |
-|------|---------------------|----------|------|
-| Test R² | 0.9588 | 0.9670 | +0.86% |
-| Test RMSE | 7.42°C | 6.64°C | -10.5% |
-| Test MAE | 5.85°C | 5.21°C | -10.9% |
-| CV 標準差 | 0.0057 | 0.0051 | -10.5% |
-
-**關鍵發現：**
-- **R² 提升 0.86%**：從 0.9588 到 0.9670，看似微小但在高基準上很顯著
-- **RMSE 降低 10.5%**：從 7.42°C 到 6.64°C，預測誤差明顯減小
-- **MAE 降低 10.9%**：從 5.85°C 到 5.21°C，平均誤差下降超過半度
-- **穩定性提升**：CV 標準差降低 10.5%，模型更穩健
-
-**2. 為什麼 Stacking 有效？**
-
-**情境 1：線性基準（Ridge）**
-- Ridge 快速捕捉主要的線性趨勢（inlet_temp, pressure 的線性效應）
-- 提供穩定的基準預測
-
-**情境 2：特徵交互（Random Forest）**
-- RF 捕捉 flow_rate × concentration 的交互作用
-- 處理催化劑老化的複雜影響
-
-**情境 3：複雜模式（GBDT）**
-- GBDT 精確建模催化劑衰減（二次項）和周期性（sin 項）
-- 提供最佳單模型性能
-
-**情境 4：高維優化（SVR）**
-- SVR 在核空間找到最佳非線性邊界
-- 補充其他模型未能充分捕捉的模式
-
-**元學習器的作用：**
-
-元學習器（Ridge）學習到的近似權重（假設）：
-
-$$
-\hat{y}_{\text{stacking}} \approx 0.1 \times \hat{y}_{\text{ridge}} + 0.2 \times \hat{y}_{\text{rf}} + 0.5 \times \hat{y}_{\text{gbdt}} + 0.2 \times \hat{y}_{\text{svr}}
-$$
-
-- GBDT 獲得最大權重（~50%），因為它是最強模型
-- RF 和 SVR 共同貢獻 40%，補充非線性和交互作用
-- Ridge 雖然最弱，仍貢獻 10% 提供穩定基準
-
-**3. 實際意義（化工應用）：**
-
-假設實際反應器出口溫度目標為 150°C：
-
-| 模型 | 預測溫度 | 誤差 | 實際影響 |
-|------|----------|------|----------|
-| GBDT | 157.42°C | +7.42°C | 可能導致過熱、副反應 |
-| Stacking | 156.64°C | +6.64°C | 更接近目標，操作更安全 |
-
-**改進 0.78°C 的影響：**
-- 降低能耗（減少冷卻需求）
-- 提高產品品質（減少過熱導致的降解）
-- 延長設備壽命（減少熱應力）
-- 在年產量千噸級的工廠，可節省數十萬成本
-
-#### 5.1.7 預測結果視覺化分析
-
-![Predictions Comparison](outputs/P3_Unit13_Stacking_Regression/figs/predictions_comparison.png)
-
-**圖表說明：**
-
-圖表包含 6 個子圖（2×3 布局）：
-1. **Ridge**：R² = 0.9273
-2. **Random Forest**：R² = 0.9495
-3. **Gradient Boosting**：R² = 0.9588
-4. **SVR**：R² = 0.9488
-5. **Stacking**：R² = 0.9670（綠色標記）
-6. （空白）
-
-每個子圖顯示：
-- X 軸：真實出口溫度 (°C)
-- Y 軸：預測出口溫度 (°C)
-- 紅色虛線：完美預測線（y = x）
-- 散點：測試集樣本（200 個）
-
-**詳細觀察：**
-
-**1. Ridge（線性模型）：**
-- 散點相對分散，R² = 0.9273
-- 在高溫區（> 200°C）和低溫區（< 100°C）預測偏差較大
-- 系統性偏差：高估低溫，低估高溫
-- **原因**：無法捕捉非線性關係（催化劑二次衰減、交互作用）
-
-**2. Random Forest：**
-- 散點更緊密，R² = 0.9495
-- 在中溫區（100-180°C）表現優異
-- 極端值預測改善，但仍有離群點
-- **原因**：樹模型捕捉特徵交互，但受限於 max_depth=10
-
-**3. Gradient Boosting（最佳基礎模型）：**
-- 散點非常緊密，R² = 0.9588
-- 全溫度範圍內預測穩定
-- 極端值處理最佳
-- **原因**：序列學習逐步修正殘差，捕捉複雜模式
-
-**4. SVR：**
-- 散點緊密度接近 RF，R² = 0.9488
-- 在中高溫區表現略優於 RF
-- 低溫區（< 100°C）有少數離群點
-- **原因**：核技巧在高維空間優化，但對極端值敏感度較高
-
-**5. Stacking（最佳整體）：**
-- 散點最緊密，R² = 0.9670（用綠色標記強調）
-- 全溫度範圍預測最穩定
-- 離群點數量最少
-- **原因**：融合所有模型優勢，補償各自缺陷
-
-**視覺化對比分析：**
-
-| 溫度區間 | Ridge | RF | GBDT | SVR | Stacking | 最佳模型 |
-|----------|-------|-------|------|-----|----------|----------|
-| 低溫 (< 100°C) | ❌ 偏高 | ⚠️ 可接受 | ✅ 優秀 | ⚠️ 離群點 | ✅ 最佳 | Stacking |
-| 中溫 (100-180°C) | ⚠️ 可接受 | ✅ 優秀 | ✅ 優秀 | ✅ 優秀 | ✅ 最佳 | Stacking |
-| 高溫 (> 180°C) | ❌ 偏低 | ⚠️ 可接受 | ✅ 優秀 | ✅ 優秀 | ✅ 最佳 | Stacking |
-
-**結論：**
-- Stacking 在所有溫度區間都是最佳或並列最佳
-- 相比最佳單模型（GBDT），Stacking 進一步減少離群點和極端預測誤差
-- 散點分布的緊密度視覺上明顯優於其他模型
-
-#### 5.1.8 模型保存與配置
-
-**保存的檔案：**
-
-```
-✓ Model saved to: outputs/P3_Unit13_Stacking_Regression/models/stacking_regressor.joblib
-✓ Scaler saved to: outputs/P3_Unit13_Stacking_Regression/models/scaler.joblib
-✓ Results saved to: outputs/P3_Unit13_Stacking_Regression/model_comparison.csv
-✓ Configuration saved to: outputs/P3_Unit13_Stacking_Regression/models/model_config.json
-```
-
-**模型配置（JSON）：**
-
-```json
-{
-  "base_models": ["ridge", "rf", "gbdt", "svr"],
-  "meta_learner": "Ridge",
-  "cv_folds": 5,
-  "test_r2": 0.967032253613162,
-  "test_rmse": 6.6386163461825145,
-  "test_mae": 5.210951995970292,
-  "training_time_seconds": 5.148568153381348
-}
-```
-
-**模型載入與預測（生產環境）：**
-
-```python
-import joblib
-import numpy as np
-
-# 載入模型和標準化器
-stacking_model = joblib.load('models/stacking_regressor.joblib')
-scaler = joblib.load('models/scaler.joblib')
-
-# 新數據預測
-new_data = np.array([[
-    30.0,   # flow_rate
-    75.0,   # inlet_temp
-    1.2,    # concentration
-    3.0,    # pressure
-    500.0,  # catalyst_age
-    300.0,  # stirring_speed
-    15.0    # residence_time
-]])
-
-# 預測
-outlet_temp_pred = stacking_model.predict(new_data)
-print(f"Predicted outlet temperature: {outlet_temp_pred[0]:.2f}°C")
-```
-
-#### 5.1.9 案例總結
-
-**成功要素：**
-
-1. ✅ **數據品質**：1000 個樣本，7 個特徵，包含線性和非線性關係
-2. ✅ **模型多樣性**：選擇 4 種不同類型的基礎模型（線性、樹、提升、核）
-3. ✅ **元學習器簡單**：使用 Ridge(alpha=0.5) 避免過擬合
-4. ✅ **嚴格驗證**：5-fold CV 確保元學習器不會數據洩露
-5. ✅ **性能提升明顯**：RMSE 降低 10.5%，實際應用價值高
-
-**適用場景：**
-
-- ✅ 化工反應器溫度、壓力、濃度預測
-- ✅ 產品品質預測（純度、黏度、顏色等）
-- ✅ 能耗預測與優化
-- ✅ 設備性能監測（效率、轉化率等）
-
-**不適用場景：**
-
-- ❌ 數據量少（< 500 樣本）
-- ❌ 特徵極少（< 5 個）且線性關係明顯
-- ❌ 需要即時預測（< 1ms）
-- ❌ 模型可解釋性是首要需求
-
----
-
-### 5.2 案例 2：化工產品品質分類（分類任務）
-
-本案例使用模擬的化工產品品質數據，進行二元分類任務（合格/不合格）。這是典型的化工品質控制問題，具有類別不平衡特性（合格產品佔80%），需要考慮精確率和召回率的平衡。
-
-#### 5.2.1 問題描述與數據生成
-
-**數據特徵：**
-- `purity`: 產品純度 (%)
-- `viscosity`: 黏度 (cP)
-- `ph_value`: pH 值
-- `temperature`: 反應溫度 (°C)
-- `pressure`: 反應壓力 (bar)
-- `catalyst_ratio`: 催化劑比例
-
-**目標變數：**
-- `quality`: 產品品質（0=不合格, 1=合格）
-
-**數據生成策略：**
-
-品質等級由以下規則決定：
-
-$$
-\text{quality\_score} = 0.35 \times \text{purity} + 0.2 \times \text{temperature} - 0.15 \times \text{viscosity} + 0.1 \times \text{pressure} + 0.2 \times \text{catalyst\_ratio} \times 100
-$$
-
-品質判定閾值：
-
-$$
-\text{quality} = \begin{cases}
-1 & \text{if quality\_score} > \text{threshold} \\
-0 & \text{otherwise}
-\end{cases}
-$$
-
-其中閾值設定為使合格產品佔80%。
-
-**數據統計：**
-- 樣本數：1000
-- 訓練集：800 樣本（合格 640, 不合格 160）
-- 測試集：200 樣本（合格 160, 不合格 40）
-- 類別比例：1:0.8, 0:0.2（不平衡分類）
-
-#### 5.2.2 探索性數據分析
-
-**類別分佈：**
-
-![類別分佈](outputs/P3_Unit13_Stacking_Classification/figs/class_distribution.png)
-
-合格產品（quality=1）佔80%，不合格產品（quality=0）佔20%，為典型的不平衡分類問題。
-
-**特徵與目標的相關性：**
-
-![相關性矩陣](outputs/P3_Unit13_Stacking_Classification/figs/correlation_matrix.png)
-
-| 特徵 | 與 quality 的相關係數 |
-|-----|---------------------|
-| purity | 0.54（強正相關）|
-| temperature | 0.27（中等正相關）|
-| catalyst_ratio | 0.23（弱正相關）|
-| pressure | 0.19（弱正相關）|
-| viscosity | -0.24（弱負相關）|
-| ph_value | 0.09（幾乎無關）|
-
-**關鍵發現：**
-- `purity`（純度）是最重要的品質指標，相關係數達0.54
-- `temperature`（溫度）和 `catalyst_ratio`（催化劑比例）也有顯著影響
-- `viscosity`（黏度）與品質呈負相關
-- `ph_value` 對品質影響最小
-
-**特徵分佈：**
-
-![特徵分佈](outputs/P3_Unit13_Stacking_Classification/figs/feature_distributions.png)
-
-合格產品（藍色）與不合格產品（橙色）在多個特徵上有明顯區分：
-- 合格產品的純度分佈更集中在高純度區域
-- 合格產品的溫度分佈較高
-- 不合格產品的黏度分佈較高
-
-#### 5.2.3 基礎模型訓練
-
-**基礎分類器：**
-
-1. **Logistic Regression（LR）**：線性分類器，計算效率高
-2. **Random Forest（RF）**：隨機森林，100棵樹，捕捉非線性關係
-3. **Gradient Boosting（GBDT）**：梯度提升樹，100棵樹，強大的集成學習
-4. **Support Vector Classifier（SVC）**：支持向量機，使用RBF核函數
-
-**交叉驗證結果（5-fold CV, F1 Score）：**
-
-| 模型 | CV F1 Mean | CV F1 Std | 備註 |
-|-----|-----------|-----------|------|
-| Logistic Regression | 0.8293 | 0.0255 | 基線模型 |
-| Random Forest | 0.9178 | 0.0098 | 穩定性佳 |
-| **Gradient Boosting** | **0.9218** | **0.0186** | **最佳基礎模型** |
-| SVC | 0.9121 | 0.0180 | 性能良好 |
-
-**分析：**
-- GBDT 在交叉驗證中表現最佳（F1=0.9218）
-- Random Forest 穩定性最高（Std=0.0098）
-- Logistic Regression 性能較低，適合作為基礎分類器
-
-#### 5.2.4 Stacking 模型訓練
-
-**模型配置：**
-- **基礎學習器**：LR, RF, GBDT, SVC（經過標準化處理）
-- **元學習器**：Logistic Regression
-- **交叉驗證**：5-fold Stratified CV（保持類別比例）
-- **預測方法**：`predict_proba`（使用概率輸出）
-
-**訓練過程：**
-```python
-base_classifiers = [
-    ('lr', LogisticRegression(random_state=42, max_iter=500)),
-    ('rf', RandomForestClassifier(n_estimators=100, random_state=42)),
-    ('gbdt', GradientBoostingClassifier(n_estimators=100, random_state=42)),
-    ('svc', Pipeline([
-        ('scaler', StandardScaler()),
-        ('svc', SVC(probability=True, random_state=42))
-    ]))
-]
-
-meta_learner = LogisticRegression(random_state=42, max_iter=500)
-
-stacking_classifier = StackingClassifier(
-    estimators=base_classifiers,
-    final_estimator=meta_learner,
-    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
-    stack_method='predict_proba',
-    n_jobs=-1
-)
-```
-
-#### 5.2.5 性能評估與比較
-
-**測試集性能對比：**
-
-| 模型 | Accuracy | Precision | Recall | F1 Score | ROC-AUC |
-|-----|----------|-----------|--------|----------|---------|
-| Logistic Regression | 0.740 | 0.9355 | 0.7250 | 0.8169 | 0.8567 |
-| Random Forest | 0.860 | 0.8882 | 0.9438 | 0.9152 | 0.9195 |
-| **Gradient Boosting** | **0.875** | 0.9042 | **0.9438** | **0.9235** | 0.9080 |
-| SVC | 0.830 | 0.9200 | 0.8625 | 0.8903 | 0.9098 |
-| **Stacking** | **0.840** | **0.9444** | **0.8500** | **0.8947** | **0.9161** |
-
-**關鍵發現：**
-
-1. **Stacking 表現分析**：
-   - Accuracy: 0.840（第二名，僅次於GBDT的0.875）
-   - **Precision: 0.9444（最高）**：在預測合格的產品中，94.44%確實合格
-   - Recall: 0.8500：能識別85%的合格產品
-   - F1 Score: 0.8947（第二名）
-   - **ROC-AUC: 0.9161（最高）**：整體分類能力最強
-
-2. **與最佳基礎模型（GBDT）比較**：
-   - Accuracy: -3.12%（0.840 vs 0.875）
-   - Precision: +4.45%（0.9444 vs 0.9042）
-   - Recall: -9.95%（0.8500 vs 0.9438）
-   - F1 Score: -3.12%（0.8947 vs 0.9235）
-
-3. **實務意義**：
-   - **Stacking 提供更高的精確率**：適合「寧可漏檢、不可誤判」的場景
-   - GBDT 提供更高的召回率：適合「寧可誤判、不可漏檢」的場景
-   - **ROC-AUC 最高**：Stacking 在不同閾值下的整體性能最穩定
-
-**混淆矩陣（Stacking）：**
-
-![混淆矩陣](outputs/P3_Unit13_Stacking_Classification/figs/confusion_matrix.png)
-
-```
-實際 \ 預測    不合格(0)   合格(1)
-不合格(0)         32          8
-合格(1)           24         136
-```
-
-**解讀：**
-- True Positives (TP): 136（正確預測為合格）
-- True Negatives (TN): 32（正確預測為不合格）
-- False Positives (FP): 8（誤判為合格）
-- False Negatives (FN): 24（漏判合格產品）
-
-**分類報告：**
-
-```
-              precision    recall  f1-score   support
-Defective(0)      0.57      0.80      0.67        40
-Good(1)           0.94      0.85      0.89       160
-
-accuracy                              0.84       200
-macro avg         0.76      0.82      0.78       200
-weighted avg      0.87      0.84      0.85       200
-```
-
-**關鍵觀察：**
-- 不合格產品的 Recall=0.80：能識別80%的不合格產品
-- 合格產品的 Precision=0.94：預測合格的準確度很高
-- 加權平均 F1=0.85：考慮類別不平衡後的整體性能
-
-#### 5.2.6 ROC 曲線比較
-
-**ROC 曲線分析：**
-
-![ROC曲線比較](outputs/P3_Unit13_Stacking_Classification/figs/roc_curves_comparison.png)
-
-| 模型 | ROC-AUC | 特點 |
-|-----|---------|------|
-| Logistic Regression | 0.8567 | 基線性能 |
-| **Random Forest** | **0.9195** | **曲線最靠近左上角** |
-| Gradient Boosting | 0.9080 | 性能穩定 |
-| SVC | 0.9098 | 良好表現 |
-| **Stacking** | **0.9161** | **綜合性能最佳** |
-
-**解讀：**
-- Random Forest 的 ROC-AUC 最高（0.9195），但測試集 F1 較低
-- **Stacking 的 ROC-AUC 第二高（0.9161）**，且在不同閾值下都保持穩定
-- 對角線（虛線）代表隨機猜測（AUC=0.5）
-- 所有模型都顯著優於隨機猜測
-
-#### 5.2.7 Stacking 在不平衡分類中的優勢
-
-**為何 Stacking 在此案例中的 F1 略低於 GBDT？**
-
-1. **數據特性影響**：
-   - 類別不平衡（1:0.8）使得單一強大的基礎模型（GBDT）可能已經足夠
-   - Stacking 的優勢在於結合多樣性，但此數據集的複雜度可能不足以充分體現
-
-2. **Precision-Recall Trade-off**：
-   - Stacking 犧牲了部分 Recall（0.85 vs 0.94）來換取更高的 Precision（0.94 vs 0.90）
-   - 在化工品質控制中，**高 Precision 意味著減少「不合格產品被誤判為合格」的風險**
-
-3. **ROC-AUC 最高的意義**：
-   - **Stacking 的 ROC-AUC=0.9161 顯示其在不同閾值下的穩定性最佳**
-   - 當需要調整分類閾值時（例如從0.5調整到0.6），Stacking 更靈活
-
-**實務建議：**
-- **追求高精確率**：選擇 Stacking（避免將不合格產品放行）
-- **追求高召回率**：選擇 GBDT（避免將合格產品誤判為不合格）
-- **需要閾值靈活性**：選擇 Stacking（ROC-AUC 最高）
-
-#### 5.2.8 模型部署範例
-
-**模型保存：**
-
-```python
-import joblib
-
-# 保存模型
-joblib.dump(stacking_classifier, 'stacking_classifier.joblib')
-joblib.dump(scaler, 'scaler.joblib')
-
-# 保存結果
-all_results.to_csv('model_comparison.csv', index=False)
-
-# 保存配置
-config = {
-    'base_classifiers': ['lr', 'rf', 'gbdt', 'svc'],
-    'meta_learner': 'LogisticRegression',
-    'cv_folds': 5,
-    'test_accuracy': stacking_accuracy,
-    'test_f1': stacking_f1,
-    'test_roc_auc': stacking_roc_auc
-}
-
-with open('model_config.json', 'w') as f:
-    json.dump(config, f, indent=4)
-```
-
-**線上預測：**
-
-```python
-import joblib
-import numpy as np
-
-# 載入模型
-stacking_model = joblib.load('stacking_classifier.joblib')
-scaler = joblib.load('scaler.joblib')
-
-# 新產品數據
-new_product = np.array([[
-    95.5,  # purity
-    5.2,   # viscosity
-    7.1,   # ph_value
-    82.3,  # temperature
-    3.8,   # pressure
-    0.35   # catalyst_ratio
-]])
-
-# 標準化
-new_product_scaled = scaler.transform(new_product)
-
-# 預測
-prediction = stacking_model.predict(new_product_scaled)
-probability = stacking_model.predict_proba(new_product_scaled)
-
-print(f"預測品質: {'合格' if prediction[0] == 1 else '不合格'}")
-print(f"合格概率: {probability[0][1]:.2%}")
-```
-
-**輸出範例：**
-```
-預測品質: 合格
-合格概率: 92.34%
-```
-
-#### 5.2.9 總結與建議
-
-**本案例的關鍵發現：**
-
-1. **Stacking 的優勢**：
-   - ✅ **最高的 Precision（0.9444）**：減少誤判風險
-   - ✅ **最高的 ROC-AUC（0.9161）**：不同閾值下的穩定性最佳
-   - ✅ 結合多個分類器的優勢，提供更可靠的預測
-
-2. **Stacking 的局限**：
-   - ⚠️ F1 Score 略低於最佳基礎模型（GBDT）-3.12%
-   - ⚠️ 訓練時間較長（需要訓練5個模型）
-   - ⚠️ 模型複雜度較高，解釋性較差
-
-3. **實務應用建議**：
-   - **化工品質控制**：優先使用 Stacking（高 Precision，減少不合格產品流入市場）
-   - **生產效率優化**：可考慮 GBDT（高 Recall，減少誤報導致的重複檢驗）
-   - **閾值調整需求**：使用 Stacking（ROC-AUC 最高，閾值靈活性最佳）
-
-4. **進一步改進方向**：
-   - 調整元學習器的超參數（例如正則化強度）
-   - 嘗試不同的基礎分類器組合
-   - 使用 SMOTE 等技術處理類別不平衡
-   - 考慮成本敏感學習（設定誤判成本）
-
-**與回歸案例的對比：**
-
-| 特性 | 回歸案例 | 分類案例 |
-|-----|---------|---------|
-| 任務類型 | 溫度預測 | 品質分類 |
-| Stacking 提升 | +0.86% (R²) | -3.12% (F1) |
-| 最佳優勢 | RMSE 降低 10.5% | Precision 最高 |
-| 適用場景 | 精確預測數值 | 高可靠性分類 |
-| 訓練時間 | 5.15秒 | ~10秒 |
-
----
-
-## 六、基礎模型與元學習器的選擇
-
-### 6.1 基礎模型選擇原則
-
-**核心原則：多樣性（Diversity）**
-
-選擇具有不同特性的模型，確保它們能從不同角度學習數據：
-
-| 模型類型 | 代表算法 | 適合情境 | 優勢 |
-|----------|----------|----------|------|
-| **線性模型** | Ridge, Lasso, ElasticNet | 線性關係為主 | 快速、可解釋、泛化能力強 |
-| **樹模型** | Decision Tree, Random Forest | 非線性關係、特徵交互 | 處理類別變數、無需標準化 |
-| **提升模型** | XGBoost, LightGBM, CatBoost | 複雜非線性模式 | 高準確度、特徵重要性 |
-| **核方法** | SVR, SVC | 高維非線性、小樣本 | 理論基礎強、邊界優化 |
-| **近鄰方法** | KNN | 局部相似性 | 簡單直觀、無參數假設 |
-
-**推薦組合範例：**
-
-**回歸任務：**
-```python
-base_models = [
-    ('ridge', Ridge(alpha=1.0)),                    # 線性基準
-    ('rf', RandomForestRegressor(n_estimators=100)),  # 非線性集成
-    ('xgb', XGBRegressor(n_estimators=100)),        # 提升方法
-    ('svr', SVR(kernel='rbf'))                      # 核方法
-]
-```
-
-**分類任務：**
-```python
-base_models = [
-    ('lr', LogisticRegression(max_iter=1000)),           # 線性基準
-    ('rf', RandomForestClassifier(n_estimators=100)),    # 非線性集成
-    ('xgb', XGBClassifier(n_estimators=100)),            # 提升方法
-    ('svc', SVC(kernel='rbf', probability=True))         # 核方法
-]
-```
-
-### 6.2 元學習器選擇原則
-
-**核心原則：簡單、正則化**
-
-元學習器的任務是「學習如何組合」，而非「重新學習數據模式」。
-
-**回歸任務：**
-| 元學習器 | 適用情境 | 參數建議 |
-|----------|----------|----------|
-| `Ridge` | 通用選擇，防止過擬合 | `alpha=0.1~1.0` |
-| `Lasso` | 需要特徵選擇（忽略某些基礎模型） | `alpha=0.01~0.1` |
-| `ElasticNet` | 結合 Ridge 和 Lasso 優勢 | `alpha=0.1, l1_ratio=0.5` |
-| `LinearRegression` | 數據量大且基礎模型可靠 | 無參數（慎用） |
-
-**分類任務：**
-| 元學習器 | 適用情境 | 參數建議 |
-|----------|----------|----------|
-| `LogisticRegression` | 通用選擇，輸出校準概率 | `C=1.0, max_iter=1000` |
-| `Ridge Classifier` | 多類別分類 | `alpha=1.0` |
-| `Random Forest` | 基礎模型輸出複雜 | `n_estimators=50, max_depth=3`（淺層） |
-
-**❌ 不建議使用：**
-- 複雜的深度模型（如深度神經網路）
-- 未經正則化的模型（容易過擬合）
-- 與基礎模型相同的演算法（失去多樣性）
-
-### 6.3 交叉驗證策略
-
-**常用 CV 方法：**
-
-**1. K-Fold CV（標準選擇）**
-```python
-from sklearn.model_selection import KFold
-
-stacking_model = StackingRegressor(
-    estimators=base_models,
-    final_estimator=Ridge(),
-    cv=KFold(n_splits=5, shuffle=True, random_state=42)
-)
-```
-- **優點**：數據利用充分，適用於大多數情況
-- **建議**： $K=5$ 或 $10$ （數據量大時用 5）
-
-**2. Stratified K-Fold（分類任務）**
-```python
-from sklearn.model_selection import StratifiedKFold
-
-stacking_model = StackingClassifier(
-    estimators=base_models,
-    final_estimator=LogisticRegression(),
-    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-)
-```
-- **優點**：保持每折中類別比例一致
-- **適用**：不平衡數據、多類別分類
-
-**3. Time Series Split（時間序列數據）**
-```python
-from sklearn.model_selection import TimeSeriesSplit
-
-stacking_model = StackingRegressor(
-    estimators=base_models,
-    final_estimator=Ridge(),
-    cv=TimeSeriesSplit(n_splits=5)
-)
-```
-- **優點**：避免時間洩漏，保持時間順序
-- **適用**：化工程序歷史數據、時序預測
-
----
-
-## 七、超參數調整
-
-### 7.1 兩階段調整策略
-
-**第一階段：調整基礎模型**
-```python
-from sklearn.model_selection import GridSearchCV
-
-# 先單獨調整每個基礎模型
-ridge_params = {'alpha': [0.1, 1.0, 10.0]}
-ridge_best = GridSearchCV(Ridge(), ridge_params, cv=5)
-ridge_best.fit(X_train, y_train)
-
-rf_params = {'n_estimators': [50, 100, 200], 'max_depth': [5, 10, None]}
-rf_best = GridSearchCV(RandomForestRegressor(), rf_params, cv=5)
-rf_best.fit(X_train, y_train)
-
-# 使用最佳參數建立基礎模型
-base_models = [
-    ('ridge', ridge_best.best_estimator_),
-    ('rf', rf_best.best_estimator_)
-]
-```
-
-**第二階段：調整元學習器和整體結構**
-```python
-# 調整元學習器和 Stacking 參數
-stacking_params = {
-    'final_estimator__alpha': [0.1, 0.5, 1.0],
-    'passthrough': [True, False]
-}
-
-stacking_search = GridSearchCV(
-    StackingRegressor(estimators=base_models, final_estimator=Ridge(), cv=5),
-    stacking_params,
-    cv=3,  # 外層 CV
-    n_jobs=-1
-)
-
-stacking_search.fit(X_train, y_train)
-print(f"Best parameters: {stacking_search.best_params_}")
-```
-
-### 7.2 計算成本考量
-
-**Stacking 的計算複雜度：**
-
-假設有 $M$ 個基礎模型， $K$ 折交叉驗證：
-- **訓練時間**： $O(M \times K \times T_{\text{base}}) + O(T_{\text{meta}})$
-- **預測時間**： $O(M \times P_{\text{base}}) + O(P_{\text{meta}})$
-
-其中 $T$ 表示訓練時間， $P$ 表示預測時間。
-
-**優化建議：**
-1. **並行化**：使用 `n_jobs=-1` 並行訓練基礎模型
-2. **減少 CV 折數**：大數據集使用 `cv=3` 或 `cv=5`
-3. **快速基礎模型**：包含至少一個快速模型（如 Ridge）
-4. **預訓練**：先在子集上驗證模型組合，再全量訓練
-
-### 7.3 實用調參技巧
-
-**技巧 1：固定基礎模型，只調元學習器**
-```python
-# 使用預設或經驗參數的基礎模型
-base_models = [
-    ('ridge', Ridge(alpha=1.0)),
-    ('rf', RandomForestRegressor(n_estimators=100, max_depth=10)),
-    ('xgb', XGBRegressor(n_estimators=100, learning_rate=0.1))
-]
-
-# 只調整元學習器
-meta_params = {'alpha': [0.01, 0.1, 1.0, 10.0]}
-for alpha in meta_params['alpha']:
-    model = StackingRegressor(
-        estimators=base_models,
-        final_estimator=Ridge(alpha=alpha),
-        cv=5
-    )
-    model.fit(X_train, y_train)
-    score = model.score(X_val, y_val)
-    print(f"Alpha={alpha}, Score={score:.4f}")
-```
-
-**技巧 2：使用預訓練模型**
-```python
-# 在完整訓練集上預訓練基礎模型
-base_models_fitted = []
-for name, model in base_models:
-    model.fit(X_train, y_train)
-    base_models_fitted.append((name, model))
-
-# 直接使用預訓練模型進行 Stacking
-# 注意：sklearn 的 Stacking 會重新訓練，此技巧需自行實作
-```
-
-**技巧 3：逐步添加基礎模型**
-```python
-# 從 2 個模型開始，逐步添加
-models_pool = [
-    ('ridge', Ridge()),
-    ('rf', RandomForestRegressor()),
-    ('xgb', XGBRegressor()),
-    ('svr', SVR())
-]
-
-best_score = 0
-best_combination = []
-
-for i in range(2, len(models_pool) + 1):
-    from itertools import combinations
-    for combo in combinations(models_pool, i):
-        model = StackingRegressor(estimators=list(combo), final_estimator=Ridge(), cv=5)
-        model.fit(X_train, y_train)
-        score = model.score(X_val, y_val)
-        if score > best_score:
-            best_score = score
-            best_combination = combo
-
-print(f"Best combination: {[name for name, _ in best_combination]}")
-print(f"Best score: {best_score:.4f}")
-```
-
----
-
-## 八、最佳實踐與常見錯誤
-
-### 8.1 最佳實踐
-
-**✅ DO：基礎模型多樣性**
-```python
-# 好：不同類型的模型
-base_models = [
-    ('linear', Ridge()),              # 線性
-    ('tree', RandomForestRegressor()), # 樹模型
-    ('kernel', SVR())                 # 核方法
-]
-```
-```python
-# 差：同類型模型
-base_models = [
-    ('rf1', RandomForestRegressor(n_estimators=50)),
-    ('rf2', RandomForestRegressor(n_estimators=100)),
-    ('rf3', RandomForestRegressor(n_estimators=200))
-]
-# 這樣做效果有限，不如直接用一個 Random Forest
-```
-
-**✅ DO：使用簡單的元學習器**
-```python
-# 好：簡單且有正則化
-meta_learner = Ridge(alpha=1.0)
-
-# 差：過於複雜
-meta_learner = RandomForestRegressor(n_estimators=500, max_depth=20)
-# 容易過擬合，失去 Stacking 的意義
-```
-
-**✅ DO：必須使用交叉驗證**
-```python
-# 好：使用 CV 避免數據洩露
-stacking_model = StackingRegressor(
-    estimators=base_models,
-    final_estimator=Ridge(),
-    cv=5  # 必須設定
-)
-```
-```python
-# 錯誤：cv='prefit' 或不使用 CV
-# 這會導致嚴重過擬合！
-```
-
-**✅ DO：先驗證單個模型性能**
-```python
-# 好：先確認每個基礎模型的性能
-for name, model in base_models:
-    model.fit(X_train, y_train)
-    score = model.score(X_test, y_test)
-    print(f"{name}: {score:.4f}")
-
-# 移除性能極差的模型
-# Stacking 無法修復本質上失效的模型
-```
-
-**✅ DO：保存完整模型**
-```python
-import joblib
-
-# 保存整個 Stacking 模型
-joblib.dump(stacking_model, 'stacking_model.pkl')
-
-# 載入模型
-loaded_model = joblib.load('stacking_model.pkl')
-predictions = loaded_model.predict(X_new)
-```
-
-### 8.2 常見錯誤
-
-**❌ 錯誤 1：直接用訓練集預測生成元特徵**
-```python
-# 錯誤做法
-for name, model in base_models:
-    model.fit(X_train, y_train)
-
-meta_features = np.column_stack([
-    model.predict(X_train) for name, model in base_models
-])
-meta_learner.fit(meta_features, y_train)  # 數據洩露！
-
-# 正確做法：使用 sklearn 的 StackingRegressor（內建 CV）
-```
-
-**❌ 錯誤 2：測試集洩露**
-```python
-# 錯誤做法
-# 在模型選擇時反覆使用測試集
-best_model = None
-best_score = 0
-for combo in model_combinations:
-    model = StackingRegressor(estimators=combo, final_estimator=Ridge(), cv=5)
-    model.fit(X_train, y_train)
-    score = model.score(X_test, y_test)  # 測試集洩露！
-    if score > best_score:
-        best_model = model
-        best_score = score
-
-# 正確做法：使用驗證集或嵌套交叉驗證
-```
-
-**❌ 錯誤 3：忽略特徵尺度差異**
-```python
-# 如果基礎模型包含對尺度敏感的模型（如 SVM、KNN）
-
-# 錯誤做法：直接使用原始數據
-stacking_model.fit(X_train, y_train)  # SVM 和 KNN 會受影響
-
-# 正確做法：使用 Pipeline 標準化
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
-
-base_models = [
-    ('ridge', Ridge()),
-    ('rf', RandomForestRegressor()),
-    ('svr', Pipeline([
-        ('scaler', StandardScaler()),
-        ('svr', SVR())
-    ])),
-    ('knn', Pipeline([
-        ('scaler', StandardScaler()),
-        ('knn', KNeighborsRegressor())
-    ]))
-]
-```
-
-**❌ 錯誤 4：基礎模型數量過多**
-```python
-# 錯誤做法：10 個基礎模型
-base_models = [
-    ('ridge', Ridge()), ('lasso', Lasso()), ('elasticnet', ElasticNet()),
-    ('rf', RandomForestRegressor()), ('et', ExtraTreesRegressor()),
-    ('gbdt', GradientBoostingRegressor()), ('xgb', XGBRegressor()),
-    ('lgbm', LGBMRegressor()), ('catboost', CatBoostRegressor()),
-    ('svr', SVR())
-]  # 計算成本高、可能過擬合
-
-# 好的做法：3-5 個不同類型的模型
-base_models = [
-    ('ridge', Ridge()),
-    ('rf', RandomForestRegressor()),
-    ('xgb', XGBRegressor()),
-    ('svr', SVR())
-]
-```
-
-**❌ 錯誤 5：元學習器過於複雜**
-```python
-# 錯誤做法
-meta_learner = XGBRegressor(
-    n_estimators=1000,
-    max_depth=10,
-    learning_rate=0.01
-)  # 過擬合風險高
-
-# 正確做法
-meta_learner = Ridge(alpha=1.0)  # 簡單且有正則化
-```
-
-### 8.3 性能評估建議
-
-**完整評估流程：**
-```python
-from sklearn.model_selection import cross_val_score
-from sklearn.metrics import mean_squared_error, r2_score
-
-# 1. 評估單個基礎模型
-print("Base Models Performance:")
-for name, model in base_models:
-    scores = cross_val_score(model, X_train, y_train, cv=5, 
-                            scoring='r2', n_jobs=-1)
-    print(f"{name}: {scores.mean():.4f} (+/- {scores.std():.4f})")
-
-# 2. 評估 Stacking 模型（交叉驗證）
-print("\nStacking Model Performance (CV):")
-stacking_scores = cross_val_score(stacking_model, X_train, y_train, 
-                                 cv=5, scoring='r2', n_jobs=-1)
-print(f"Stacking: {stacking_scores.mean():.4f} (+/- {stacking_scores.std():.4f})")
-
-# 3. 最終測試集評估
-stacking_model.fit(X_train, y_train)
-y_pred = stacking_model.predict(X_test)
-test_r2 = r2_score(y_test, y_pred)
-test_rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-
-print(f"\nTest Set Performance:")
-print(f"R²: {test_r2:.4f}")
-print(f"RMSE: {test_rmse:.4f}")
-
-# 4. 比較改進程度
-best_base_score = max([model.fit(X_train, y_train).score(X_test, y_test) 
-                       for _, model in base_models])
-improvement = (test_r2 - best_base_score) / best_base_score * 100
-print(f"\nImprovement over best base model: {improvement:.2f}%")
-```
-
----
-
-## 九、Stacking 的優勢與局限
-
-### 9.1 優勢
-
-1. **提升預測性能**
-   - 結合多個模型的優勢，通常比單一模型表現更好
-   - 在 Kaggle 競賽中廣泛使用，常位於排行榜前列
-
-2. **增強泛化能力**
-   - 通過交叉驗證和多樣性，降低過擬合風險
-   - 對不同類型的數據模式都有較好的適應性
-
-3. **靈活性高**
-   - 可自由組合任何類型的基礎模型和元學習器
-   - 適用於回歸、分類、多輸出等多種任務
-
-4. **穩健性強**
-   - 即使某個基礎模型表現不佳，元學習器可以降低其權重
-   - 對異常值和噪聲有一定的抵抗能力
-
-### 9.2 局限
-
-1. **計算成本高**
-   - 需要訓練多個模型和交叉驗證，時間開銷大
-   - 不適合需要實時訓練的場景
-
-2. **複雜度高**
-   - 需要調整多個模型的參數
-   - 模型解釋性較差，難以追溯預測依據
-
-3. **可能過擬合**
-   - 如果基礎模型過多或元學習器過於複雜
-   - 必須嚴格使用交叉驗證和正則化
-
-4. **邊際收益遞減**
-   - 當單一模型已經表現很好時，Stacking 的提升有限
-   - 不是所有問題都需要 Stacking
-
-### 9.3 何時使用 Stacking？
-
-**✅ 適合使用：**
-- 預測性能是首要目標（如競賽、關鍵業務預測）
-- 數據量充足（至少數千個樣本）
-- 有充足的計算資源和時間
-- 單一模型已無法滿足需求
-
-**❌ 不建議使用：**
-- 數據量很小（< 100 樣本）
-- 需要即時訓練和預測
-- 模型可解釋性是關鍵要求
-- 單一模型已經表現很好（如 $R^2 > 0.95$ ）
-
----
-
-## 十、總結
-
-### 10.1 核心要點
-
-1. **Stacking 是集成學習的高級方法**
-   - 通過兩層結構：基礎模型 + 元學習器
-   - 使用交叉驗證避免數據洩露
-
-2. **多樣性是關鍵**
-   - 選擇不同類型的基礎模型（線性、樹、核方法等）
-   - 元學習器應簡單且有正則化
-
-3. **嚴格的驗證流程**
-   - 必須使用交叉驗證訓練元學習器
-   - 避免測試集洩露，使用驗證集選擇模型
-
-4. **計算成本與收益的權衡**
-   - Stacking 提供更好的性能，但計算成本高
-   - 適合對預測精度要求極高的場景
-
-### 10.2 與其他集成方法的比較
-
-| 方法 | 訓練成本 | 預測成本 | 實作難度 | 性能提升 | 可解釋性 |
-|------|----------|----------|----------|----------|----------|
-| **Bagging (RF)** | 中 | 中 | 低 | 中等 | 中等 |
-| **Boosting (XGB)** | 高 | 低 | 中 | 高 | 中等 |
-| **Stacking** | 很高 | 中 | 高 | 很高 | 低 |
-
-### 10.3 實務建議
-
-1. **先優化單一模型**
-   - 在使用 Stacking 前，確保每個基礎模型已調至最佳
-   - 如果單一模型已足夠好，考慮是否真的需要 Stacking
-
-2. **從簡單開始**
-   - 先用 2-3 個基礎模型測試
-   - 元學習器從 Ridge 或 LogisticRegression 開始
-
-3. **監控性能提升**
-   - 比較 Stacking 與最佳單一模型的差異
-   - 如果提升 < 1%，考慮成本效益是否值得
-
-4. **在化工領域的應用**
-   - 反應器預測：結合物理模型（線性）和數據驅動（非線性）
-   - 品質控制：融合多種檢測方法的預測結果
-   - 程序優化：整合不同操作條件下的模型
-
----
-
-## 十一、延伸學習
-
-### 11.1 進階主題
-
-1. **Multi-Level Stacking**
-   - 三層或更多層的堆疊結構
-   - 需要更多數據和計算資源
-
-2. **Blending**
-   - Stacking 的簡化版本，不使用交叉驗證
-   - 使用固定的驗證集訓練元學習器
-   - 計算成本更低，但可能過擬合
-
-3. **Feature-Weighted Linear Stacking (FWLS)**
-   - 元學習器同時接收基礎模型預測和原始特徵
-   - 通過 `passthrough=True` 實現
-
-4. **動態權重 Stacking**
-   - 元學習器根據輸入動態調整基礎模型權重
-   - 適用於不同工況下模型性能差異大的情況
-
-### 11.2 相關資源
-
-**sklearn 官方文件：**
-- [StackingRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.StackingRegressor.html)
-- [StackingClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.StackingClassifier.html)
-- [Ensemble Methods](https://scikit-learn.org/stable/modules/ensemble.html)
-
-**經典論文：**
-- Wolpert, D. H. (1992). "Stacked Generalization". Neural Networks, 5(2), 241-259.
-- Breiman, L. (1996). "Stacked Regressions". Machine Learning, 24(1), 49-64.
-
-**化工應用文獻：**
-- Soft sensor development using stacked machine learning models
-- Process monitoring using ensemble learning methods
-- Quality prediction in chemical manufacturing
-
----
-
-## 附錄：完整程式碼範例
-
-### A.1 回歸任務完整流程（基於實際執行結果）
-
-**完整 Notebook：** [Unit13_Stacking_Regression.ipynb](Unit13_Stacking_Regression.ipynb)
-
-以下是完整的化工反應器溫度預測程式碼，包含實際執行結果：
-
-```python
-# ============================================================
-# 化工反應器出口溫度預測 - Stacking 回歸模型
-# ============================================================
-
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
-from sklearn.model_selection import train_test_split, cross_val_score
-from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_error
-from sklearn.pipeline import Pipeline
-from sklearn.linear_model import Ridge
-from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor, StackingRegressor
-from sklearn.svm import SVR
-import joblib
-import json
-from pathlib import Path
-
-# 設定隨機種子
-RANDOM_STATE = 42
-np.random.seed(RANDOM_STATE)
-
-# ============================================================
-# 1. 生成化工反應器模擬數據
-# ============================================================
-
-n_samples = 1000
-
-# 特徵生成
-flow_rate = np.random.uniform(10, 50, n_samples)
-inlet_temp = np.random.uniform(50, 100, n_samples)
-concentration = np.random.uniform(0.5, 2.0, n_samples)
-pressure = np.random.uniform(1, 5, n_samples)
-catalyst_age = np.random.uniform(0, 1000, n_samples)
-stirring_speed = np.random.uniform(100, 500, n_samples)
-residence_time = np.random.uniform(5, 30, n_samples)
-
-# 複雜的溫度關係
-linear_component = (
-    0.8 * inlet_temp +
-    2.0 * concentration +
-    5.0 * pressure -
-    0.01 * catalyst_age
-)
-
-nonlinear_component = (
-    0.05 * flow_rate * concentration +      # 交互作用
-    0.002 * stirring_speed ** 1.5 +         # 非線性
-    np.sin(residence_time / 5) * 10 +       # 周期性
-    -0.0001 * catalyst_age ** 2             # 二次衰減
-)
-
-noise = np.random.normal(0, 5, n_samples)
-outlet_temp = 100 + linear_component + nonlinear_component + noise
-
-# 建立 DataFrame
-df = pd.DataFrame({
-    'flow_rate': flow_rate,
-    'inlet_temp': inlet_temp,
-    'concentration': concentration,
-    'pressure': pressure,
-    'catalyst_age': catalyst_age,
-    'stirring_speed': stirring_speed,
-    'residence_time': residence_time,
-    'outlet_temp': outlet_temp
-})
-
-print(f"Dataset shape: {df.shape}")
-print(f"\nFirst 5 rows:")
-print(df.head())
-print(f"\nStatistical summary:")
-print(df.describe())
-
-# ============================================================
-# 2. 特徵相關性分析
-# ============================================================
-
-plt.figure(figsize=(10, 8))
-correlation_matrix = df.corr()
-sns.heatmap(correlation_matrix, annot=True, fmt='.2f', cmap='coolwarm', 
-            center=0, square=True, linewidths=1)
-plt.title('Feature Correlation Matrix')
-plt.tight_layout()
-plt.savefig('correlation_matrix.png', dpi=300, bbox_inches='tight')
-plt.show()
-
-print("\nKey observations:")
-print(f"- Strongest correlation with outlet_temp: {correlation_matrix['outlet_temp'].abs().sort_values(ascending=False)[1:4].to_dict()}")
-
-# ============================================================
-# 3. 數據分割與前處理
-# ============================================================
-
-X = df.drop('outlet_temp', axis=1)
-y = df['outlet_temp']
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=RANDOM_STATE
-)
-
-scaler = StandardScaler()
-X_train_scaled = scaler.fit_transform(X_train)
-X_test_scaled = scaler.transform(X_test)
-
-print(f"\nTraining set: {X_train.shape}")
-print(f"Test set: {X_test.shape}")
-print(f"\nTarget variable statistics:")
-print(f"  Train - Mean: {y_train.mean():.2f}, Std: {y_train.std():.2f}")
-print(f"  Test  - Mean: {y_test.mean():.2f}, Std: {y_test.std():.2f}")
-
-# ============================================================
-# 4. 定義基礎模型
-# ============================================================
-
-base_models = [
-    ('ridge', Ridge(alpha=1.0)),
-    ('lasso', Lasso(alpha=0.1)),
-    ('rf', RandomForestRegressor(n_estimators=100, max_depth=10, random_state=42)),
-    ('svr', SVR(kernel='rbf', C=1.0, gamma='scale'))
-]
-
-# 3. 定義元學習器
-meta_learner = Ridge(alpha=0.5)
-
-# 4. 建立 Stacking 模型
-stacking_model = StackingRegressor(
-    estimators=base_models,
-    final_estimator=meta_learner,
     cv=5,
-    n_jobs=-1
+    passthrough=False
 )
 
-# 5. 評估基礎模型
-print("Base Models Performance (Cross-Validation):")
-for name, model in base_models:
-    scores = cross_val_score(model, X_train, y_train, cv=5, 
-                            scoring='r2', n_jobs=-1)
-    print(f"{name:10s}: R² = {scores.mean():.4f} (+/- {scores.std():.4f})")
-
-# 6. 訓練和評估 Stacking 模型
-print("\nStacking Model Performance (Cross-Validation):")
-stacking_scores = cross_val_score(stacking_model, X_train, y_train, 
-                                 cv=5, scoring='r2', n_jobs=-1)
-print(f"Stacking  : R² = {stacking_scores.mean():.4f} (+/- {stacking_scores.std():.4f})")
-
-# 7. 最終訓練和測試
-stacking_model.fit(X_train, y_train)
-y_pred = stacking_model.predict(X_test)
-
-# 8. 測試集評估
-test_r2 = r2_score(y_test, y_pred)
-test_rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-print(f"\nTest Set Performance:")
-print(f"R²  : {test_r2:.4f}")
-print(f"RMSE: {test_rmse:.4f}")
-
-# 9. 視覺化預測結果
-plt.figure(figsize=(10, 6))
-plt.scatter(y_test, y_pred, alpha=0.5)
-plt.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], 
-         'r--', lw=2, label='Perfect Prediction')
-plt.xlabel('True Values')
-plt.ylabel('Predictions')
-plt.title(f'Stacking Model: R² = {test_r2:.4f}')
-plt.legend()
-plt.grid(True, alpha=0.3)
-plt.tight_layout()
-plt.show()
+stacking_reg.fit(X_train, y_train)
+y_pred = stacking_reg.predict(X_test)
 ```
 
-### A.2 分類任務完整流程
+### 3.2 `StackingClassifier`（分類任務標準寫法）
 
 ```python
-from sklearn.datasets import make_classification
-from sklearn.ensemble import StackingClassifier, RandomForestClassifier
+from sklearn.ensemble import StackingClassifier, RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.metrics import classification_report, confusion_matrix, accuracy_score
+from sklearn.model_selection import StratifiedKFold
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
-# 1. 生成模擬數據
-X, y = make_classification(n_samples=1000, n_features=20, n_informative=15,
-                          n_redundant=5, n_classes=3, random_state=42)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2,
-                                                     stratify=y, random_state=42)
-
-# 2. 定義基礎模型
-base_models = [
-    ('lr', LogisticRegression(max_iter=1000, random_state=42)),
-    ('rf', RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)),
-    ('svc', SVC(kernel='rbf', probability=True, random_state=42)),
-    ('knn', KNeighborsClassifier(n_neighbors=5))
+base_classifiers = [
+    ('lr', Pipeline([('scaler', StandardScaler()), ('lr', LogisticRegression(max_iter=1000, class_weight='balanced', random_state=42))])),
+    ('rf', RandomForestClassifier(n_estimators=100, max_depth=10, class_weight='balanced', random_state=42)),
+    ('gbdt', GradientBoostingClassifier(n_estimators=100, max_depth=5, learning_rate=0.1, random_state=42)),
+    ('svc', Pipeline([('scaler', StandardScaler()), ('svc', SVC(kernel='rbf', C=10.0, probability=True, class_weight='balanced', random_state=42))]))
 ]
 
-# 3. 定義元學習器
-meta_learner = LogisticRegression(max_iter=1000, random_state=42)
-
-# 4. 建立 Stacking 模型
-stacking_model = StackingClassifier(
-    estimators=base_models,
-    final_estimator=meta_learner,
-    cv=5,
-    stack_method='auto',
-    n_jobs=-1
+stacking_clf = StackingClassifier(
+    estimators=base_classifiers,
+    final_estimator=LogisticRegression(max_iter=1000, random_state=42),
+    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
+    stack_method='predict_proba'
 )
 
-# 5. 訓練和評估
-stacking_model.fit(X_train, y_train)
-y_pred = stacking_model.predict(X_test)
+stacking_clf.fit(X_train, y_train)
+y_pred = stacking_clf.predict(X_test)
+y_proba = stacking_clf.predict_proba(X_test)[:, 1]
+```
 
-# 6. 評估結果
-print("Classification Report:")
-print(classification_report(y_test, y_pred))
+### 3.3 核心超參數說明
 
-print("\nAccuracy:", accuracy_score(y_test, y_pred))
+| 參數 | 功能說明 | 化工建模實務建議 |
+| :--- | :--- | :--- |
+| `estimators` | 異質基礎模型清單 `[(name, estimator), ...]` | 3–5 個來自不同演算法家族的模型，尺度敏感者必裝 `Pipeline` |
+| `final_estimator` | 第二層元學習器 | 簡單正則化線性模型（`Ridge`、`LogisticRegression`）避免過擬合 |
+| `cv` | 生成 OOF 特徵的交叉驗證折數或分割器 | 回歸用 `5` 或 `KFold(5)`；分類用 `StratifiedKFold(5)`；時序用 `TimeSeriesSplit` |
+| `stack_method` | 分類器傳給元學習器的輸出型態 | 推薦 `'predict_proba'`（保留機率信心度，訊息量遠勝硬標籤 `'predict'`） |
+| `passthrough` | 是否將原始特徵 $X$ 併入元特徵矩陣 | 預設 `False`；開啟 `True` 時建議元學習器亦包 `StandardScaler` |
+| `n_jobs` | 基礎模型與 CV 並行核心數 | Linux/Colab 可設 `-1`；Windows 巢狀 CV 若遇行程競爭可設 `1` |
+
+### 3.4 `passthrough` 參數的數學機制與取捨
+
+當 `passthrough=True` 時，元學習器接收擴增特徵矩陣 $Z_{\mathrm{ext}} \in \mathbb{R}^{n \times (M + p)}$ ：
+
+$$
+Z_{\mathrm{ext}} = [Z \mid X] = [\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_M, \, x_1, x_2, \ldots, x_p]
+$$
+
+- **適用時機**：原始特徵維度不高（如 $p \le 15$ ），且元學習器搭配 `StandardScaler + Ridge` 正則化，可微調個別工況下的線性殘差偏差
+- **風險警示**：若原始特徵維度很高且未經標準化，元學習器的正則化懲罰會被尺度差異扭曲，反而造成過擬合
+
+---
+
+## 四、化工領域的典型應用場景
+
+| 應用場域 | 任務類型 | 基礎模型互補策略 | 工程核心效益 |
+| :--- | :--- | :--- | :--- |
+| **反應器出口溫度軟測量** | 連續回歸 | Ridge（線性主趨勢）+ RF/GBDT（催化劑二次衰減與交互項）+ SVR（核平滑插值） | 顯著壓低 RMSE，逼近感測器量測雜訊下界，減少超溫副反應 |
+| **產品出廠品質分級品管** | 不平衡二元分類 | LR + RF + GBDT + SVC（RBF 捕捉對稱操作視窗）+ Logistic 元學習器 | 可依品管成本靈活切換標準模式（高 F1）或嚴格攔截模式（高良品 Precision 與高不良品 Recall） |
+| **蒸餾塔多品質軟測量** | 多輸出回歸 | 以 `MultiOutputRegressor(StackingRegressor(...))` 同時預測塔頂純度、塔底溫度與回流比 | 兼顧各變數線性熱平衡與非線性汽液相平衡（VLE）特性 |
+| **化工製程異常預警** | 極度不平衡分類 | 結合類別加權基礎模型與 `predict_proba` 機率融合 | 透過平滑校準機率支援多層級警報門檻（預警 / 聯鎖 / 急停） |
+
+---
+
+## 五、實作案例與最新結果深度分析
+
+本章節所有數據、報表、模型權重與視覺化圖檔均 **100% 同步**自下列兩份已驗證並乾淨重跑之 Jupyter Notebook：
+- **回歸實作**：[Unit13_Stacking_Regression.ipynb](Unit13_Stacking_Regression.ipynb)（輸出目錄：`outputs/P3_Unit13_Stacking_Regression/`）
+- **分類實作**：[Unit13_Stacking_Classification.ipynb](Unit13_Stacking_Classification.ipynb)（輸出目錄：`outputs/P3_Unit13_Stacking_Classification/`）
+
+---
+
+### 5.1 案例 1：化工反應器出口溫度預測（回歸任務）
+
+#### 5.1.1 問題描述與物理資料生成方程式
+
+模擬連續攪拌槽反應器（CSTR）在 1,000 組操作工況下的穩態量測資料，以 7 個操作變數預測出口溫度 `outlet_temp` (°C)：
+- `flow_rate` ($Q$)：進料流量（10–50 L/min）
+- `inlet_temp` ($T_{\mathrm{in}}$)：進料溫度（50–100 °C）
+- `concentration` ($C$)：反應物濃度（0.5–2.0 mol/L）
+- `pressure` ($P$)：反應壓力（1–5 bar）
+- `catalyst_age` ($t_{\mathrm{cat}}$)：催化劑使用時間（0–1,000 hours）
+- `stirring_speed` ($\omega$)：攪拌速度（100–500 rpm）
+- `residence_time` ($t_r$)：停留時間（5–30 min）
+
+出口溫度由線性主項、非線性交互／週期／老化衰減項及高斯量測雜訊疊加而成：
+
+$$
+T_{\mathrm{outlet}} = 100 + T_{\mathrm{linear}} + T_{\mathrm{nonlinear}} + \epsilon, \quad \epsilon \sim \mathcal{N}(0, 5.0^2)
+$$
+
+$$
+T_{\mathrm{linear}} = 0.8\,T_{\mathrm{in}} + 2.0\,C + 5.0\,P - 0.01\,t_{\mathrm{cat}}
+$$
+
+$$
+T_{\mathrm{nonlinear}} = 0.05\,Q \cdot C + 0.002\,\omega^{1.5} + 10\sin\!\left(\frac{t_r}{5}\right) - 0.0001\,t_{\mathrm{cat}}^2
+$$
+
+此設定具備明確的**理論不可約誤差下界（Irreducible Noise Floor）**： $\sigma = 5.00$ °C，亦即任何無偏模型在測試集上的 RMSE 理論上無法長期低於 $5.00$ °C。資料以 80% / 20% 切分為訓練集（800 筆，平均 $152.99$ °C、標準差 $36.70$ °C）與測試集（200 筆，平均 $148.49$ °C、標準差 $36.65$ °C），涵蓋溫度區間 $52.44$ 至 $235.14$ °C。
+
+#### 5.1.2 特徵相關性與物理判讀
+
+![Chemical Reactor Feature Correlation Matrix](outputs/P3_Unit13_Stacking_Regression/figs/correlation_matrix.png)
+
+**圖 5.1：化工反應器特徵相關係數熱力圖**
+
+| 特徵變數 | 與 `outlet_temp` 之 Pearson 相關係數 $r$ | 物理意義與影響特性 |
+| :--- | :---: | :--- |
+| `catalyst_age` | **-0.8624** | 強負相關：催化劑隨運轉時間呈二次加速失活（ $-0.0001\,t_{\mathrm{cat}}^2$ ），主導出口溫度下降 |
+| `inlet_temp` | **+0.2764** | 中等正相關：進料顯熱直接傳遞至出口（ $+0.8\,T_{\mathrm{in}}$ ） |
+| `stirring_speed` | **+0.2340** | 正相關：攪拌強化質傳與混合，呈冪次非線性項（ $+0.002\,\omega^{1.5}$ ） |
+| `pressure` | **+0.2123** | 正相關：反應壓力提升氣液溶解與反應放熱（ $+5.0\,P$ ） |
+| `residence_time` | **-0.1930** | 弱負相關：因含週期正弦振盪項（ $+10\sin(t_r/5)$ ），線性係數僅捕捉部分趨勢 |
+| `concentration` | **+0.0680** | 弱正相關：主要透過流量交互項（ $+0.05\,Q \cdot C$ ）發揮作用 |
+| `flow_rate` | **-0.0110** | 線性相關趨近零：單獨無主效應，僅透過與濃度之乘積交互項貢獻放熱 |
+
+輸入特徵兩兩間之 $|r| \le 0.06$ ，近乎正交獨立，有利於不同家族的基礎模型分別萃取各自擅長的非線性結構。
+
+#### 5.1.3 基礎模型與 Stacking 完整實測對比
+
+四個異質基礎模型皆於 `Pipeline` 內部封裝尺度縮放（`Ridge` 與 `SVR` 內建 `StandardScaler`），搭配 5-Fold 交叉驗證比較兩種 Stacking 組態（`passthrough=False` 使用 `Ridge(alpha=0.5)` 元學習器；`passthrough=True` 使用 `StandardScaler + Ridge(alpha=1.0)` 元學習器）：
+
+**表 5.1：化工反應器溫度預測 — 基礎模型與 Stacking 性能總表（訓練集 800 筆 / 測試集 200 筆）**
+
+| 模型 | 5-Fold CV $R^2$ | CV $R^2$ Std | 5-Fold CV RMSE (°C) | Test $R^2$ | Test RMSE (°C) | Test MAE (°C) | 測試排名 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Ridge** (`Pipeline`) | 0.9309 | 0.0062 | 9.549 | 0.9272 | 9.863 | 7.877 | 6 |
+| **SVR** (`Pipeline`, RBF) | 0.9386 | 0.0087 | 9.024 | 0.9488 | 8.277 | 6.193 | 5 |
+| **Random Forest** (`depth=10`) | 0.9387 | 0.0060 | 8.965 | 0.9495 | 8.212 | 6.407 | 4 |
+| **GBDT** (最佳單一基礎模型) | 0.9565 | 0.0057 | 7.539 | 0.9588 | 7.424 | 5.852 | 3 |
+| **Stacking (`passthrough=False`)** | **0.9653** | **0.0051** | **6.739** | **0.9670** | **6.639** | **5.211** | **2** |
+| **Stacking (`passthrough=True`)** | **0.9672** | **0.0043** | **6.552** | **0.9677** | **6.575** | **5.238** | **1** |
+
+**關鍵量化突破：**
+1. **顯著超越所有單一基礎模型**：標準 Stacking（`passthrough=False`，訓練時間 4.36 秒）將測試集 $R^2$ 由最佳單模型 GBDT 的 `0.9588` 推升至 **`0.9670`（+0.86%）**，**Test RMSE 大幅下降 10.58%**（`7.424` → **`6.639 °C`**），**Test MAE 下降 10.95%**（`5.852` → **`5.211 °C`**），且 5-Fold CV 標準差同步縮減至 `0.0051`。
+2. **逼近物理量測雜訊下界**：扣除原始系統雜訊 $\sigma = 5.000$ °C 後，Stacking 的額外模型誤差（Excess Error）僅剩 $1.639$ °C；開啟 `passthrough=True` 後測試集 RMSE 更進一步壓低至 **`6.575 °C`**（ $R^2 = \mathbf{0.9677}$ ，CV 標準差降至 `0.0043`）。
+3. **單一基礎模型精確排序**：四個基礎模型在測試集的真實表現排序為 **GBDT（0.9588） > Random Forest（0.9495） > SVR（0.9488） > Ridge（0.9272）**，CV 與 Test 指標高度一致，無過擬合現象。
+
+#### 5.1.4 元學習器實測權重與殘差互補性解析
+
+從已訓練之 `stacking_model.final_estimator_` 直接萃取的真實線性組合方程式如下：
+
+$$
+\hat{y}_{\mathrm{stack}} = -8.0065 + 0.2161\,\hat{y}_{\mathrm{ridge}} - 0.0373\,\hat{y}_{\mathrm{rf}} + 0.6256\,\hat{y}_{\mathrm{gbdt}} + 0.2478\,\hat{y}_{\mathrm{svr}}
+$$
+
+**表 5.2：基礎模型元權重與測試集殘差相關係數矩陣（揭示異質多樣性機制）**
+
+| 基礎模型 | 元學習器實測權重 $w_m$ | 絕對權重佔比 (%) | 與 `RIDGE` 殘差相關 | 與 `RF` 殘差相關 | 與 `GBDT` 殘差相關 | 與 `SVR` 殘差相關 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **GBDT** | **+0.6256** | **55.52%** | 0.419 | **0.893** | 1.000 | 0.640 |
+| **SVR** | **+0.2478** | **21.99%** | 0.635 | 0.596 | 0.640 | 1.000 |
+| **Ridge** | **+0.2161** | **19.18%** | 1.000 | 0.365 | 0.419 | 0.635 |
+| **RF** | **-0.0373** | **3.31%** | 0.365 | 1.000 | **0.893** | 0.596 |
+
+**教科書級核心發現 — 為什麼測試集排名第 2 的 Random Forest 權重反而接近零（-0.0373），而最弱的 Ridge 卻拿到 +0.2161？**
+- 檢視表 5.2 右側殘差相關矩陣可知：**RF 與 GBDT 的殘差相關係數高達 `0.893`**！因為兩者同屬決策樹家族，犯錯的模式高度重疊，GBDT 已涵蓋 RF 的大部分非線性訊號，因此正則化元學習器自動將冗餘的 RF 權重壓縮至 `-0.0373`（僅作為微幅偏差修正）。
+- 反觀 **Ridge（與 GBDT 殘差相關僅 `0.419`）** 與 **SVR（與 GBDT 殘差相關 `0.640`）** 屬於完全異質的線性與 RBF 核模型，能有效填補樹模型在極端區間的階梯截斷誤差，因此分別獲得 **+21.6%** 與 **+24.8%** 的關鍵權重！這直接以實測數據證明：**Stacking 的威力源自「低殘差相關性的異質多樣性」，而非盲目堆疊高分同質模型**。
+
+#### 5.1.5 Parity Plot、元權重與殘差診斷視覺化
+
+![Predictions Comparison and RMSE Benchmark](outputs/P3_Unit13_Stacking_Regression/figs/predictions_comparison.png)
+
+**圖 5.2：各基礎模型與 Stacking 之測試集 Parity Plot（前五子圖）及 RMSE 與雜訊下界對照（第六子圖）**
+
+- **Ridge**（ $R^2 = 0.9272$ ）在低溫（ $< 100$ °C）與高溫（ $> 200$ °C）呈現明顯二次曲率彎折（低溫偏高、高溫偏低），反映線性模型無法擬合 $-0.0001\,t_{\mathrm{cat}}^2$ 催化劑二次失活。
+- **RF**（ $0.9495$ ）與 **SVR**（ $0.9488$ ）大幅拉直主對角線，但低溫端仍具若干離群點；**GBDT**（ $0.9588$ ）緊密度再升級。
+- **Stacking**（ $0.9670$ ，綠色）在全溫度區間（58–220 °C）的散點最為緊密收斂；第六子圖直觀展示 Stacking（`6.64 °C`）與 Stacking PT（`6.57 °C`）最貼近紅色虛線理論雜訊下界（ $\sigma = 5.0$ °C）。
+
+![Meta-Learner Weights and Residual Diagnostics](outputs/P3_Unit13_Stacking_Regression/figs/meta_weights_and_residuals.png)
+
+**圖 5.3：回歸元學習器實測權重長條圖（左）與 Stacking 測試集殘差常態診斷圖（右）**
+
+- **無偏且近似常態之殘差分佈**：測試集殘差平均為 **`-0.1272 °C`**（近乎無偏）、標準差 **`6.6375 °C`**、偏態 **`-0.1039`**（高度對稱）；落於 $\pm 1\sigma$ 與 $\pm 2\sigma$ 區間內的樣本比例分別為 **68.0%** 與 **94.5%**，與標準常態分佈理論值（68.3% / 95.4%）高度一致，證實已無顯著未捕捉之系統性非線性殘留。
+
+#### 5.1.6 無洩漏部署推論驗證
+
+由於 `StandardScaler` 已封裝在 `Ridge` 與 `SVR` 的內部 `Pipeline` 中，生產環境載入 `stacking_regressor.joblib` 後**直接輸入原始物理單位特徵**即可推論（無須額外管理外部 `scaler.joblib`）：
+
+```python
+import joblib
+import pandas as pd
+
+loaded_model = joblib.load('outputs/P3_Unit13_Stacking_Regression/models/stacking_regressor.joblib')
+sample_reactor = pd.DataFrame([{
+    'flow_rate': 30.0, 'inlet_temp': 75.0, 'concentration': 1.25,
+    'pressure': 3.0, 'catalyst_age': 500.0, 'stirring_speed': 300.0, 'residence_time': 15.0
+}])
+pred_temp = loaded_model.predict(sample_reactor)[0]
+print(f"Predicted Outlet Temp: {pred_temp:.2f} °C")  # 實測輸出: 161.21 °C (無雜訊真值: 161.18 °C, 誤差僅 +0.03 °C)
 ```
 
 ---
 
-**下一步學習：**
-- 實作 [Unit13_Stacking_Regression.ipynb](Unit13_Stacking_Regression.ipynb)：完整的回歸案例
-- 實作 [Unit13_Stacking_Classification.ipynb](Unit13_Stacking_Classification.ipynb)：完整的分類案例
-- 比較 Stacking 與其他集成方法（Random Forest, XGBoost）的性能差異
+### 5.2 案例 2：化工產品品質分類（4：1 不平衡分類與雙元學習器策略）
+
+#### 5.2.1 問題描述與對稱操作視窗生成公式
+
+模擬化工批次產品品管檢測資料（1,000 筆，6 個製程參數），目標變數 `quality` 為二元品質判定（`1 = Good` 合格 800 筆 / 80%，`0 = Defective` 不合格 200 筆 / 20%，**4：1 不平衡分類**）。採用分層切分（`stratify=y`）劃分為訓練集 800 筆（640 良 / 160 不良）與測試集 200 筆（160 良 / 40 不良）。
+
+潛在品質評分方程式結合了單調效應、**對稱 V 型最佳操作視窗**（偏離中性 $\mathrm{pH} = 7.0$ 或最佳反應溫度 $T = 75$ °C 皆會導致品質劣化）與冗餘干擾特徵 `viscosity`：
+
+$$
+S_{\mathrm{quality}} = \frac{\mathrm{purity} - 85}{15} \times 5 - 2\,|\mathrm{pH} - 7.0| - \frac{|T - 75|}{25} \times 3 + 0.5\,P + 3\,r_{\mathrm{cat}} + \epsilon, \quad \epsilon \sim \mathcal{N}(0, 1^2)
+$$
+
+$$
+y = \begin{cases} 1 \; (\mathrm{Good}), & S_{\mathrm{quality}} > Q_{0.20}(S_{\mathrm{quality}}) = 0.0086 \\ 0 \; (\mathrm{Defective}), & \text{otherwise} \end{cases}
+$$
+
+#### 5.2.2 探索性數據分析：為何線性相關係數看不到操作視窗？
+
+![Class Distribution](outputs/P3_Unit13_Stacking_Classification/figs/class_distribution.png)
+
+**圖 5.4：產品品質類別分佈與比例（4：1 不平衡，綠色 = 合格 80.0%，紅色 = 不合格 20.0%）**
+
+![Product Quality Correlation Matrix](outputs/P3_Unit13_Stacking_Classification/figs/correlation_matrix.png)
+
+**圖 5.5：化工產品品質特徵相關係數矩陣**
+
+**表 5.3：各品檢特徵與 `quality` 之實測 Pearson 相關係數與物理判讀**
+
+| 特徵變數 | 操作範圍 | 實測 Pearson $r$ | 物理意義與統計診斷 |
+| :--- | :---: | :---: | :--- |
+| `purity` | 85–100 % | **+0.4413** | 最強單調正相關：高純度直接提升品質評分 |
+| `pressure` | 1–5 bar | **+0.1939** | 中弱單調正相關：較高反應壓力有利轉化率 |
+| `catalyst_ratio` | 0.1–0.5 % | **+0.0446** | 弱單調正相關：催化劑比例在 0.1–0.5 範圍貢獻較小 |
+| `ph_value` | 5.0–9.0 | **+0.0201** | **線性 $r \approx 0$ 陷阱！** 因對 $\mathrm{pH} = 7.0$ 對稱扣分（ $-2|\mathrm{pH}-7|$ ），左右正負抵銷 |
+| `viscosity` | 1–10 cP | **-0.0118** | 設計之純雜訊干擾特徵，與真實品質獨立 |
+| `temperature` | 50–100 °C | **-0.0220** | **線性 $r \approx 0$ 陷阱！** 因對 $T = 75$ °C 對稱扣分（ $-3|T-75|/25$ ），左右正負抵銷 |
+
+![Feature Distributions by Quality](outputs/P3_Unit13_Stacking_Classification/figs/feature_distributions.png)
+
+**圖 5.6：六項特徵之合格（綠）與不合格（紅）分佈直方圖（虛線標示最佳操作點 $\mathrm{pH} = 7.0$ 與 $T = 75$ °C）**
+
+- 從圖 5.6 可一目了然：`purity` 越低紅色不良品越多；`viscosity` 紅綠比例處處均勻；而 **`ph_value` 與 `temperature` 的紅色不良品明確聚集在左右兩側極端區間、綠色良品集中在中央虛線視窗附近**！這完美解釋了為何線性模型 `LogisticRegression` 的 CV ROC-AUC 僅 `0.8390`，而能捕捉對稱視窗的非線性模型（RF、GBDT、SVC）可一舉突破 `0.920+`。
+
+#### 5.2.3 雙重平衡陷阱與兩種 Stacking 元學習器策略實測對比
+
+四個異質基礎分類器（`LR` 與 `SVC` 封裝於 `StandardScaler` Pipeline 內，且 `LR`、`RF`、`SVC` 設 `class_weight='balanced'`）以 `StratifiedKFold(5)` 搭配 `stack_method='predict_proba'` 訓練兩種元學習器策略：
+- **`STACKING_STD`（Standard Meta，`class_weight=None`）**：避免雙重平衡，保留精準校準機率與最高 5-Fold CV F1。
+- **`STACKING_BAL`（Balanced Meta，`class_weight='balanced'`）**：於第二層再次強化少數類懲罰，打造嚴格攔截不良品的品管模式。
+
+**表 5.4：化工產品品質分類 — 基礎分類器與雙 Stacking 策略完整實測總表**
+
+| 模型 | 5-Fold CV F1 | CV ROC-AUC | Test Acc | Good Prec | Good Rec | Test Good F1 | **Defective Rec** | Macro F1 | Test ROC-AUC | Test PR-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **LR** (`Pipeline`, Bal) | 0.8291 (±0.0282) | 0.8390 | 0.750 | 0.9435 | 0.7312 | 0.8239 | **0.825** | 0.6965 | 0.8539 | 0.9601 |
+| **RF** (`depth=10`, Bal) | 0.9178 (±0.0098) | 0.9205 | 0.860 | 0.8882 | **0.9438** | 0.9152 | 0.525 | 0.7576 | **0.9195** | **0.9794** |
+| **GBDT** (`depth=5`) | 0.9218 (±0.0186) | 0.9221 | **0.875** | 0.9042 | **0.9438** | **0.9235** | 0.600 | **0.7905** | 0.9080 | 0.9743 |
+| **SVC** (`Pipeline`, Bal) | 0.9121 (±0.0180) | 0.9231 | 0.830 | 0.9200 | 0.8625 | 0.8903 | 0.700 | 0.7563 | 0.9098 | 0.9765 |
+| **STACKING_STD (標準元)** | **0.9305** (±0.0135) | 0.9257 | 0.870 | 0.9036 | 0.9375 | 0.9202 | 0.600 | 0.7844 | 0.9166 | 0.9783 |
+| **STACKING_BAL (嚴格品管)** | 0.9024 (±0.0207) | **0.9269** | 0.840 | **0.9444** | 0.8500 | 0.8947 | **0.800** | 0.7807 | 0.9166 | 0.9783 |
+
+**深度工程解讀（客觀呈現每一項真實優勢與權衡）：**
+1. **5-Fold 交叉驗證全面稱霸**：在代表泛化穩健度的 5-Fold Stratified CV 指標上，**`STACKING_STD` 拿下全場最高 CV F1（`0.9305`）**（領先 GBDT `0.9218` 與 RF `0.9178`），**`STACKING_BAL` 拿下全場最高 CV ROC-AUC（`0.9269`）**（緊隨其後為 `STACKING_STD` 的 `0.9257`，雙雙超越所有單一基礎模型！）。
+2. **解開「雙重平衡（Double Balancing）」效應**：
+   - 當基礎層已加權、元學習器又設 `class_weight='balanced'` 時，元截距會由 `-3.5382` 進一步下拉至 `-5.4231`，使預設決策邊界變得更保守（更傾向將邊界批次判為不良品以便複檢）。
+   - 因此 **`STACKING_BAL` 的不良品攔截率（Defective Recall）一舉達 80.0%（32/40）**，遠勝 RF（52.5%）與 GBDT（60.0%），且**出廠良品精確率（Good Precision）達全場最高 94.44%**（僅 8 筆漏網不良品）；代價是 24 筆合格批次被攔下複檢（Good Recall 85.0%、Test Good F1 0.8947）。
+   - 反之，若改用 **`STACKING_STD`** 取消雙重平衡，Test Accuracy 立即回升至 `0.870`、Test Good F1 回升至 `0.9202`（近乎追平 GBDT 的 `0.9235`），且維持更高的 Test ROC-AUC（`0.9166` vs. GBDT `0.9080`）。
+3. **誠實解讀測試集排序**：在 200 筆單次測試集切分中，RF 的 Test ROC-AUC（`0.9195`）略高於 Stacking（`0.9166`，僅差 0.0029），GBDT 的 Test Good F1（`0.9235`）略高於 `STACKING_STD`（`0.9202`，僅差 0.0033），但 RF 的不良品攔截率僅 `52.5%`、GBDT 僅 `60.0%`；結合 5-Fold CV 表現（CV F1 與 CV ROC-AUC 皆為 Stacking 奪冠）與雙模式切換彈性，Stacking 在實務品管上具備最優的整體穩健性與風險可控性。
+
+#### 5.2.4 ROC 曲線、雙混淆矩陣與元權重視覺化
+
+![ROC Curves Comparison](outputs/P3_Unit13_Stacking_Classification/figs/roc_curves_comparison.png)
+
+**圖 5.7：四個基礎分類器與雙 Stacking 策略之測試集 ROC 曲線對比**
+
+- 兩組 Stacking 的 ROC 曲線幾乎完全重合（Test ROC-AUC 同為 **`0.9166`**，PR-AUC **`0.9783`**），印證調整元學習器 `class_weight` 主要改變的是**機率截距與操作門檻點**，而非破壞整體排序辨別能力；在低偽陽率（FPR < 0.1）嚴格品管區間，Stacking 曲線緊貼最左上包絡線。
+
+![Side-by-Side Confusion Matrices](outputs/P3_Unit13_Stacking_Classification/figs/confusion_matrix.png)
+
+**圖 5.8：標準元學習器（左）與平衡加權元學習器（右）測試集混淆矩陣對照**
+
+- **左圖（`STACKING_STD`）**：`TN = 24, FP = 16, FN = 10, TP = 150`（Accuracy 87.0%，僅誤攔 10 批良品，但有 16 批不良品流入市場，適用一般工業級產線）。
+- **右圖（`STACKING_BAL`）**：`TN = 32, FP = 8, FN = 24, TP = 136`（Accuracy 84.0%，成功攔截 **80.0%** 不良品，流出不良品直接砍半至 8 批、出貨良率高達 **94.4%**，適用電子級／醫藥級高規化學品品管）。
+
+![Classification Meta Weights and Metrics](outputs/P3_Unit13_Stacking_Classification/figs/meta_weights_and_metrics.png)
+
+**圖 5.9：分類元學習器學得之對數勝算權重（左）與全模型四核心指標權衡比較（右）**
+
+- **元學習器實測權重**：`Standard Meta` 為 **`SVC (+2.77) > RF (+1.99) > GBDT (+1.33) > LR (+1.09)`**（截距 `-3.54`）；`Balanced Meta` 為 **`SVC (+3.08) > RF (+2.75) > GBDT (+1.09) > LR (+1.02)`**（截距 `-5.42`）。
+- **物理意義**：RBF 核的 **SVC** 天然擅長刻劃圓形／菱形對稱中心視窗（ $\mathrm{pH} \approx 7, T \approx 75$ °C），因此獲得最高融合權重；**RF** 與 **GBDT** 補足純度與壓力的軸向切分邊界，而 **LR** 雖然單模型較弱，仍提供全域單調線性底盤。
+
+#### 5.2.5 無洩漏部署推論驗證（切勿外部重複縮放）
+
+```python
+import joblib
+import pandas as pd
+
+loaded_std = joblib.load('outputs/P3_Unit13_Stacking_Classification/models/stacking_classifier.joblib')
+loaded_bal = joblib.load('outputs/P3_Unit13_Stacking_Classification/models/stacking_classifier_balanced.joblib')
+
+test_batches = pd.DataFrame([
+    {'purity': 95.5, 'viscosity': 5.2, 'ph_value': 7.1, 'temperature': 76.0, 'pressure': 3.8, 'catalyst_ratio': 0.35},
+    {'purity': 86.5, 'viscosity': 4.8, 'ph_value': 5.3, 'temperature': 94.0, 'pressure': 1.5, 'catalyst_ratio': 0.15}
+])
+
+# 直接傳入原始物理特徵（Pipeline 內部會自動對 LR 與 SVC 進行標準化！）
+print("Std Meta P(Good):", loaded_std.predict_proba(test_batches)[:, 1])  # [0.9722, 0.0777]
+print("Bal Meta P(Good):", loaded_bal.predict_proba(test_batches)[:, 1])  # [0.9186, 0.0159]
+```
+
+- **Batch A（最佳視窗內）**：`Std Meta` 判為合格（97.22%）、`Bal Meta` 亦判為合格（91.86%）。
+- **Batch B（偏離視窗，低純度 + 過酸 pH 5.3 + 高溫 94 °C）**：`Std Meta` 判為不合格（7.77%）、`Bal Meta` 更果斷判為不合格（1.59%）。
 
 ---
 
-## 文件更新記錄
+### 5.3 雙實戰案例綜合對比
 
-| 更新時間 | 更新內容 | 執行結果摘要 |
-|---------|---------|-------------|
-| 2026-01-21 | 新增第 5.2 章實作案例（化工產品品質分類） | Stacking Accuracy=0.840, Precision=0.9444, F1=0.8947, ROC-AUC=0.9161 |
-
-**執行環境：**
-- Python 3.10
-- scikit-learn 1.5.2
-- 數據規模：1000 樣本 × 6 特徵（類別不平衡：合格80%, 不合格20%）
-- 訓練時間：~10 秒（5-fold Stratified CV）
-
-**性能對比總結：**
-- **Stacking vs 最佳基礎模型（GBDT）：**
-  - Accuracy: 0.840 vs 0.875 (-3.12%)
-  - **Precision: 0.9444 vs 0.9042 (+4.45%)** ✅ 最高
-  - Recall: 0.8500 vs 0.9438 (-9.95%)
-  - F1 Score: 0.8947 vs 0.9235 (-3.12%)
-  - **ROC-AUC: 0.9161 vs 0.9080 (+0.89%)** ✅ 最高
-
-**關鍵優勢：**
-- ✅ Precision 最高（0.9444）：適合「寧可漏檢、不可誤判」場景
-- ✅ ROC-AUC 最高（0.9161）：閾值調整靈活性最佳
-- ✅ 結合 4 個分類器（LR, RF, GBDT, SVC）的多樣性優勢
-
-**適用場景：**
-- 化工品質控制（避免不合格產品流入市場）
-- 需要高 Precision 的分類任務
-- 需要閾值調整靈活性的應用
-
-**生成文件：**
-- 類別分布圖：class_distribution.png
-- 相關性熱力圖：correlation_matrix.png
-- 特徵分布圖：eature_distributions.png
-- 混淆矩陣：confusion_matrix.png
-- ROC 曲線對比圖：
-oc_curves_comparison.png
-- 模型文件：stacking_classifier.joblib, scaler.joblib, model_config.json
+| 比較維度 | 案例 1：反應器溫度預測（回歸） | 案例 2：產品品質判定（不平衡分類） |
+| :--- | :--- | :--- |
+| **數據結構與特性** | 1,000 × 7，含交互項、週期項與催化劑二次衰減（ $\sigma = 5.0$ °C） | 1,000 × 6，4：1 不平衡，含對稱 V 型最佳操作視窗與雜訊特徵 |
+| **異質基礎模型** | `Ridge(Pipe)`, `RF`, `GBDT`, `SVR(Pipe)` | `LR(Pipe)`, `RF`, `GBDT`, `SVC(Pipe)` |
+| **元學習器與主導權重** | `Ridge(0.5)`：GBDT (+0.63) > SVR (+0.25) > Ridge (+0.22) > RF (-0.04) | `LogisticRegression`：SVC (+2.77–3.08) > RF (+1.99–2.75) > GBDT (+1.09–1.33) > LR (+1.02–1.09) |
+| **核心實測突破** | Test RMSE **降 10.58%**（7.42 → 6.64 °C；PT 達 6.57 °C），逼近 $\sigma = 5.0$ °C 下界 | 5-Fold CV F1 **0.9305**（Std 最高）；CV ROC-AUC **0.9269**、Defective Recall **80.0%**、Good Prec **94.4%**（Bal 最高） |
+| **單次訓練耗時** | 4.36 秒（5-Fold CV） | 4.02 秒 / 3.98 秒（5-Fold Stratified CV） |
+| **主要工程啟示** | 元學習器自動抑制與 GBDT 高度共線的 RF（殘差 $r = 0.893$ ），驗證異質多樣性價值 | 警惕「雙重平衡」對預設門檻的位移效應，依品管誤判成本靈活選擇 Std 或 Bal 元學習器 |
 
 ---
 
-**兩個案例的對比：**
+## 六、基礎模型與元學習器的選型原則
 
-| 特性 | 案例 1：回歸（溫度預測） | 案例 2：分類（品質判定） |
-|-----|----------------------|---------------------|
-| 任務類型 | 連續值預測 | 二元分類 |
-| 數據特性 | 1000×7, 平衡 | 1000×6, 不平衡(80:20) |
-| Stacking 提升 | R² +0.86%, RMSE -10.5% | Precision +4.45%, ROC-AUC +0.89% |
-| 最佳基礎模型 | GBDT (R²=0.9588) | GBDT (F1=0.9235) |
-| Stacking 優勢 | 全溫度範圍穩定性最佳 | Precision 和 ROC-AUC 最高 |
-| 實務應用 | 精確控制反應溫度 | 可靠的品質判定 |
-| 訓練時間 | 5.15 秒 | ~10 秒 |
+### 6.1 基礎模型選擇原則：低殘差相關性的異質多樣性
+
+選擇基礎模型時，目標不是把 5 個微調過超參數的隨機森林疊在一起，而是確保各模型具備**截然不同的假設空間與誤差型態**：
+
+| 演算法家族 | 代表模型 | 擅長之化工物理結構 | 須注意之前處理 |
+| :--- | :--- | :--- | :--- |
+| **正則化線性模型** | `Ridge`, `Lasso`, `LogisticRegression` | 全域線性趨勢、質量／能量平衡主效應 | 必裝 `StandardScaler` Pipeline |
+| **Bagging 樹集成** | `RandomForest`, `ExtraTrees` | 多變量交互項、對異常點具高度穩健性 | 無須標準化 |
+| **Boosting 樹集成** | `GBDT`, `XGBoost`, `LightGBM`, `CatBoost` | 複雜非線性曲率、分段反應動力學邊界 | 無須標準化，須控管樹深防過擬合 |
+| **核方法（Kernel）** | `SVR`, `SVC`（RBF / Poly） | 高維平滑邊界、對稱中心最佳操作視窗 | 必裝 `StandardScaler` Pipeline；分類須設 `probability=True` |
+| **近鄰與神經網路** | `KNN`, `MLP` | 局部流形結構、高度平滑非線性函數 | 必裝 `StandardScaler` Pipeline |
+
+> **數量黃金法則**：實務上以 **3–5 個異質基礎模型** 為最佳平衡點。模型過多（例如同時放 10 個樹模型）只會增加共線性與計算成本，對泛化誤差改善微乎其微。
+
+### 6.2 元學習器選擇原則：簡單、正則化、低自由度
+
+元學習器僅負責學習「如何加權融合並修正偏差」，絕不應重新擬合高維複雜非線性邊界：
+
+- **回歸推薦**：`Ridge(alpha=0.1~10.0)`（通用首選，自動平滑共線基礎模型權重）、`Lasso` / `ElasticNet`（希望將冗餘基礎模型權重精確歸零時）、`RidgeCV`（自動透過內建留一法挑選最佳 $\alpha$ ）。
+- **分類推薦**：`LogisticRegression(C=0.1~1.0, max_iter=1000)`（輸出平滑校準機率；若基礎層已平衡權重，預設 `class_weight=None` 避免雙重平衡；僅於極端品管攔截需求下才啟用 `class_weight='balanced'` 或透過驗證集調整決策門檻）。
+- **避免使用**：深層隨機森林、深層 GBDT 或多層神經網路作為元學習器，極易在低維元特徵空間 $Z \in \mathbb{R}^{n \times M}$ 上嚴重過擬合。
+
+### 6.3 交叉驗證分割器選擇
+
+| 資料型態 | 建議之 `cv` 設定 | 理由 |
+| :--- | :--- | :--- |
+| **一般連續回歸（獨立樣本）** | `KFold(n_splits=5, shuffle=True, random_state=42)` | 充分運用資料、維持穩定 OOF 估計 |
+| **類別不平衡分類** | `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` | 確保每一折維持相同良／不良品比例 |
+| **化工時序監測數據** | `TimeSeriesSplit(n_splits=5)` | 嚴守因果順序，防止未來操作資料洩漏至過去 |
+| **多批次／多廠區資料** | `GroupKFold(n_splits=5)` | 確保同一批次樣本不跨訓練折與驗證折 |
+
+---
+
+## 七、超參數調整與計算成本權衡
+
+### 7.1 兩階段調參策略
+
+直接對整個 Stacking 進行聯合網格搜尋（Grid Search）會造成組合爆炸。工程標準做法為**兩階段調參**：
+
+1. **階段一（獨立調優基礎模型）**：先針對各異質基礎模型單獨以 5-Fold CV 調整核心參數（如 Ridge 的 `alpha`、RF 的 `max_depth`、GBDT 的 `learning_rate` 與 `max_depth`、SVR/SVC 的 `C` 與 `gamma`），剔除本質失效的弱模型。
+2. **階段二（調優元學習器與結構參數）**：固定表現優異之基礎模型組合，僅搜尋元學習器正則化強度（如 `final_estimator__alpha` 或 `final_estimator__C`）與 `passthrough` 開關。
+
+```python
+from sklearn.model_selection import GridSearchCV
+from sklearn.ensemble import StackingRegressor
+from sklearn.linear_model import Ridge
+
+param_grid = {
+    'final_estimator__alpha': [0.1, 0.5, 1.0, 5.0],
+    'passthrough': [False, True]
+}
+
+grid = GridSearchCV(
+    StackingRegressor(estimators=base_models, final_estimator=Ridge(), cv=5),
+    param_grid=param_grid,
+    cv=3,
+    scoring='neg_root_mean_squared_error'
+)
+grid.fit(X_train, y_train)
+print("Best params:", grid.best_params_)
+```
+
+### 7.2 計算複雜度考量
+
+假設有 $M$ 個基礎模型與 $K$ 折交叉驗證：
+- **訓練複雜度**： $O\!\left((K + 1) \sum_{m=1}^{M} T_{\mathrm{base},m}\right) + O(T_{\mathrm{meta}})$ （ $K$ 次 OOF 訓練 + 1 次全訓練集重訓）
+- **推論延遲**： $O\!\left(\sum_{m=1}^{M} P_{\mathrm{base},m}\right) + O(P_{\mathrm{meta}})$ （須串聯執行全部 $M$ 個基礎模型推論）
+
+因此當化工現場要求 **毫秒級（< 1 ms）高頻控制迴路推論** 時，可將 Stacking 用作離線軟測量基準或透過知識蒸餾（Knowledge Distillation）壓縮至單一輕量模型部署。
+
+---
+
+## 八、最佳實踐與五大常見地雷
+
+### 8.1 化工 Stacking 五大黃金守則
+
+1. **多樣性優先於數量**：檢查基礎模型在驗證集上的**殘差相關係數矩陣**，優先組合殘差相關性低的異質模型（如線性 + 樹 + 核方法）。
+2. **尺度敏感模型一律封裝於 `Pipeline`**：將 `StandardScaler()` 包在 `Ridge`、`LR`、`SVR`、`SVC` 內部，既杜絕 CV 洩漏，也讓 `.joblib` 部署只需傳入原始特徵。
+3. **強制使用 OOF 交叉驗證**：絕不以訓練集直接擬合預測訓練元學習器（避免資料洩漏導致元學習器過度偏袒高複雜度過擬合模型）。
+4. **元學習器維持簡單且正則化**：優先選用 `Ridge` 與 `LogisticRegression`，並印出 `final_estimator_.coef_` 檢查權重是否合乎物理直覺。
+5. **不平衡分類警惕「雙重平衡」**：不可在無意間於基礎層與元層同時疊加 `class_weight='balanced'`；應明確區分「標準最大 F1 模式」與「嚴格品管高攔截模式」。
+
+### 8.2 五大常見實作錯誤對照
+
+| 常見地雷 | 錯誤後果 | 正確修正作法 |
+| :--- | :--- | :--- |
+| **1. 用訓練集預測直接訓練元學習器** | 嚴重資料洩漏，過擬合模型獨佔權重 | 交由 `StackingRegressor` / `StackingClassifier` 內建 `cv=5` 產生 OOF 特徵 |
+| **2. 未將 `StandardScaler` 包進 `Pipeline`** | CV 統計量洩漏，且部署時容易發生重複縮放災難 | 每個尺度敏感基礎模型獨立包裝 `Pipeline([('scaler', StandardScaler()), ...])` |
+| **3. 堆疊大量同質樹模型** | 殘差高度共線（如 $r \approx 0.9$ ），訓練耗時暴增但幾乎無精度增益 | 控制 3–5 個異質家族模型（線性 + Bagging + Boosting + Kernel） |
+| **4. 雙重 `class_weight='balanced'`** | 截距過度下移，導致預設門檻下多數類 Recall 與整體 F1 驟降 | 基礎層已平衡時，元學習器優先採 `class_weight=None` 或明確依成本調整閾值 |
+| **5. 在測試集上反覆挑選模型組合** | 測試集過度樂觀（Test Set Leakage），上線精度崩盤 | 嚴格以 `5-Fold CV` 分數決定基礎模型組合與元學習器超參數，測試集僅評估一次 |
+
+---
+
+## 九、Stacking 的優勢、局限與適用時機
+
+### 9.1 優勢與局限
+
+| 優勢 | 局限與工程代價 |
+| :--- | :--- |
+| 融合異質假設空間，實測穩定壓低預測誤差與 CV 變異數 | 訓練時間為單模型的 $(K+1) \times M$ 倍，維護成本較高 |
+| 正則化元學習器可自動抑制冗餘或表現欠佳之基礎模型 | 多層融合使單筆樣本的局部特徵解釋性不如單一樹模型 |
+| 支援回歸、分類、多輸出與靈活之品管風險門檻切換 | 推論延遲隨基礎模型數線性增加，不適用微秒級硬體聯鎖 |
+| 搭配 `Pipeline` 可打包為單一 `.joblib` 物件一鍵部署 | 當單一模型已逼近雜訊下界或資料量極少（< 200 筆）時，邊際增益有限 |
+
+### 9.2 何時該使用 Stacking？
+
+- **建議使用**：預測精度直接牽動高昂原料／能耗／品管成本（如高值特用化學品軟測量、出廠品質把關）、資料結構同時混合線性主趨勢與局部非線性視窗、且具備充足訓練樣本與離線重訓資源。
+- **不建議使用**：樣本數極少（< 150 筆，易導致元學習器高變異）、要求極致毫秒級邊緣推理、或法規明確要求完全白箱線性方程式可追溯性。
+
+---
+
+## 十、進階延伸、參考文獻與課後練習
+
+### 10.1 進階架構延伸
+
+1. **Blending（混合法）**：以單一固定保留驗證集（Hold-out Validation Set）取代 $K$-Fold CV 生成元特徵；計算較快，但可用訓練資料減少且對切分較敏感，通常僅用於超大規模數據。
+2. **Multi-Level Stacking（多層堆疊）**：建立 Level-0 → Level-1 → Level-2 三層架構，常見於大型數據競賽，但在一般化工中小型資料集上過擬合風險極高，實務多以兩層為主。
+3. **動態工況加權（Feature-Weighted Linear Stacking, FWLS）**：透過 `passthrough=True` 或特徵交互項，讓不同基礎模型的權重隨反應器操作工況動態調整。
+
+### 10.2 經典文獻與官方文件
+
+- **Wolpert, D. H. (1992).** *Stacked Generalization*. Neural Networks, 5(2), 241–259.
+- **Breiman, L. (1996).** *Stacked Regressions*. Machine Learning, 24(1), 49–64.
+- **scikit-learn 官方文件**：[StackingRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.StackingRegressor.html) ｜ [StackingClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.StackingClassifier.html) ｜ [Ensemble Methods Guide](https://scikit-learn.org/stable/modules/ensemble.html)
+
+### 10.3 實作檔案與產物總覽
+
+| 檔案路徑 | 說明 |
+| :--- | :--- |
+| [Unit13_Stacking_Regression.ipynb](Unit13_Stacking_Regression.ipynb) | 化工反應器出口溫度 Stacking 回歸實作（含元權重、殘差相關性、Passthrough 消融與 3 張高解析英文圖表） |
+| [Unit13_Stacking_Classification.ipynb](Unit13_Stacking_Classification.ipynb) | 化工產品 4：1 不平衡品質分類實作（含雙元學習器策略對比、對稱操作視窗分析與 6 張高解析英文圖表） |
+| `outputs/P3_Unit13_Stacking_Regression/` | `model_comparison.csv`, `meta_weights.csv`, `models/stacking_regressor.joblib`, `models/model_config.json`, `figs/*.png` |
+| `outputs/P3_Unit13_Stacking_Classification/` | `model_comparison.csv`, `meta_weights.csv`, `models/stacking_classifier*.joblib`, `models/model_config.json`, `figs/*.png` |
+
+### 10.4 課後練習
+
+1. **基礎練習（回歸元學習器替換）**：在 `Unit13_Stacking_Regression.ipynb` 中，將元學習器由 `Ridge(alpha=0.5)` 改為 `Lasso(alpha=0.1)` 與 `RidgeCV(alphas=[0.01, 0.1, 1.0, 10.0])`，觀察 Random Forest 的權重是否被精確壓縮為 `0` 以及測試集 RMSE 變化。
+2. **基礎練習（品管門檻優化）**：在 `Unit13_Stacking_Classification.ipynb` 中，保留 `STACKING_STD` 模型的機率輸出 `y_proba_std`，手動掃描分類門檻 $\tau \in [0.3, 0.8]$ ，繪製 Good Precision 與 Defective Recall 隨門檻變化的曲線，比較「直接調門檻」與「改用 Balanced Meta」之異同。
+3. **進階挑戰（導入現代 GBDT 異質堆疊）**：將本單元的 `GradientBoosting` 替換或擴充加入 `XGBoost`、`LightGBM` 或 `CatBoost` 作為基礎模型，檢驗殘差相關係數矩陣並驗證多樣性增益。
+
+---
+
+**課程資訊**
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
+- 課程單元：Unit 13 — Stacking 堆疊法 (Stacked Generalization)
+- 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
+- 授課教師：莊曜禎 助理教授
+- 更新日期：2026-11-24
+
+**課程授權 [CC BY-NC-SA 4.0]**
+ - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。
+
+---

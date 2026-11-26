@@ -1,0 +1,2093 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：CatBoost 對稱樹與無洩漏類別提升原理及化工實戰 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #cbd5e1; border-radius: 999px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #0f3460; cursor: pointer; margin-top: -6px; border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+        }
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important; box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38); border-color: transparent !important;
+        }
+        .step-tab-active .tab-num { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+        .canvas-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05); }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-3 md:px-8">
+<div class="max-w-7xl mx-auto">
+
+    <!-- ==================== 頂部課程標題橫幅 ==================== -->
+    <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                    <span>ChemE 3590 · AI 在化工上之應用</span>
+                    <span>｜</span>
+                    <span>Unit 13 互動式原理實驗室</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                    🐱 CatBoost (類別梯度提升與對稱樹) 逐步互動教學
+                </h1>
+                <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                    CatBoost 以 <strong>Ordered Target Statistics</strong> 阻斷類別特徵目標洩漏、<strong>Ordered Boosting</strong> 消除梯度預測偏移，並以<strong>對稱決策樹（Oblivious Trees）</strong>實現抗突波正則化與位元查表極速推理。透過以下 <strong>6 個互動實驗</strong>，親手操作對稱樹擬合、有序編碼手算、2D 位元查表動畫，並體驗與 Notebook 100% 同步的<strong>化工雙案例模擬器</strong>！
+                </p>
+            </div>
+            <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[485px] shrink-0 backdrop-blur-sm">
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 CatBoost 化工建模核心權衡與實測戰績</div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="bg-sky-950/70 p-2.5 rounded-lg border border-sky-400/50">
+                        <div class="font-bold text-sky-300 mb-1">🛡️ 無洩漏編碼</div>
+                        <p class="text-sky-100/95 leading-snug">僅用歷史樣本算平滑統計；移去類別誤差飆 <strong>2.14×</strong>！</p>
+                    </div>
+                    <div class="bg-emerald-950/70 p-2.5 rounded-lg border border-emerald-400/60">
+                        <div class="font-bold text-emerald-300 mb-1">🎯 開箱高精度</div>
+                        <p class="text-emerald-100/95 leading-snug">100K 回歸 $R^2=\mathbf{0.9891}$ ；150K 急停 Recall 增 <strong>14.6×</strong>！</p>
+                    </div>
+                    <div class="bg-rose-950/70 p-2.5 rounded-lg border border-rose-400/55">
+                        <div class="font-bold text-rose-300 mb-1">⚠️ 邊界與上限</div>
+                        <p class="text-rose-100/95 leading-snug">對稱樹仍<strong>界外鎖死</strong>；極不平衡必看 PR-AUC。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 6 階段 Sticky 導覽列 ==================== -->
+    <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+        <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-btn step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                    <div><div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div><div class="text-xs md:text-sm font-bold leading-tight">對稱樹抗噪擬合</div></div>
+                </button>
+                <button onclick="switchStage(1)" id="tabBtn1" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 1 · 數學直覺</div><div class="text-xs md:text-sm font-bold leading-tight">Ordered TS 防洩漏</div></div>
+                </button>
+                <button onclick="switchStage(2)" id="tabBtn2" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 2 · 機制演繹</div><div class="text-xs md:text-sm font-bold leading-tight">對稱樹位元查表</div></div>
+                </button>
+                <button onclick="switchStage(3)" id="tabBtn3" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 3 · 超參消融</div><div class="text-xs md:text-sm font-bold leading-tight">深度消融與加權</div></div>
+                </button>
+                <button onclick="switchStage(4)" id="tabBtn4" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div><div class="text-xs md:text-sm font-bold leading-tight">能耗與故障模擬</div></div>
+                </button>
+                <button onclick="switchStage(5)" id="tabBtn5" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念驗收</div><div class="text-xs md:text-sm font-bold leading-tight">測驗與五大守則</div></div>
+                </button>
+            </div>
+            <button onclick="toggleAllStages()" id="showAllBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0">
+                📖 展開全部單元
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== STEP 0: 直覺入門 ==================== -->
+    <section id="stage0" class="stage-section mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">STEP 0 · 直覺入門</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">對稱樹（Oblivious Trees）抗突波殘差擬合實驗室</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">調整 <code>depth</code>、<code>iterations</code>、<code>l2_leaf_reg</code>，並<strong>直接點擊畫布加入正常量測點或感測器異常突波點</strong>，觀察對稱樹如何透過全域共享分裂與 L2 正則抵禦異常干擾！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="s0ModeBtn" onclick="toggleS0ClickMode()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-300 hover:bg-sky-100">🖱️ 點擊模式：正常實驗點</button>
+                    <button onclick="addS0Spike()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100">⚡ 一鍵注入突波</button>
+                    <button onclick="resetStage0()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200">↺ 重設數據</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 space-y-3.5">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>對稱樹深度 <code>depth</code> ($2^d$ 葉)</span>
+                                <span id="s0DepthVal" class="font-mono-code text-sky-700">3 (8 葉)</span>
+                            </div>
+                            <input type="range" id="s0Depth" min="1" max="5" step="1" value="3" oninput="updateStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-400"><span>1 (2 葉)</span><span>5 (32 葉)</span></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>提升樹數量 <code>iterations</code></span>
+                                <span id="s0TreesVal" class="font-mono-code text-emerald-700">15 棵</span>
+                            </div>
+                            <input type="range" id="s0Trees" min="1" max="40" step="1" value="15" class="slider-emerald" oninput="updateStage0()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>學習率 <code>learning_rate</code> ($\eta$)</span>
+                                <span id="s0LrVal" class="font-mono-code text-orange-600">0.20</span>
+                            </div>
+                            <input type="range" id="s0Lr" min="0.05" max="0.50" step="0.05" value="0.20" class="slider-orange" oninput="updateStage0()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>L2 葉權重正則 <code>l2_leaf_reg</code> ($\lambda$)</span>
+                                <span id="s0RegVal" class="font-mono-code text-purple-700">3.0</span>
+                            </div>
+                            <input type="range" id="s0Reg" min="0.0" max="15.0" step="0.5" value="3.0" class="slider-purple" oninput="updateStage0()">
+                        </div>
+                        <div class="pt-2 border-t border-slate-200 flex flex-wrap gap-3 text-xs font-semibold text-slate-700">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="s0ShowTrue" checked onchange="updateStage0()"> 真實能耗曲線</label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="s0ShowAsym" checked onchange="updateStage0()"> 對比無正則非對稱樹</label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="s0ShowRes" onchange="updateStage0()"> 顯示殘差線</label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">對稱樹 RMSE</div>
+                            <div id="s0Rmse" class="text-xl font-extrabold text-[#0F3460] font-mono-code">--</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">對稱樹 $R^2$</div>
+                            <div id="s0R2" class="text-xl font-extrabold text-emerald-600 font-mono-code">--</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">單棵推理比較數</div>
+                            <div id="s0Cmp" class="text-lg font-extrabold text-sky-700 font-mono-code">--</div>
+                        </div>
+                        <div class="bg-white p-3 rounded-xl border border-slate-200 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">突波點偏差影響</div>
+                            <div id="s0SpikeStatus" class="text-xs font-extrabold text-emerald-700 mt-1">--</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 leading-relaxed">
+                        <strong>🧪 試試看：</strong>先點「⚡ 一鍵注入突波」並在畫布中段觀察：橘虛線（無正則不對稱樹）會劇烈拉扯追逐異常點；而海軍藍實線（CatBoost 對稱樹＋<code>l2_leaf_reg=3.0</code>）仍穩穩貼近真實曲線！同時注意左右兩側紅底區域為<strong>樹模型界外鎖死區（無法外推）</strong>。
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8">
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <canvas id="canvasS0" width="780" height="430" class="w-full h-auto cursor-crosshair rounded-lg"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 1: 核心數學直覺 (Ordered TS) ==================== -->
+    <section id="stage1" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full">STEP 1 · 核心數學直覺</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">Ordered Target Statistics：親手驗算如何阻斷 Target Leakage</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">比較傳統 Target Encoding 與 CatBoost 有序平滑編碼：調整先驗值 $P$ 、平滑權重 $\alpha$ 與隨機排列順序 $\sigma$ ，看透為什麼罕見供應商再也不會洩漏答案！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="shuffleS1Order()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-orange-50 text-orange-800 border border-orange-300 hover:bg-orange-100">🔀 隨機重排樣本順序 σ</button>
+                    <button onclick="resetStage1()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200">↺ 還原講義範例順序</button>
+                </div>
+            </div>
+
+            <div class="bg-sky-50 border border-sky-200 rounded-xl p-4 mb-4 text-center">
+                <div class="text-xs font-bold text-sky-800 uppercase tracking-wider mb-1">CatBoost 有序目標統計公式（僅允許使用排在當前樣本之前的歷史同類觀測值 $j &lt; i$ ）</div>
+                <div class="text-base md:text-lg font-bold text-[#0F3460]">
+                    $$\mathrm{TargetStat}_i(c) = \frac{\sum_{j &lt; i,\, \mathrm{cat}_j = c} y_j + \alpha \cdot P}{\sum_{j &lt; i,\, \mathrm{cat}_j = c} 1 + \alpha}$$
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 space-y-3.5">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>先驗值 Prior ($P$，全局基準產率 %)</span>
+                                <span id="s1PriorVal" class="font-mono-code text-sky-700">80.0%</span>
+                            </div>
+                            <input type="range" id="s1Prior" min="70" max="92" step="1" value="80" oninput="updateStage1()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>平滑權重 $\alpha$ (Prior Weight)</span>
+                                <span id="s1AlphaVal" class="font-mono-code text-orange-600">1.0</span>
+                            </div>
+                            <input type="range" id="s1Alpha" min="0.1" max="5.0" step="0.1" value="1.0" class="slider-orange" oninput="updateStage1()">
+                            <div class="flex justify-between text-[11px] text-slate-400"><span>0.1 (緊貼歷史)</span><span>5.0 (強力拉向先驗)</span></div>
+                        </div>
+                        <div class="pt-2 border-t border-slate-200">
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">選擇化工供應商樣本集：</div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button onclick="setS1Dataset('lecture')" id="s1DsLecture" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white">講義 4 筆對照</button>
+                                <button onclick="setS1Dataset('rare')" id="s1DsRare" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">含罕見供應商 C</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <canvas id="canvasS1" width="380" height="245" class="w-full h-auto"></canvas>
+                    </div>
+
+                    <div id="s1Insight" class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-950 leading-relaxed"></div>
+                </div>
+
+                <div class="lg:col-span-8">
+                    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <div class="bg-[#0F3460] text-white px-4 py-2.5 flex items-center justify-between text-xs font-bold">
+                            <span>逐筆計算拆解：傳統 Target Encoding（洩漏） vs CatBoost Ordered TS（無洩漏）</span>
+                            <span id="s1OrderBadge" class="font-mono-code bg-white/15 px-2 py-0.5 rounded">σ = [#1, #4, #2, #3]</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs md:text-sm text-left">
+                                <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                                    <tr>
+                                        <th class="px-3 py-2.5 text-center">順位</th>
+                                        <th class="px-3 py-2.5 text-center">樣本</th>
+                                        <th class="px-3 py-2.5 text-center">供應商</th>
+                                        <th class="px-3 py-2.5 text-right">真實產率 $y_i$</th>
+                                        <th class="px-3 py-2.5 text-right text-rose-700">傳統 TE（偷看自己）</th>
+                                        <th class="px-3 py-2.5">僅見歷史 ($j&lt;i$)</th>
+                                        <th class="px-3 py-2.5 text-right text-emerald-700">Ordered TS 算式與結果</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="s1TableBody" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 2: 演算法機制演繹 (對稱樹位元查表) ==================== -->
+    <section id="stage2" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">STEP 2 · 演算法機制演繹</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">對稱樹 2D 全域切分與 $O(1)$ 位元查表（Bit-mask Lookup）動畫</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">逐步觀察對稱樹如何於 Level 0 → Level 2「貫穿整個特徵空間」切出 $2^3 = 8$ 格均勻網格，並<strong>點擊左圖移動測試工況點</strong>，看右圖二進位位元組如何即時查表！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="s2Step(-1)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200">◀ 退一步</button>
+                    <button onclick="s2Step(1)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white hover:bg-sky-800">下一步 ▶</button>
+                    <button onclick="toggleS2Auto()" id="s2AutoBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">▶ 自動播放</button>
+                    <button onclick="resetStage2()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200">↺ 重設</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-6">
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-2">
+                            <span>左圖：2D 特徵空間全域貫穿切分（點擊移動測試點 ★）</span>
+                            <span id="s2LevelTag" class="font-mono-code bg-sky-100 text-sky-800 px-2 py-0.5 rounded">Depth = 3 / 3</span>
+                        </div>
+                        <canvas id="canvasS2Left" width="540" height="390" class="w-full h-auto cursor-pointer rounded-lg"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-6 flex flex-col gap-3.5">
+                    <div class="bg-white rounded-xl border border-slate-200 p-3 flex-1">
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-2">
+                            <span>右圖：對稱樹拓撲與即時 Bit-mask 位元查表</span>
+                            <span id="s2BitBadge" class="font-mono-code bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">Bits: ---</span>
+                        </div>
+                        <canvas id="canvasS2Right" width="540" height="310" class="w-full h-auto rounded-lg"></canvas>
+                    </div>
+                    <div id="s2LookupBox" class="bg-slate-900 text-sky-100 rounded-xl p-3.5 font-mono-code text-xs leading-relaxed"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 3: 超參消融與加權基準 ==================== -->
+    <section id="stage3" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">STEP 3 · 超參消融與實測基準</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">Notebook 真實消融實驗：對稱樹深度、原生類別特徵與 71：1 自動加權</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">以下所有數值 <strong>100% 同步自本單元 PY310 GPU 重跑之 CSV 報表</strong>，一鍵切換組態即可量化觀察對稱樹抗過擬合與類別權重平衡的真實威力！</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- Left: Case 1 Regression Ablation -->
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col gap-3.5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold text-sky-700 uppercase">CASE 1 · 100K 能源消耗回歸消融</div>
+                            <h3 class="text-base font-extrabold text-slate-900">樹深度 ($2^d$ 葉) 與移除類別特徵對照</h3>
+                        </div>
+                        <span class="text-xs font-mono-code bg-sky-100 text-sky-800 px-2 py-0.5 rounded font-bold">Test = 20,000</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" id="s3RegBtnGroup">
+                        <button onclick="selectS3Reg(0)" id="s3RegBtn0" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white">Depth=6 主模型</button>
+                        <button onclick="selectS3Reg(1)" id="s3RegBtn1" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">Depth=4 最優</button>
+                        <button onclick="selectS3Reg(2)" id="s3RegBtn2" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">Depth=8 深樹</button>
+                        <button onclick="selectS3Reg(3)" id="s3RegBtn3" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-300">移除 2 類別</button>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <canvas id="canvasS3Reg" width="520" height="240" class="w-full h-auto"></canvas>
+                    </div>
+
+                    <div id="s3RegCard" class="bg-white rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5"></div>
+                </div>
+
+                <!-- Right: Case 2 Classification Weight Strategy -->
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col gap-3.5">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold text-orange-700 uppercase">CASE 2 · 150K 71：1 故障診斷加權</div>
+                            <h3 class="text-base font-extrabold text-slate-900"><code>auto_class_weights</code> 未加權 vs 自動平衡</h3>
+                        </div>
+                        <span class="text-xs font-mono-code bg-orange-100 text-orange-800 px-2 py-0.5 rounded font-bold">Test = 30,000</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="selectS3Clf('balanced')" id="s3ClfBtnBal" class="px-3 py-2 rounded-lg text-xs font-bold bg-emerald-700 text-white">✓ Balanced (auto_class_weights)</button>
+                        <button onclick="selectS3Clf('unweighted')" id="s3ClfBtnUnw" class="px-3 py-2 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">✕ Unweighted (None 基準)</button>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 p-3">
+                        <canvas id="canvasS3Clf" width="520" height="240" class="w-full h-auto"></canvas>
+                    </div>
+
+                    <div id="s3ClfCard" class="bg-white rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 4: 化工雙案例互動模擬器 ==================== -->
+    <section id="stage4" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">STEP 4 · 化工雙案例互動模擬器</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">100K 全廠能耗軟測量 &amp; 150K 多類別故障診斷即時互動台</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">調整製程操作參數與原生類別狀態，即時預測每小時能耗與 7 類故障機率分佈，並實測<strong>界外鎖死外推警報</strong>與 <strong>C5/C6 貝葉斯物理上限</strong>！</p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="switchS4Case('reg')" id="s4TabReg" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white">⚡ 案例一：全廠能源消耗預測</button>
+                    <button onclick="switchS4Case('clf')" id="s4TabClf" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">🚨 案例二：7 類設備故障診斷</button>
+                </div>
+            </div>
+
+            <!-- Case 1 Simulator Panel -->
+            <div id="s4PanelReg" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-5 space-y-3">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="applyS4RegPreset('eco')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100">🌿 節能標準工況</button>
+                        <button onclick="applyS4RegPreset('peak')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-orange-50 text-orange-800 border border-orange-300 hover:bg-orange-100">🔥 高產能滿載</button>
+                        <button onclick="applyS4RegPreset('extrap')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300 hover:bg-rose-100">⚠️ 界外外推測試</button>
+                    </div>
+
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>進料流量 <code>Feed_Flow</code> (設計域 80–200 kg/h)</span><span id="s4FlowVal" class="font-mono-code text-sky-700">140 kg/h</span></div>
+                            <input type="range" id="s4Flow" min="60" max="240" step="2" value="140" oninput="updateS4Reg()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>累計運轉時數 <code>Operating_Hours</code> (0–100K h)</span><span id="s4HoursVal" class="font-mono-code text-sky-700">50,000 h</span></div>
+                            <input type="range" id="s4Hours" min="0" max="100000" step="2000" value="50000" oninput="updateS4Reg()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>反應壓力 <code>Pressure</code> (設計域 1.5–5.5 bar)</span><span id="s4PressVal" class="font-mono-code text-sky-700">3.5 bar</span></div>
+                            <input type="range" id="s4Press" min="1.0" max="7.0" step="0.1" value="3.5" oninput="updateS4Reg()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>進料組成 <code>Composition</code> (0.30–0.90)</span><span id="s4CompVal" class="font-mono-code text-sky-700">0.60</span></div>
+                            <input type="range" id="s4Comp" min="0.30" max="0.90" step="0.02" value="0.60" oninput="updateS4Reg()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>蒸汽流量 <code>Steam_Flow</code> (500–1500 kg/h)</span><span id="s4SteamVal" class="font-mono-code text-sky-700">1000 kg/h</span></div>
+                            <input type="range" id="s4Steam" min="500" max="1500" step="25" value="1000" oninput="updateS4Reg()">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200">
+                            <div>
+                                <label class="block text-xs font-bold text-orange-800 mb-1">原生類別：設備狀態</label>
+                                <select id="s4EqStatus" onchange="updateS4Reg()" class="w-full rounded-lg border border-orange-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                                    <option value="A">Status A (正常基準 +0)</option>
+                                    <option value="B">Status B (次要狀態 +20)</option>
+                                    <option value="C">Status C (高能耗 +40)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-orange-800 mb-1">原生類別：操作模式</label>
+                                <select id="s4OpMode" onchange="updateS4Reg()" class="w-full rounded-lg border border-orange-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                                    <option value="1">Mode 1 (標準模式 +0)</option>
+                                    <option value="2">Mode 2 (高負載 +15)</option>
+                                    <option value="3">Mode 3 (超負載 +30)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="s4RegAlert" class="hidden bg-rose-50 border-2 border-rose-500 rounded-xl p-3 text-xs text-rose-900 font-semibold"></div>
+                </div>
+
+                <div class="lg:col-span-7 flex flex-col gap-3.5">
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-[#0F3460] text-white rounded-xl p-3.5 text-center">
+                            <div class="text-[11px] text-sky-200 font-bold">CatBoost 預測能耗</div>
+                            <div id="s4PredEnergy" class="text-2xl md:text-3xl font-extrabold font-mono-code mt-0.5">--</div>
+                            <div class="text-[11px] text-sky-200">kWh (±17.7 kWh @ 95%)</div>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+                            <div class="text-[11px] text-slate-500 font-bold">物理基準真值</div>
+                            <div id="s4TrueEnergy" class="text-2xl font-extrabold text-emerald-700 font-mono-code mt-0.5">--</div>
+                            <div class="text-[11px] text-slate-500">含流量³＋類別位移</div>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-3.5 text-center">
+                            <div class="text-[11px] text-slate-500 font-bold">兩類別總貢獻位移</div>
+                            <div id="s4CatShift" class="text-2xl font-extrabold text-orange-600 font-mono-code mt-0.5">--</div>
+                            <div class="text-[11px] text-slate-500">kWh (移去誤差 2.14×)</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 p-3 flex-1">
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5">
+                            <span>2D 能耗等高線切面（進料流量 vs 反應壓力；白星 ★ 為當前工況）</span>
+                            <span class="font-mono-code text-slate-500">Test R²=0.9891 · RMSE=8.87 kWh</span>
+                        </div>
+                        <canvas id="canvasS4Heatmap" width="640" height="295" class="w-full h-auto rounded-lg"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Case 2 Simulator Panel -->
+            <div id="s4PanelClf" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-5 space-y-3">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="applyS4ClfPreset('normal')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">✅ 正常運轉</button>
+                        <button onclick="applyS4ClfPreset('temp')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">🌡️ 溫度異常</button>
+                        <button onclick="applyS4ClfPreset('leak')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-300">💧 洩漏警告</button>
+                        <button onclick="applyS4ClfPreset('severe')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-300">🚨 重度事故 (C5/C6 重疊)</button>
+                    </div>
+
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>設備噪音 <code>Noise_Level</code> (Top 1: 21.75%)</span><span id="s4NoiseVal" class="font-mono-code text-rose-700">70 dB</span></div>
+                            <input type="range" id="s4Noise" min="55" max="120" step="1" value="70" class="slider-rose" oninput="updateS4Clf()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>運轉電流 <code>Current</code> (Top 2: 7.88%)</span><span id="s4CurrVal" class="font-mono-code text-sky-700">150 A</span></div>
+                            <input type="range" id="s4Curr" min="100" max="300" step="5" value="150" oninput="updateS4Clf()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>設備壁溫 <code>Temp_Wall</code> (Top 3: 7.14%)</span><span id="s4TwallVal" class="font-mono-code text-orange-600">100 °C</span></div>
+                            <input type="range" id="s4Twall" min="70" max="195" step="1" value="100" class="slider-orange" oninput="updateS4Clf()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>進料溫度 <code>Temp_Inlet</code> (鎖定溫度異常)</span><span id="s4TinVal" class="font-mono-code text-orange-600">80 °C</span></div>
+                            <input type="range" id="s4Tin" min="55" max="145" step="1" value="80" class="slider-orange" oninput="updateS4Clf()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>產品流量 <code>Flow_Product</code> (鎖定洩漏警告)</span><span id="s4FprodVal" class="font-mono-code text-sky-700">90 kg/h</span></div>
+                            <input type="range" id="s4Fprod" min="30" max="125" step="1" value="90" oninput="updateS4Clf()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700"><span>三軸總振動 <code>Vibration_Magnitude</code></span><span id="s4VibVal" class="font-mono-code text-purple-700">3.5 mm/s</span></div>
+                            <input type="range" id="s4Vib" min="0.5" max="22.0" step="0.5" value="3.5" class="slider-purple" oninput="updateS4Clf()">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 flex flex-col gap-3.5">
+                    <div id="s4ClfBanner" class="rounded-xl p-4 border flex items-center justify-between"></div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-3 flex-1">
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5">
+                            <span>CatBoost Balanced 7 類後驗機率診斷分佈</span>
+                            <span class="font-mono-code text-slate-500">888 筆重度事故 · 0 跨區漏報</span>
+                        </div>
+                        <canvas id="canvasS4Proba" width="640" height="275" class="w-full h-auto rounded-lg"></canvas>
+                    </div>
+                    <div id="s4ClfNote" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-950 leading-relaxed"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 5: 觀念驗收與五大黃金守則 ==================== -->
+    <section id="stage5" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">STEP 5 · 觀念驗收與實務守則</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">CatBoost 互動隨堂測驗（6 題）與化工五大黃金守則</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">檢驗你是否真正掌握 Ordered Target Statistics、對稱樹位元查表、API 避坑與不平衡 PR-AUC 診斷！</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-[#0F3460] text-white px-4 py-2 rounded-xl text-sm font-extrabold font-mono-code">得分：<span id="quizScore">0</span> / 6</div>
+                    <button onclick="resetQuiz()" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200">↺ 重新作答</button>
+                </div>
+            </div>
+
+            <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
+
+            <div class="bg-gradient-to-br from-slate-900 to-[#0F3460] text-white rounded-2xl p-5 md:p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg md:text-xl font-extrabold text-amber-300">🏆 CatBoost 化工工程實務五大黃金守則速查卡</h3>
+                    <span class="text-xs font-mono-code bg-white/15 px-2.5 py-1 rounded">CHEME-3590 FIELD GUIDE</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+                    <div class="bg-white/10 border border-white/15 rounded-xl p-3">
+                        <div class="font-extrabold text-sky-300 mb-1">1. 整數代碼必列 cat_features</div>
+                        <p class="text-slate-100/90 leading-relaxed">如 <code>Operation_Mode</code>、<code>Operator_ID</code> 務必顯式宣告類別，避免被當作連續大小數值切分。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/15 rounded-xl p-3">
+                        <div class="font-extrabold text-emerald-300 mb-1">2. 淺對稱樹＋早停最抗突波</div>
+                        <p class="text-slate-100/90 leading-relaxed">實測 <code>depth=4</code> (8.83 kWh) 勝過深樹 <code>depth=8</code>；務必使用獨立驗證集執行早停。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/15 rounded-xl p-3">
+                        <div class="font-extrabold text-amber-300 mb-1">3. 正確開啟自動類別平衡</div>
+                        <p class="text-slate-100/90 leading-relaxed">使用 <code>auto_class_weights='Balanced'</code>（非 <code>class_weights</code>），本單元使急停 Recall 暴增 14.6×。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/15 rounded-xl p-3">
+                        <div class="font-extrabold text-rose-300 mb-1">4. PR-AUC 揭露物理上限</div>
+                        <p class="text-slate-100/90 leading-relaxed">切忌只看 ROC-AUC (0.990) 誤判；當 PR-AUC 貼近貝葉斯上限 (0.333) 應從儀控面補感測器。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/15 rounded-xl p-3">
+                        <div class="font-extrabold text-purple-300 mb-1">5. 嚴設界外外推紅線防呆</div>
+                        <p class="text-slate-100/90 leading-relaxed">所有樹集成在訓練域外皆輸出鎖死常數，部署於 DCS／軟測量系統必加操作域上下限檢查。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 標準課程頁尾 ==================== -->
+    <footer class="text-center text-xs text-slate-500 py-5 border-t border-slate-300/70 mt-4 space-y-1">
+        <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 13 CatBoost 模型（Categorical Boosting）</div>
+        <div>逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </footer>
+</div>
+
+<script>
+const TUTORIAL_DATA = {
+  "reg_metrics": [
+    {
+      "Split": "Train",
+      "RMSE": 8.213628735361949,
+      "MAE": 6.501057075674005,
+      "R2": 0.9905152395203984,
+      "Best_Iter": 1120,
+      "Train_Time_s": 26.367525100708008
+    },
+    {
+      "Split": "Validation",
+      "RMSE": 8.972526505701067,
+      "MAE": 6.998866044565939,
+      "R2": 0.988689235330638,
+      "Best_Iter": 1120,
+      "Train_Time_s": 26.367525100708008
+    },
+    {
+      "Split": "Test",
+      "RMSE": 8.867592187511448,
+      "MAE": 6.957889065940841,
+      "R2": 0.9891213641463024,
+      "Best_Iter": 1120,
+      "Train_Time_s": 26.367525100708008
+    }
+  ],
+  "reg_ablation": [
+    {
+      "Config": "Depth=6 (Native Cat, Main)",
+      "Depth": 6,
+      "Best_Iter": 1120,
+      "Test_RMSE": 8.867592187511448,
+      "Test_MAE": 6.957889065940841,
+      "Test_R2": 0.9891213641463024,
+      "Train_Time_s": 26.367525100708008
+    },
+    {
+      "Config": "Depth=4 (Native Cat)",
+      "Depth": 4,
+      "Best_Iter": 1556,
+      "Test_RMSE": 8.83296796043746,
+      "Test_MAE": 6.932794027305325,
+      "Test_R2": 0.9892061513110616,
+      "Train_Time_s": 23.09464836120605
+    },
+    {
+      "Config": "Depth=8 (Native Cat)",
+      "Depth": 8,
+      "Best_Iter": 892,
+      "Test_RMSE": 8.904543421842234,
+      "Test_MAE": 6.988038135686284,
+      "Test_R2": 0.9890305127546508,
+      "Train_Time_s": 27.474011659622192
+    },
+    {
+      "Config": "Depth=6 (Drop Cat Features)",
+      "Depth": 6,
+      "Best_Iter": 662,
+      "Test_RMSE": 18.936620526741585,
+      "Test_MAE": 15.251748296661471,
+      "Test_R2": 0.950390143797673,
+      "Train_Time_s": 5.539538145065308
+    }
+  ],
+  "reg_residual": {
+    "Mean": -0.0187498042706301,
+    "Std": 8.867794062642114,
+    "Min": -43.00594241525948,
+    "Max": 41.740587046930784,
+    "Skewness": -0.0129656022903513,
+    "Kurtosis_Pearson": 3.5359359080702952,
+    "Within_1sigma_pct": 69.715,
+    "Within_2sigma_pct": 95.3
+  },
+  "reg_importance_top10": [
+    {
+      "Feature": "Flow_Cubed",
+      "Importance": 45.42230495657265
+    },
+    {
+      "Feature": "Operating_Hours",
+      "Importance": 19.7479632379172
+    },
+    {
+      "Feature": "Pressure_Composition_Interaction",
+      "Importance": 16.06595663816159
+    },
+    {
+      "Feature": "Steam_Flow",
+      "Importance": 5.270815394389755
+    },
+    {
+      "Feature": "Equipment_Status",
+      "Importance": 4.346166861887459
+    },
+    {
+      "Feature": "Operation_Mode",
+      "Importance": 2.523469297969075
+    },
+    {
+      "Feature": "Temp_Flow_Interaction",
+      "Importance": 1.6716961806312256
+    },
+    {
+      "Feature": "Load_Factor",
+      "Importance": 1.343943783033571
+    },
+    {
+      "Feature": "Ambient_Temp",
+      "Importance": 0.6178176633432965
+    },
+    {
+      "Feature": "Temp_Squared",
+      "Importance": 0.5470561757778842
+    }
+  ],
+  "clf_metrics": [
+    {
+      "Split": "Train",
+      "Accuracy": 0.8336666666666667,
+      "F1_Macro": 0.8933944201041605,
+      "F1_Weighted": 0.843700892453197
+    },
+    {
+      "Split": "Validation",
+      "Accuracy": 0.8201333333333334,
+      "F1_Macro": 0.7512760679946071,
+      "F1_Weighted": 0.8299284041100673
+    },
+    {
+      "Split": "Test",
+      "Accuracy": 0.8195333333333333,
+      "F1_Macro": 0.7454609420912874,
+      "F1_Weighted": 0.8289819794534568
+    }
+  ],
+  "clf_weights": [
+    {
+      "Strategy": "Unweighted (None)",
+      "Accuracy": 0.8838,
+      "F1_Macro": 0.7446047148886477,
+      "F1_Weighted": 0.8704570149521917,
+      "Minor_Wear_Recall": 0.4750499001996008,
+      "Emergency_Stop_Recall": 0.0168918918918918,
+      "Train_Time_s": 16.350236177444458
+    },
+    {
+      "Strategy": "Balanced (auto_class_weights)",
+      "Accuracy": 0.8195333333333333,
+      "F1_Macro": 0.7454609420912874,
+      "F1_Weighted": 0.8289819794534568,
+      "Minor_Wear_Recall": 0.725659791528055,
+      "Emergency_Stop_Recall": 0.2466216216216216,
+      "Train_Time_s": 10.561373710632324
+    }
+  ],
+  "clf_per_class": [
+    {
+      "Class_ID": 0,
+      "Class_Name": "Normal",
+      "Support": 20993,
+      "Precision": 0.93317538097033,
+      "Recall": 0.8255132663268708,
+      "F1_Score": 0.8760489333737741,
+      "ROC_AUC": 0.9271195840412708,
+      "PR_AUC": 0.9580326237893322
+    },
+    {
+      "Class_ID": 1,
+      "Class_Name": "Minor Wear",
+      "Support": 4509,
+      "Precision": 0.4940359353767174,
+      "Recall": 0.725659791528055,
+      "F1_Score": 0.5878548329141214,
+      "ROC_AUC": 0.8853714032233068,
+      "PR_AUC": 0.6924789193078849
+    },
+    {
+      "Class_ID": 2,
+      "Class_Name": "Temp Abnormal",
+      "Support": 1530,
+      "Precision": 0.8894145476049675,
+      "Recall": 0.9830065359477124,
+      "F1_Score": 0.9338714684880473,
+      "ROC_AUC": 0.9993751018730872,
+      "PR_AUC": 0.9924808073119932
+    },
+    {
+      "Class_ID": 3,
+      "Class_Name": "Pressure Fluct",
+      "Support": 1191,
+      "Precision": 0.8416666666666667,
+      "Recall": 0.932829554995802,
+      "F1_Score": 0.8849064117881322,
+      "ROC_AUC": 0.9953116036628984,
+      "PR_AUC": 0.9650503600723584
+    },
+    {
+      "Class_ID": 4,
+      "Class_Name": "Leak Warning",
+      "Support": 889,
+      "Precision": 0.9426048565121412,
+      "Recall": 0.9606299212598424,
+      "F1_Score": 0.951532033426184,
+      "ROC_AUC": 0.9997016578142256,
+      "PR_AUC": 0.9920079106723452
+    },
+    {
+      "Class_ID": 5,
+      "Class_Name": "Severe Fault",
+      "Support": 592,
+      "Precision": 0.6636636636636637,
+      "Recall": 0.7466216216216216,
+      "F1_Score": 0.7027027027027027,
+      "ROC_AUC": 0.9947868225781548,
+      "PR_AUC": 0.6557829724054924
+    },
+    {
+      "Class_ID": 6,
+      "Class_Name": "Emergency Stop",
+      "Support": 296,
+      "Precision": 0.3273542600896861,
+      "Recall": 0.2466216216216216,
+      "F1_Score": 0.2813102119460501,
+      "ROC_AUC": 0.9896561615143288,
+      "PR_AUC": 0.3216152532881305
+    }
+  ],
+  "clf_importance_top10": [
+    {
+      "Feature": "Noise_Level",
+      "Importance": 21.746275778700344
+    },
+    {
+      "Feature": "Current",
+      "Importance": 7.884756404568294
+    },
+    {
+      "Feature": "Temp_Wall",
+      "Importance": 7.144263404279713
+    },
+    {
+      "Feature": "Temp_Diff_Ambient",
+      "Importance": 6.534489821654887
+    },
+    {
+      "Feature": "Days_Since_Maintenance",
+      "Importance": 6.470499455212038
+    },
+    {
+      "Feature": "Vibration_Magnitude",
+      "Importance": 5.80689896204797
+    },
+    {
+      "Feature": "Abnormal_Count",
+      "Importance": 5.243776999257028
+    },
+    {
+      "Feature": "Temp_Inlet",
+      "Importance": 4.608504452493773
+    },
+    {
+      "Feature": "Flow_Product",
+      "Importance": 3.277016166322688
+    },
+    {
+      "Feature": "Temp_Outlet",
+      "Importance": 2.921897157646936
+    }
+  ]
+};
+
+// ==================== 全域階段切換 ====================
+let currentStage = 0;
+let showAllMode = false;
+const TOTAL_STAGES = 6;
+
+function switchStage(idx) {
+    currentStage = idx;
+    showAllMode = false;
+    document.getElementById('showAllBtn').textContent = '📖 展開全部單元';
+    for (let i = 0; i < TOTAL_STAGES; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === idx) {
+            sec.classList.remove('hidden');
+            btn.classList.add('step-tab-active');
+            btn.classList.remove('bg-slate-50', 'text-slate-700');
+        } else {
+            sec.classList.add('hidden');
+            btn.classList.remove('step-tab-active');
+            btn.classList.add('bg-slate-50', 'text-slate-700');
+        }
+    }
+    renderStageActive(idx);
+}
+
+function toggleAllStages() {
+    showAllMode = !showAllMode;
+    const btn = document.getElementById('showAllBtn');
+    if (showAllMode) {
+        btn.textContent = '📑 切換單步模式';
+        for (let i = 0; i < TOTAL_STAGES; i++) {
+            document.getElementById('stage' + i).classList.remove('hidden');
+            renderStageActive(i);
+        }
+    } else {
+        switchStage(currentStage);
+    }
+}
+
+function renderStageActive(idx) {
+    if (idx === 0) updateStage0();
+    else if (idx === 1) updateStage1();
+    else if (idx === 2) drawStage2();
+    else if (idx === 3) { selectS3Reg(s3RegSelected); selectS3Clf(s3ClfSelected); }
+    else if (idx === 4) { updateS4Reg(); updateS4Clf(); }
+}
+
+// ==================== STEP 0: 對稱樹抗突波殘差擬合 ====================
+let s0Points = [];
+let s0ClickMode = 'normal';
+
+function trueEnergy1D(q) {
+    // 模擬流量 Q (80~200) 對能耗之非線性三次方主導曲線
+    return 250 + 0.8 * q + 0.000018 * Math.pow(q, 3);
+}
+
+function seededRand(seed) {
+    let s = seed % 2147483647;
+    return function () {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+    };
+}
+
+function initStage0Points() {
+    const rng = seededRand(42);
+    s0Points = [];
+    for (let i = 0; i < 48; i++) {
+        const x = 82 + (116 * i) / 47 + (rng() - 0.5) * 1.5;
+        const noise = (rng() - 0.5) * 18;
+        s0Points.push({ x: Math.max(80, Math.min(200, x)), y: trueEnergy1D(x) + noise, spike: false });
+    }
+}
+
+function toggleS0ClickMode() {
+    s0ClickMode = (s0ClickMode === 'normal') ? 'spike' : 'normal';
+    const btn = document.getElementById('s0ModeBtn');
+    if (s0ClickMode === 'spike') {
+        btn.textContent = '🖱️ 點擊模式：異常突波點';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-100 text-rose-800 border border-rose-400';
+    } else {
+        btn.textContent = '🖱️ 點擊模式：正常實驗點';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-300 hover:bg-sky-100';
+    }
+}
+
+function addS0Spike() {
+    s0Points.push({ x: 138, y: trueEnergy1D(138) + 125, spike: true });
+    s0Points.push({ x: 162, y: trueEnergy1D(162) - 110, spike: true });
+    updateStage0();
+}
+
+function resetStage0() {
+    initStage0Points();
+    updateStage0();
+}
+
+// 真實純 JS 1D 對稱樹（Oblivious Tree）梯度提升器
+function fitObliviousGBDT(pts, depth, nTrees, lr, l2Reg) {
+    const n = pts.length;
+    const meanY = pts.reduce((a, p) => a + p.y, 0) / n;
+    const preds = new Array(n).fill(meanY);
+    const trees = [];
+    // 候選均勻分箱閾值
+    const candidates = [];
+    for (let b = 1; b <= 24; b++) candidates.push(80 + (120 * b) / 25);
+
+    for (let t = 0; t < nTrees; t++) {
+        const res = pts.map((p, i) => p.y - preds[i]);
+        const splits = [];
+        let leafIdx = new Array(n).fill(0);
+
+        for (let d = 0; d < depth; d++) {
+            const numLeavesNow = 1 << d;
+            let bestTh = candidates[0];
+            let bestScore = -1e18;
+
+            for (const th of candidates) {
+                const sumL = new Array(numLeavesNow).fill(0);
+                const cntL = new Array(numLeavesNow).fill(0);
+                const sumR = new Array(numLeavesNow).fill(0);
+                const cntR = new Array(numLeavesNow).fill(0);
+                for (let i = 0; i < n; i++) {
+                    const lid = leafIdx[i];
+                    if (pts[i].x < th) { sumL[lid] += res[i]; cntL[lid]++; }
+                    else { sumR[lid] += res[i]; cntR[lid]++; }
+                }
+                let score = 0;
+                for (let k = 0; k < numLeavesNow; k++) {
+                    if (cntL[k] > 0) score += (sumL[k] * sumL[k]) / (cntL[k] + l2Reg);
+                    if (cntR[k] > 0) score += (sumR[k] * sumR[k]) / (cntR[k] + l2Reg);
+                }
+                if (score > bestScore) { bestScore = score; bestTh = th; }
+            }
+            splits.push(bestTh);
+            for (let i = 0; i < n; i++) {
+                leafIdx[i] = (leafIdx[i] << 1) | (pts[i].x >= bestTh ? 1 : 0);
+            }
+        }
+
+        const totalLeaves = 1 << depth;
+        const sums = new Array(totalLeaves).fill(0);
+        const cnts = new Array(totalLeaves).fill(0);
+        for (let i = 0; i < n; i++) {
+            sums[leafIdx[i]] += res[i];
+            cnts[leafIdx[i]]++;
+        }
+        const leafVals = sums.map((s, k) => cnts[k] > 0 ? s / (cnts[k] + l2Reg) : 0);
+        for (let i = 0; i < n; i++) preds[i] += lr * leafVals[leafIdx[i]];
+        trees.push({ splits, leafVals });
+    }
+
+    return function predict(x) {
+        let y = meanY;
+        for (const tr of trees) {
+            let idx = 0;
+            for (const th of tr.splits) idx = (idx << 1) | (x >= th ? 1 : 0);
+            y += lr * tr.leafVals[idx];
+        }
+        return y;
+    };
+}
+
+// 對照：無正則高靈敏不對稱分段樹（無突波時緊貼數據並易擬合雜訊，有突波時劇烈拉扯）
+function fitUnregAsymGBDT(pts, nTrees, lr) {
+    const nBins = 26;
+    const xMin = 80, xMax = 200;
+    const binSums = new Array(nBins).fill(0);
+    const binCnts = new Array(nBins).fill(0);
+    for (const p of pts) {
+        const bi = Math.max(0, Math.min(nBins - 1, Math.floor(((p.x - xMin) / (xMax - xMin)) * nBins)));
+        binSums[bi] += p.y;
+        binCnts[bi]++;
+    }
+    // 對無點區間以線性內插最近有值格，有值格則以無正則均值強收斂（模擬深不對稱樹）
+    const vals = new Array(nBins).fill(null);
+    for (let i = 0; i < nBins; i++) if (binCnts[i] > 0) vals[i] = binSums[i] / binCnts[i];
+    for (let i = 0; i < nBins; i++) {
+        if (vals[i] === null) {
+            let l = i - 1, r = i + 1;
+            while (l >= 0 && vals[l] === null) l--;
+            while (r < nBins && vals[r] === null) r++;
+            if (l >= 0 && r < nBins) vals[i] = (vals[l] + vals[r]) / 2;
+            else vals[i] = l >= 0 ? vals[l] : vals[r];
+        }
+    }
+    const alpha = Math.min(1, 0.25 + nTrees * lr * 0.28);
+    const meanY = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+    return function predict(x) {
+        const bi = Math.max(0, Math.min(nBins - 1, Math.floor(((x - xMin) / (xMax - xMin)) * nBins)));
+        return meanY + alpha * (vals[bi] - meanY);
+    };
+}
+
+function updateStage0() {
+    const depth = parseInt(document.getElementById('s0Depth').value);
+    const nTrees = parseInt(document.getElementById('s0Trees').value);
+    const lr = parseFloat(document.getElementById('s0Lr').value);
+    const reg = parseFloat(document.getElementById('s0Reg').value);
+    const showTrue = document.getElementById('s0ShowTrue').checked;
+    const showAsym = document.getElementById('s0ShowAsym').checked;
+    const showRes = document.getElementById('s0ShowRes').checked;
+
+    document.getElementById('s0DepthVal').textContent = `${depth} (${1 << depth} 葉)`;
+    document.getElementById('s0TreesVal').textContent = `${nTrees} 棵`;
+    document.getElementById('s0LrVal').textContent = lr.toFixed(2);
+    document.getElementById('s0RegVal').textContent = reg.toFixed(1);
+    document.getElementById('s0Cmp').textContent = `${depth} 次 (O(1) 查表)`;
+
+    const predFn = fitObliviousGBDT(s0Points, depth, nTrees, lr, reg);
+    const asymFn = fitUnregAsymGBDT(s0Points, nTrees, lr);
+
+    // 計算非突波乾淨基準誤差（更能看出抗突波能力）
+    const cleanPts = s0Points.filter(p => !p.spike);
+    const meanClean = cleanPts.reduce((a, p) => a + p.y, 0) / cleanPts.length;
+    let sse = 0, sst = 0;
+    for (const p of cleanPts) {
+        const e = p.y - predFn(p.x);
+        sse += e * e;
+        sst += (p.y - meanClean) * (p.y - meanClean);
+    }
+    const rmse = Math.sqrt(sse / cleanPts.length);
+    const r2 = 1 - sse / (sst + 1e-9);
+    document.getElementById('s0Rmse').textContent = `${rmse.toFixed(1)} kWh`;
+    document.getElementById('s0R2').textContent = r2.toFixed(4);
+
+    const nSpikes = s0Points.length - cleanPts.length;
+    const statusEl = document.getElementById('s0SpikeStatus');
+    if (nSpikes === 0) {
+        statusEl.textContent = '尚無突波（可點擊注入）';
+        statusEl.className = 'text-xs font-extrabold text-slate-500 mt-1';
+    } else if (reg >= 2.0 && depth <= 4) {
+        statusEl.textContent = `含 ${nSpikes} 突波 · 穩健抗噪`;
+        statusEl.className = 'text-xs font-extrabold text-emerald-700 mt-1';
+    } else {
+        statusEl.textContent = `含 ${nSpikes} 突波 · 易受拉扯`;
+        statusEl.className = 'text-xs font-extrabold text-rose-600 mt-1';
+    }
+
+    // 繪圖
+    const canvas = document.getElementById('canvasS0');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const pad = { l: 64, r: 22, t: 36, b: 46 };
+    const xMin = 60, xMax = 220, yMin = 280, yMax = 660;
+    const toX = x => pad.l + ((x - xMin) / (xMax - xMin)) * (W - pad.l - pad.r);
+    const toY = y => H - pad.b - ((y - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // 界外外推紅底警示區 (<80 與 >200)
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+    ctx.fillRect(toX(60), pad.t, toX(80) - toX(60), H - pad.t - pad.b);
+    ctx.fillRect(toX(200), pad.t, toX(220) - toX(200), H - pad.t - pad.b);
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('界外鎖死區', (toX(60) + toX(80)) / 2, pad.t + 16);
+    ctx.fillText('界外鎖死區', (toX(200) + toX(220)) / 2, pad.t + 16);
+
+    // 網格線
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let x = 80; x <= 200; x += 20) {
+        ctx.beginPath(); ctx.moveTo(toX(x), pad.t); ctx.lineTo(toX(x), H - pad.b); ctx.stroke();
+    }
+    for (let y = 300; y <= 650; y += 50) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(y)); ctx.lineTo(W - pad.r, toY(y)); ctx.stroke();
+    }
+
+    // 座標軸
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, H - pad.b); ctx.lineTo(W - pad.r, H - pad.b); ctx.stroke();
+    ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    for (let x = 60; x <= 220; x += 20) ctx.fillText(String(x), toX(x), H - pad.b + 16);
+    ctx.textAlign = 'right';
+    for (let y = 300; y <= 650; y += 50) ctx.fillText(String(y), pad.l - 8, toY(y) + 4);
+    ctx.textAlign = 'center'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+    ctx.fillText('進料流量 Feed_Flow (kg/h) — 訓練操作域 [80, 200]', (pad.l + W - pad.r) / 2, H - 10);
+    ctx.save(); ctx.translate(16, (pad.t + H - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('能源消耗 (kWh)', 0, 0); ctx.restore();
+
+    // 真實曲線
+    if (showTrue) {
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let x = 60; x <= 220; x += 2) {
+            const px = toX(x), py = toY(trueEnergy1D(x));
+            if (x === 60) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // 對比無正則非對稱樹
+    if (showAsym) {
+        ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2.0; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        for (let x = 60; x <= 220; x += 1) {
+            const px = toX(x), py = toY(Math.max(yMin, Math.min(yMax, asymFn(x))));
+            if (x === 60) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // CatBoost 對稱樹預測曲線
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    for (let x = 60; x <= 220; x += 1) {
+        const px = toX(x), py = toY(Math.max(yMin, Math.min(yMax, predFn(x))));
+        if (x === 60) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // 殘差線與資料點
+    for (const p of s0Points) {
+        const px = toX(p.x), py = toY(Math.max(yMin, Math.min(yMax, p.y)));
+        if (showRes) {
+            ctx.strokeStyle = p.spike ? 'rgba(225,29,72,0.5)' : 'rgba(15,52,96,0.35)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, toY(predFn(p.x))); ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(px, py, p.spike ? 6 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = p.spike ? '#e11d48' : '#3686c9';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+
+    // 圖例
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.roundRect(pad.l + 10, 6, 515, 24, 6); ctx.fill();
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.font = 'bold 11px "Noto Sans TC", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#0f3460'; ctx.fillText('━ CatBoost 對稱樹', pad.l + 18, 22);
+    ctx.fillStyle = '#10b981'; ctx.fillText('┅ 真實物理曲線', pad.l + 150, 22);
+    ctx.fillStyle = '#ea580c'; ctx.fillText('┄ 無正則非對稱樹', pad.l + 265, 22);
+    ctx.fillStyle = '#e11d48'; ctx.fillText('● 異常突波點', pad.l + 400, 22);
+}
+
+// ==================== STEP 1: Ordered Target Statistics ====================
+const S1_DATASETS = {
+    lecture: [
+        { id: '#1', sup: 'A', y: 85 },
+        { id: '#4', sup: 'A', y: 88 },
+        { id: '#2', sup: 'A', y: 90 },
+        { id: '#3', sup: 'B', y: 75 }
+    ],
+    rare: [
+        { id: '#1', sup: 'A', y: 86 },
+        { id: '#2', sup: 'B', y: 74 },
+        { id: '#3', sup: 'A', y: 91 },
+        { id: '#4', sup: 'B', y: 78 },
+        { id: '#5', sup: 'C (罕見)', y: 96 },
+        { id: '#6', sup: 'A', y: 88 }
+    ]
+};
+let s1Mode = 'lecture';
+let s1Rows = [...S1_DATASETS.lecture];
+
+function setS1Dataset(mode) {
+    s1Mode = mode;
+    s1Rows = S1_DATASETS[mode].map(r => ({ ...r }));
+    document.getElementById('s1DsLecture').className = mode === 'lecture'
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    document.getElementById('s1DsRare').className = mode === 'rare'
+        ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white'
+        : 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    updateStage1();
+}
+
+function shuffleS1Order() {
+    for (let i = s1Rows.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [s1Rows[i], s1Rows[j]] = [s1Rows[j], s1Rows[i]];
+    }
+    updateStage1();
+}
+
+function resetStage1() {
+    document.getElementById('s1Prior').value = 80;
+    document.getElementById('s1Alpha').value = 1.0;
+    setS1Dataset('lecture');
+}
+
+function updateStage1() {
+    const P = parseFloat(document.getElementById('s1Prior').value);
+    const alpha = parseFloat(document.getElementById('s1Alpha').value);
+    document.getElementById('s1PriorVal').textContent = `${P.toFixed(1)}%`;
+    document.getElementById('s1AlphaVal').textContent = alpha.toFixed(1);
+    document.getElementById('s1OrderBadge').textContent = `σ = [${s1Rows.map(r => r.id).join(', ')}]`;
+
+    // 計算傳統 Target Encoding (偷看全局含自己)
+    const grpSum = {}, grpCnt = {};
+    for (const r of s1Rows) {
+        grpSum[r.sup] = (grpSum[r.sup] || 0) + r.y;
+        grpCnt[r.sup] = (grpCnt[r.sup] || 0) + 1;
+    }
+
+    const histSum = {}, histCnt = {}, histList = {};
+    const computed = [];
+    let tbodyHtml = '';
+
+    s1Rows.forEach((r, idx) => {
+        const naiveTE = grpSum[r.sup] / grpCnt[r.sup];
+        const prevS = histSum[r.sup] || 0;
+        const prevC = histCnt[r.sup] || 0;
+        const prevItems = histList[r.sup] || [];
+        const ordTS = (prevS + alpha * P) / (prevC + alpha);
+        const isExactLeak = grpCnt[r.sup] === 1;
+
+        computed.push({ label: `${r.id}(${r.sup.split(' ')[0]})`, y: r.y, naive: naiveTE, ord: ordTS, leak: isExactLeak });
+
+        const histStr = prevC === 0 ? '<span class="text-slate-400">無（首次出現）</span>' : prevItems.join(', ');
+        const formulaStr = prevC === 0
+            ? `(0 + ${alpha.toFixed(1)}×${P}) / ${alpha.toFixed(1)}`
+            : `(${prevS} + ${(alpha * P).toFixed(1)}) / ${(prevC + alpha).toFixed(1)}`;
+
+        tbodyHtml += `
+        <tr class="${isExactLeak ? 'bg-rose-50/70' : ''}">
+            <td class="px-3 py-2.5 text-center font-mono-code font-bold">${idx + 1}</td>
+            <td class="px-3 py-2.5 text-center font-mono-code">${r.id}</td>
+            <td class="px-3 py-2.5 text-center font-bold">${r.sup}</td>
+            <td class="px-3 py-2.5 text-right font-mono-code font-bold text-slate-800">${r.y.toFixed(1)}</td>
+            <td class="px-3 py-2.5 text-right font-mono-code font-bold text-rose-700">${naiveTE.toFixed(2)}${isExactLeak ? ' ⚠️100%洩漏' : ''}</td>
+            <td class="px-3 py-2.5 text-xs text-slate-600">${histStr}</td>
+            <td class="px-3 py-2.5 text-right font-mono-code text-emerald-700"><span class="text-[11px] text-slate-500 mr-1">${formulaStr} =</span><strong>${ordTS.toFixed(2)}</strong></td>
+        </tr>`;
+
+        histSum[r.sup] = prevS + r.y;
+        histCnt[r.sup] = prevC + 1;
+        histList[r.sup] = [...prevItems, `${r.id}(${r.y})`];
+    });
+    document.getElementById('s1TableBody').innerHTML = tbodyHtml;
+
+    const leakCount = computed.filter(c => c.leak).length;
+    document.getElementById('s1Insight').innerHTML = leakCount > 0
+        ? `<strong>🛡️ 目標洩漏攔截成功！</strong>本資料含 <strong>${leakCount} 筆罕見單次供應商</strong>：傳統 Target Encoding 直接把真實答案寫進特徵（100% 洩漏）；CatBoost Ordered TS 強制回退至先驗 <strong>${P.toFixed(1)}</strong>，完全阻斷背誦捷徑！`
+        : `<strong>✅ 隨機排列平滑收斂：</strong>隨著同類歷史累積，Ordered TS 逐步由先驗 ${P.toFixed(1)} 收斂向真實均值，且每筆編碼絕不偷看自身標籤 $y_i$。`;
+
+    // 畫條狀對照圖
+    const canvas = document.getElementById('canvasS1');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const pad = { l: 42, r: 12, t: 30, b: 36 };
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const yMin = 65, yMax = 100;
+    const toY = v => H - pad.b - ((v - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+    const n = computed.length;
+    const stepW = (W - pad.l - pad.r) / n;
+    const bw = Math.min(14, stepW * 0.25);
+
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let v = 70; v <= 100; v += 10) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(v)); ctx.lineTo(W - pad.r, toY(v)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '10px "JetBrains Mono", monospace'; ctx.textAlign = 'right';
+        ctx.fillText(String(v), pad.l - 5, toY(v) + 3);
+    }
+
+    // Prior 水平虛線
+    ctx.strokeStyle = '#0284c7'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(pad.l, toY(P)); ctx.lineTo(W - pad.r, toY(P)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    computed.forEach((c, i) => {
+        const cx = pad.l + (i + 0.5) * stepW;
+        const bars = [
+            { val: c.y, color: '#334155', dx: -bw - 1 },
+            { val: c.naive, color: '#e11d48', dx: 0 },
+            { val: c.ord, color: '#059669', dx: bw + 1 }
+        ];
+        bars.forEach(b => {
+            const top = toY(b.val);
+            ctx.fillStyle = b.color;
+            ctx.fillRect(cx + b.dx - bw / 2, top, bw, H - pad.b - top);
+        });
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+        ctx.fillText(c.label, cx, H - 14);
+    });
+
+    ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#334155'; ctx.fillText('■ 真實 y', pad.l, 16);
+    ctx.fillStyle = '#e11d48'; ctx.fillText('■ 傳統 TE', pad.l + 68, 16);
+    ctx.fillStyle = '#059669'; ctx.fillText('■ Ordered TS', pad.l + 145, 16);
+    ctx.fillStyle = '#0284c7'; ctx.fillText(`┄ Prior=${P}`, pad.l + 245, 16);
+}
+
+// ==================== STEP 2: 對稱樹位元查表動畫 ====================
+let s2Depth = 3;
+let s2Timer = null;
+let s2Query = { flow: 155, hours: 72000 }; // 測試工況點（避開切線）
+const S2_SPLITS = [
+    { axis: 'x', th: 140, label: 'Flow ≥ 140 kg/h', bitName: 'Bit 0' },
+    { axis: 'y', th: 50000, label: 'Hours ≥ 50K h', bitName: 'Bit 1' },
+    { axis: 'x', th: 170, label: 'Flow ≥ 170 kg/h', bitName: 'Bit 2' }
+];
+const S2_LEAF_VALS = [392, 418, 445, 472, 488, 526, 558, 612];
+
+function s2Step(delta) {
+    s2Depth = Math.max(0, Math.min(3, s2Depth + delta));
+    drawStage2();
+}
+
+function resetStage2() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2AutoBtn').textContent = '▶ 自動播放'; }
+    s2Depth = 0;
+    s2Query = { flow: 168, hours: 68000 };
+    drawStage2();
+}
+
+function toggleS2Auto() {
+    const btn = document.getElementById('s2AutoBtn');
+    if (s2Timer) {
+        clearInterval(s2Timer); s2Timer = null; btn.textContent = '▶ 自動播放';
+    } else {
+        btn.textContent = '⏸ 暫停播放';
+        s2Timer = setInterval(() => {
+            s2Depth = (s2Depth + 1) % 4;
+            drawStage2();
+        }, 1250);
+    }
+}
+
+function drawStage2() {
+    document.getElementById('s2LevelTag').textContent = `Depth = ${s2Depth} / 3 (${1 << s2Depth} 葉)`;
+
+    // 計算 Bit-mask
+    const bits = [];
+    let leafIdx = 0;
+    for (let d = 0; d < s2Depth; d++) {
+        const sp = S2_SPLITS[d];
+        const b = (sp.axis === 'x' ? s2Query.flow >= sp.th : s2Query.hours >= sp.th) ? 1 : 0;
+        bits.push(b);
+        leafIdx = (leafIdx << 1) | b;
+    }
+    const bitStr = bits.length ? bits.join('') : '—';
+    document.getElementById('s2BitBadge').textContent = `Bits: ${bitStr} → Idx ${leafIdx}`;
+
+    // 左圖：2D 全域切分空間
+    const cL = document.getElementById('canvasS2Left');
+    const ctxL = cL.getContext('2d');
+    const WL = cL.width, HL = cL.height;
+    const pL = { l: 60, r: 22, t: 28, b: 44 };
+    const toXL = q => pL.l + ((q - 80) / 120) * (WL - pL.l - pL.r);
+    const toYL = h => HL - pL.b - (h / 100000) * (HL - pL.t - pL.b);
+
+    ctxL.clearRect(0, 0, WL, HL);
+    ctxL.fillStyle = '#f8fafc'; ctxL.fillRect(pL.l, pL.t, WL - pL.l - pL.r, HL - pL.t - pL.b);
+
+    // 依深度繪製 2D 網格底色與高亮相應區塊
+    const xCuts = [80, 200], yCuts = [0, 100000];
+    if (s2Depth >= 1) xCuts.push(140);
+    if (s2Depth >= 2) yCuts.push(50000);
+    if (s2Depth >= 3) xCuts.push(170);
+    xCuts.sort((a, b) => a - b); yCuts.sort((a, b) => a - b);
+
+    for (let xi = 0; xi < xCuts.length - 1; xi++) {
+        for (let yi = 0; yi < yCuts.length - 1; yi++) {
+            const mx = (xCuts[xi] + xCuts[xi + 1]) / 2;
+            const my = (yCuts[yi] + yCuts[yi + 1]) / 2;
+            let idx = 0;
+            for (let d = 0; d < s2Depth; d++) {
+                const sp = S2_SPLITS[d];
+                idx = (idx << 1) | ((sp.axis === 'x' ? mx >= sp.th : my >= sp.th) ? 1 : 0);
+            }
+            const active = (idx === leafIdx);
+            const x0 = toXL(xCuts[xi]), x1 = toXL(xCuts[xi + 1]);
+            const y0 = toYL(yCuts[yi + 1]), y1 = toYL(yCuts[yi]);
+            ctxL.fillStyle = active ? 'rgba(16, 185, 129, 0.24)' : 'rgba(54, 134, 201, 0.06)';
+            ctxL.fillRect(x0, y0, x1 - x0, y1 - y0);
+            if (s2Depth > 0) {
+                ctxL.fillStyle = active ? '#065f46' : '#64748b';
+                ctxL.font = 'bold 11px "JetBrains Mono", monospace';
+                ctxL.textAlign = 'left';
+                ctxL.fillText(`Idx ${idx.toString(2).padStart(s2Depth, '0')}`, x0 + 8, y0 + 18);
+            }
+        }
+    }
+
+    // 繪製貫穿全域分裂線
+    const lineColors = ['#0f3460', '#ea580c', '#7c3aed'];
+    for (let d = 0; d < s2Depth; d++) {
+        const sp = S2_SPLITS[d];
+        ctxL.strokeStyle = lineColors[d]; ctxL.lineWidth = 2.6;
+        ctxL.beginPath();
+        if (sp.axis === 'x') {
+            ctxL.moveTo(toXL(sp.th), pL.t); ctxL.lineTo(toXL(sp.th), HL - pL.b);
+        } else {
+            ctxL.moveTo(pL.l, toYL(sp.th)); ctxL.lineTo(WL - pL.r, toYL(sp.th));
+        }
+        ctxL.stroke();
+    }
+
+    // 座標軸與刻度
+    ctxL.strokeStyle = '#334155'; ctxL.lineWidth = 1.5;
+    ctxL.strokeRect(pL.l, pL.t, WL - pL.l - pL.r, HL - pL.t - pL.b);
+    ctxL.fillStyle = '#334155'; ctxL.font = '11px "JetBrains Mono", monospace'; ctxL.textAlign = 'center';
+    for (let q = 80; q <= 200; q += 20) ctxL.fillText(String(q), toXL(q), HL - pL.b + 16);
+    ctxL.textAlign = 'right';
+    for (let h = 0; h <= 100000; h += 25000) ctxL.fillText(`${h / 1000}K`, pL.l - 7, toYL(h) + 4);
+    ctxL.textAlign = 'center'; ctxL.font = 'bold 12px "Noto Sans TC", sans-serif';
+    ctxL.fillText('進料流量 Feed_Flow (kg/h)', (pL.l + WL - pL.r) / 2, HL - 8);
+    ctxL.save(); ctxL.translate(15, (pL.t + HL - pL.b) / 2); ctxL.rotate(-Math.PI / 2);
+    ctxL.fillText('運轉時數 Hours (h)', 0, 0); ctxL.restore();
+
+    // 測試工況點 ★
+    const qx = toXL(s2Query.flow), qy = toYL(s2Query.hours);
+    ctxL.beginPath(); ctxL.arc(qx, qy, 8, 0, Math.PI * 2);
+    ctxL.fillStyle = '#e11d48'; ctxL.fill();
+    ctxL.strokeStyle = '#ffffff'; ctxL.lineWidth = 2.2; ctxL.stroke();
+    ctxL.fillStyle = 'rgba(255,255,255,0.92)';
+    const lblW = 148, lblX = Math.min(WL - pL.r - lblW - 4, Math.max(pL.l + 4, qx - lblW / 2));
+    const lblY = qy > pL.t + 36 ? qy - 30 : qy + 14;
+    ctxL.beginPath(); ctxL.roundRect(lblX, lblY, lblW, 20, 5); ctxL.fill();
+    ctxL.strokeStyle = '#e11d48'; ctxL.lineWidth = 1.2; ctxL.stroke();
+    ctxL.fillStyle = '#9f1239'; ctxL.font = 'bold 10.5px "JetBrains Mono", monospace'; ctxL.textAlign = 'center';
+    ctxL.fillText(`Q=${s2Query.flow.toFixed(0)}, H=${(s2Query.hours / 1000).toFixed(0)}K`, lblX + lblW / 2, lblY + 14);
+
+    // 右圖：對稱樹拓撲與亮燈位元
+    const cR = document.getElementById('canvasS2Right');
+    const ctxR = cR.getContext('2d');
+    const WR = cR.width, HR = cR.height;
+    ctxR.clearRect(0, 0, WR, HR);
+    ctxR.fillStyle = '#f8fafc'; ctxR.fillRect(0, 0, WR, HR);
+
+    const rowY = [40, 108, 176, 254];
+    for (let d = 0; d < s2Depth; d++) {
+        const sp = S2_SPLITS[d];
+        ctxR.fillStyle = d === 0 ? '#e0f2fe' : (d === 1 ? '#ffedd5' : '#f3e8ff');
+        ctxR.beginPath(); ctxR.roundRect(14, rowY[d] - 20, WR - 28, 40, 8); ctxR.fill();
+        ctxR.strokeStyle = lineColors[d]; ctxR.lineWidth = 1.4; ctxR.stroke();
+        ctxR.fillStyle = lineColors[d]; ctxR.font = 'bold 12px "JetBrains Mono", monospace'; ctxR.textAlign = 'left';
+        ctxR.fillText(`Level ${d} (${sp.bitName})：${sp.label}`, 26, rowY[d] + 4);
+        ctxR.textAlign = 'right';
+        ctxR.fillStyle = bits[d] === 1 ? '#059669' : '#0f3460';
+        ctxR.fillText(`測試點判斷 → ${bits[d] === 1 ? 'True (1)' : 'False (0)'}`, WR - 26, rowY[d] + 4);
+    }
+
+    // 底部葉節點陣列查表
+    const nLeaves = 1 << s2Depth;
+    const cellW = (WR - 36) / nLeaves;
+    for (let k = 0; k < nLeaves; k++) {
+        const x = 18 + k * cellW;
+        const active = (k === leafIdx);
+        ctxR.fillStyle = active ? '#059669' : '#ffffff';
+        ctxR.beginPath(); ctxR.roundRect(x + 2, rowY[3] - 24, cellW - 4, 48, 6); ctxR.fill();
+        ctxR.strokeStyle = active ? '#064e3b' : '#cbd5e1'; ctxR.lineWidth = active ? 2.4 : 1.2; ctxR.stroke();
+        ctxR.fillStyle = active ? '#ffffff' : '#334155';
+        ctxR.font = 'bold 11px "JetBrains Mono", monospace'; ctxR.textAlign = 'center';
+        const bLbl = s2Depth === 0 ? 'Root' : k.toString(2).padStart(s2Depth, '0');
+        ctxR.fillText(bLbl, x + cellW / 2, rowY[3] - 4);
+        const val = S2_LEAF_VALS[Math.min(7, Math.floor((k + 0.5) * (8 / nLeaves)))];
+        ctxR.font = '10.5px "JetBrains Mono", monospace';
+        ctxR.fillText(`${val}`, x + cellW / 2, rowY[3] + 14);
+    }
+
+    const predVal = S2_LEAF_VALS[Math.min(7, Math.floor((leafIdx + 0.5) * (8 / nLeaves)))];
+    document.getElementById('s2LookupBox').innerHTML = s2Depth === 0
+        ? `// Depth = 0：尚未分裂，所有工況皆回傳全局基準均值 Leaf[0] = ${predVal} kWh（請點「下一步 ▶」）`
+        : `// CatBoost 無分支 O(1) 位元查表推理：\n` +
+          `Bit-mask = (${bits.join(', ')})₂ = 整數索引 <strong>${leafIdx}</strong>  ➜  直接讀取 <strong>LeafTable[${leafIdx}] = ${predVal} kWh</strong>（僅執行 ${s2Depth} 次平行比較！）`;
+}
+
+// ==================== STEP 3: Notebook 真實消融與加權基準 ====================
+let s3RegSelected = 0;
+let s3ClfSelected = 'balanced';
+
+function selectS3Reg(idx) {
+    s3RegSelected = idx;
+    for (let i = 0; i < 4; i++) {
+        const b = document.getElementById('s3RegBtn' + i);
+        if (i === idx) {
+            b.className = i === 3
+                ? 'px-2 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white'
+                : 'px-2 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white';
+        } else {
+            b.className = i === 3
+                ? 'px-2 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-300'
+                : 'px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+        }
+    }
+
+    const rows = TUTORIAL_DATA.reg_ablation;
+    const sel = rows[idx];
+    const labels = ['Depth=6 主模型', 'Depth=4 最優', 'Depth=8 深樹', '移除 2 類別'];
+
+    const c = document.getElementById('canvasS3Reg');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    const pad = { l: 118, r: 58, t: 20, b: 28 };
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const maxV = 21.0;
+    const barH = 30, gap = 16;
+    rows.forEach((r, i) => {
+        const y = pad.t + i * (barH + gap);
+        const w = (r.Test_RMSE / maxV) * (W - pad.l - pad.r);
+        ctx.fillStyle = i === 3 ? '#e11d48' : (i === idx ? '#059669' : '#3686c9');
+        ctx.beginPath(); ctx.roundRect(pad.l, y, w, barH, 5); ctx.fill();
+        if (i === idx) { ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2.2; ctx.stroke(); }
+
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(labels[i], pad.l - 10, y + 19);
+        ctx.fillStyle = i === 3 ? '#be123c' : '#0f3460'; ctx.font = 'bold 11.5px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
+        ctx.fillText(`${r.Test_RMSE.toFixed(2)} kWh`, pad.l + w + 6, y + 19);
+    });
+
+    // 雜訊理論下限虛線 σ = 8.0
+    const xSig = pad.l + (8.0 / maxV) * (W - pad.l - pad.r);
+    ctx.strokeStyle = '#ea580c'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(xSig, pad.t - 6); ctx.lineTo(xSig, H - pad.b); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#c2410c'; ctx.font = 'bold 10.5px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+    ctx.fillText('雜訊下限 σ=8.0', xSig, H - 10);
+
+    document.getElementById('s3RegCard').innerHTML = `
+        <div class="flex justify-between font-bold text-slate-800">
+            <span>選中組態：${labels[idx]}</span>
+            <span class="font-mono-code text-sky-700">最佳迭代 ${sel.Best_Iter} 輪 · ${sel.Train_Time_s.toFixed(2)}s</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 pt-1 text-center font-mono-code">
+            <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">Test RMSE</div><div class="text-sm font-extrabold ${idx===3?'text-rose-600':'text-emerald-700'}">${sel.Test_RMSE.toFixed(4)}</div></div>
+            <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">Test MAE</div><div class="text-sm font-extrabold text-slate-800">${sel.Test_MAE.toFixed(4)}</div></div>
+            <div class="bg-slate-50 rounded-lg p-2"><div class="text-[10px] text-slate-500">Test R²</div><div class="text-sm font-extrabold text-[#0F3460]">${sel.Test_R2.toFixed(4)}</div></div>
+        </div>
+        <div class="text-slate-600 leading-relaxed pt-1">${
+            idx === 3
+                ? '<strong class="text-rose-700">⚠️ 驚人落差：</strong>移除 <code>Equipment_Status</code> 與 <code>Operation_Mode</code> 後 RMSE 暴增 <strong>2.14 倍</strong>（8.87 → 18.94 kWh），直接證實原生類別編碼不可替代！'
+                : idx === 1
+                    ? '<strong class="text-emerald-700">🏆 淺對稱樹奪冠：</strong>僅 16 個葉節點的 <code>depth=4</code> 抗 10% 突波能力最佳，RMSE 8.8330 kWh 甚至優於 depth=6 與 depth=8！'
+                    : '對稱樹對深度超參數極為穩健，在 5% 缺值與 10% 突波下均穩定逼近理論雜訊下限 σ=8.0 kWh。'
+        }</div>`;
+}
+
+function selectS3Clf(mode) {
+    s3ClfSelected = mode;
+    document.getElementById('s3ClfBtnBal').className = mode === 'balanced'
+        ? 'px-3 py-2 rounded-lg text-xs font-bold bg-emerald-700 text-white'
+        : 'px-3 py-2 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    document.getElementById('s3ClfBtnUnw').className = mode === 'unweighted'
+        ? 'px-3 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white'
+        : 'px-3 py-2 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+
+    const unw = TUTORIAL_DATA.clf_weights[0];
+    const bal = TUTORIAL_DATA.clf_weights[1];
+    const sel = mode === 'balanced' ? bal : unw;
+
+    const c = document.getElementById('canvasS3Clf');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    const pad = { l: 42, r: 16, t: 26, b: 42 };
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const metrics = [
+        { name: 'Accuracy', u: unw.Accuracy, b: bal.Accuracy },
+        { name: 'F1 Macro', u: unw.F1_Macro, b: bal.F1_Macro },
+        { name: 'Minor Wear\nRecall', u: unw.Minor_Wear_Recall, b: bal.Minor_Wear_Recall },
+        { name: 'Emergency Stop\nRecall (1%)', u: unw.Emergency_Stop_Recall, b: bal.Emergency_Stop_Recall }
+    ];
+    const toY = v => H - pad.b - v * (H - pad.t - pad.b);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let v = 0; v <= 1.01; v += 0.25) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(v)); ctx.lineTo(W - pad.r, toY(v)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '10px "JetBrains Mono", monospace'; ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(v * 100)}%`, pad.l - 6, toY(v) + 3);
+    }
+
+    const stepW = (W - pad.l - pad.r) / metrics.length;
+    const bw = 28;
+    metrics.forEach((m, i) => {
+        const cx = pad.l + (i + 0.5) * stepW;
+        // Unweighted bar
+        const yU = toY(m.u), yB = toY(m.b);
+        ctx.fillStyle = mode === 'unweighted' ? '#e11d48' : '#fda4af';
+        ctx.fillRect(cx - bw - 3, yU, bw, H - pad.b - yU);
+        ctx.fillStyle = mode === 'balanced' ? '#059669' : '#6ee7b7';
+        ctx.fillRect(cx + 3, yB, bw, H - pad.b - yB);
+
+        ctx.font = 'bold 10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#be123c'; ctx.fillText(`${(m.u * 100).toFixed(1)}%`, cx - bw / 2 - 3, yU - 5);
+        ctx.fillStyle = '#047857'; ctx.fillText(`${(m.b * 100).toFixed(1)}%`, cx + bw / 2 + 3, yB - 5);
+
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif';
+        const lines = m.name.split('\n');
+        lines.forEach((ln, li) => ctx.fillText(ln, cx, H - 22 + li * 13));
+    });
+
+    document.getElementById('s3ClfCard').innerHTML = `
+        <div class="flex justify-between font-bold text-slate-800">
+            <span>目前檢視：${mode === 'balanced' ? 'auto_class_weights="Balanced"' : 'Unweighted (None)'}</span>
+            <span class="font-mono-code text-orange-700">GPU 耗時 ${sel.Train_Time_s.toFixed(2)}s</span>
+        </div>
+        <div class="text-slate-600 leading-relaxed pt-1">${
+            mode === 'balanced'
+                ? '<strong class="text-emerald-700">🛡️ 工安正確選擇：</strong>僅犧牲 6.43% 表面 Accuracy，即讓 <code>Minor Wear</code> Recall 躍升 <strong>+25.1%</strong>（47.5% → 72.6%）、最致命的 <code>Emergency Stop</code> Recall 暴增 <strong>14.6 倍</strong>（1.69% → 24.66%）！'
+                : '<strong class="text-rose-700">⚠️ 高準確率陷阱：</strong>表面 Accuracy 高達 88.38%，卻對致命的 <code>Emergency Stop</code> 漏報高達 <strong>98.3%</strong>（Recall 僅 1.69%），在化工廠絕對無法部署！'
+        }</div>`;
+}
+
+// ==================== STEP 4: 化工雙案例互動模擬器 ====================
+function switchS4Case(which) {
+    const isReg = which === 'reg';
+    document.getElementById('s4PanelReg').classList.toggle('hidden', !isReg);
+    document.getElementById('s4PanelClf').classList.toggle('hidden', isReg);
+    document.getElementById('s4TabReg').className = isReg
+        ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white'
+        : 'px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    document.getElementById('s4TabClf').className = !isReg
+        ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white'
+        : 'px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    if (isReg) updateS4Reg(); else updateS4Clf();
+}
+
+function calcTruePlantEnergy(flow, hours, press, comp, steam, eq, mode) {
+    // 嚴格對應 Unit13_CatBoost_Regression.ipynb 物理資料生成公式（取基準溫度=60, 濕度=60, 負載=0.75, 冷卻水=30, 環境溫=20）
+    const temp = 60, cw = 30, amb = 20, hum = 60, load = 0.75;
+    const eqShift = eq === 'B' ? 20 : (eq === 'C' ? 40 : 0);
+    const modeShift = mode === '2' ? 15 : (mode === '3' ? 30 : 0);
+    return (
+        50 + 0.8 * flow + 1.2 * temp + 15 * press + 80 * comp + 0.05 * steam + 0.3 * cw
+        + 0.01 * temp * flow + 5 * press * comp - 0.02 * temp * temp + 0.00001 * Math.pow(flow, 3)
+        + eqShift + modeShift + 0.5 * amb + 0.1 * hum + 0.001 * hours - 50 * load
+    );
+}
+
+function applyS4RegPreset(kind) {
+    if (kind === 'eco') {
+        document.getElementById('s4Flow').value = 100;
+        document.getElementById('s4Hours').value = 16000;
+        document.getElementById('s4Press').value = 2.2;
+        document.getElementById('s4Comp').value = 0.44;
+        document.getElementById('s4Steam').value = 700;
+        document.getElementById('s4EqStatus').value = 'A';
+        document.getElementById('s4OpMode').value = '1';
+    } else if (kind === 'peak') {
+        document.getElementById('s4Flow').value = 192;
+        document.getElementById('s4Hours').value = 88000;
+        document.getElementById('s4Press').value = 5.2;
+        document.getElementById('s4Comp').value = 0.84;
+        document.getElementById('s4Steam').value = 1400;
+        document.getElementById('s4EqStatus').value = 'C';
+        document.getElementById('s4OpMode').value = '3';
+    } else {
+        document.getElementById('s4Flow').value = 232;
+        document.getElementById('s4Hours').value = 90000;
+        document.getElementById('s4Press').value = 6.6;
+        document.getElementById('s4Comp').value = 0.84;
+        document.getElementById('s4Steam').value = 1450;
+        document.getElementById('s4EqStatus').value = 'C';
+        document.getElementById('s4OpMode').value = '3';
+    }
+    updateS4Reg();
+}
+
+function updateS4Reg() {
+    const flow = parseFloat(document.getElementById('s4Flow').value);
+    const hours = parseFloat(document.getElementById('s4Hours').value);
+    const press = parseFloat(document.getElementById('s4Press').value);
+    const comp = parseFloat(document.getElementById('s4Comp').value);
+    const steam = parseFloat(document.getElementById('s4Steam').value);
+    const eq = document.getElementById('s4EqStatus').value;
+    const mode = document.getElementById('s4OpMode').value;
+
+    document.getElementById('s4FlowVal').textContent = `${flow.toFixed(0)} kg/h`;
+    document.getElementById('s4HoursVal').textContent = `${hours.toLocaleString()} h`;
+    document.getElementById('s4PressVal').textContent = `${press.toFixed(1)} bar`;
+    document.getElementById('s4CompVal').textContent = comp.toFixed(2);
+    document.getElementById('s4SteamVal').textContent = `${steam.toFixed(0)} kg/h`;
+
+    // 樹模型外推鎖死：超出設計訓練操作域 [80,200] / [1.5,5.5] 時特徵被截斷至邊界
+    const clampFlow = Math.max(80, Math.min(200, flow));
+    const clampPress = Math.max(1.5, Math.min(5.5, press));
+    const trueVal = calcTruePlantEnergy(flow, hours, press, comp, steam, eq, mode);
+    const cbPred = calcTruePlantEnergy(clampFlow, hours, clampPress, comp, steam, eq, mode);
+
+    const catShift = (eq === 'B' ? 20 : eq === 'C' ? 40 : 0) + (mode === '2' ? 15 : mode === '3' ? 30 : 0);
+    document.getElementById('s4PredEnergy').textContent = `${cbPred.toFixed(1)}`;
+    document.getElementById('s4TrueEnergy').textContent = `${trueVal.toFixed(1)}`;
+    document.getElementById('s4CatShift').textContent = `+${catShift}`;
+
+    const outOfDomain = (flow < 80 || flow > 200 || press < 1.5 || press > 5.5);
+    const alertBox = document.getElementById('s4RegAlert');
+    if (outOfDomain) {
+        alertBox.classList.remove('hidden');
+        alertBox.innerHTML = `🚨 <strong>外推紅線警報（Out-of-Domain Clamping）！</strong> 當前參數超出訓練設計域（Flow∈[80,200]、Pressure∈[1.5,5.5]），CatBoost 樹模型已鎖死在邊界值 <strong>${cbPred.toFixed(1)} kWh</strong>，與真實物理能耗（${trueVal.toFixed(1)} kWh）產生 <strong>${Math.abs(trueVal - cbPred).toFixed(1)} kWh</strong> 外推盲區誤差！`;
+    } else {
+        alertBox.classList.add('hidden');
+    }
+
+    // 繪製 2D 切面熱圖 (Flow 80..200 vs Pressure 1.5..5.5)
+    const c = document.getElementById('canvasS4Heatmap');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    const pad = { l: 58, r: 72, t: 18, b: 42 };
+    const gw = W - pad.l - pad.r, gh = H - pad.t - pad.b;
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const cols = 40, rows = 24;
+    const cw = gw / cols, ch = gh / rows;
+    for (let ix = 0; ix < cols; ix++) {
+        for (let iy = 0; iy < rows; iy++) {
+            const q = 80 + ((ix + 0.5) / cols) * 120;
+            const p = 5.5 - ((iy + 0.5) / rows) * 4.0;
+            const e = calcTruePlantEnergy(q, hours, p, comp, steam, eq, mode);
+            const t = Math.max(0, Math.min(1, (e - 300) / 420));
+            const r = Math.round(15 + 230 * t);
+            const g = Math.round(52 + 160 * (1 - Math.abs(t - 0.5) * 1.7));
+            const b = Math.round(180 * (1 - t) + 30);
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.fillRect(pad.l + ix * cw, pad.t + iy * ch, cw + 0.8, ch + 0.8);
+        }
+    }
+
+    // 軸與色條
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1.5; ctx.strokeRect(pad.l, pad.t, gw, gh);
+    ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+    for (let q = 80; q <= 200; q += 20) ctx.fillText(String(q), pad.l + ((q - 80) / 120) * gw, H - pad.b + 16);
+    ctx.textAlign = 'right';
+    for (let p = 1.5; p <= 5.51; p += 1.0) ctx.fillText(p.toFixed(1), pad.l - 7, pad.t + ((5.5 - p) / 4.0) * gh + 4);
+    ctx.textAlign = 'center'; ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
+    ctx.fillText('進料流量 Feed_Flow (kg/h)', pad.l + gw / 2, H - 8);
+    ctx.save(); ctx.translate(15, pad.t + gh / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('反應壓力 (bar)', 0, 0); ctx.restore();
+
+    // 色條
+    const cbX = W - pad.r + 14;
+    for (let iy = 0; iy < gh; iy++) {
+        const t = 1 - iy / gh;
+        ctx.fillStyle = `rgb(${Math.round(15 + 230 * t)},${Math.round(52 + 160 * (1 - Math.abs(t - 0.5) * 1.7))},${Math.round(180 * (1 - t) + 30)})`;
+        ctx.fillRect(cbX, pad.t + iy, 14, 1.5);
+    }
+    ctx.strokeStyle = '#64748b'; ctx.strokeRect(cbX, pad.t, 14, gh);
+    ctx.fillStyle = '#334155'; ctx.font = '10px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
+    ctx.fillText('720', cbX + 18, pad.t + 8);
+    ctx.fillText('510', cbX + 18, pad.t + gh / 2 + 3);
+    ctx.fillText('300', cbX + 18, pad.t + gh);
+
+    // 標記當前點
+    const mx = pad.l + ((clampFlow - 80) / 120) * gw;
+    const my = pad.t + ((5.5 - clampPress) / 4.0) * gh;
+    ctx.beginPath(); ctx.arc(mx, my, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = outOfDomain ? '#e11d48' : '#ffffff'; ctx.fill();
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2.5; ctx.stroke();
+}
+
+function applyS4ClfPreset(kind) {
+    const sets = {
+        normal: [68, 145, 98, 79, 92, 3.2],
+        temp:   [72, 155, 104, 122, 90, 3.6],
+        leak:   [74, 225, 102, 82, 54, 3.8],
+        severe: [108, 255, 165, 84, 88, 15.5]
+    }[kind];
+    document.getElementById('s4Noise').value = sets[0];
+    document.getElementById('s4Curr').value = sets[1];
+    document.getElementById('s4Twall').value = sets[2];
+    document.getElementById('s4Tin').value = sets[3];
+    document.getElementById('s4Fprod').value = sets[4];
+    document.getElementById('s4Vib').value = sets[5];
+    updateS4Clf();
+}
+
+function updateS4Clf() {
+    const noise = parseFloat(document.getElementById('s4Noise').value);
+    const curr = parseFloat(document.getElementById('s4Curr').value);
+    const twall = parseFloat(document.getElementById('s4Twall').value);
+    const tin = parseFloat(document.getElementById('s4Tin').value);
+    const fprod = parseFloat(document.getElementById('s4Fprod').value);
+    const vib = parseFloat(document.getElementById('s4Vib').value);
+
+    document.getElementById('s4NoiseVal').textContent = `${noise} dB`;
+    document.getElementById('s4CurrVal').textContent = `${curr} A`;
+    document.getElementById('s4TwallVal').textContent = `${twall} °C`;
+    document.getElementById('s4TinVal').textContent = `${tin} °C`;
+    document.getElementById('s4FprodVal').textContent = `${fprod} kg/h`;
+    document.getElementById('s4VibVal').textContent = `${vib.toFixed(1)} mm/s`;
+
+    // 依據 Notebook 生成物理機制計算 7 類對數似然分數（精準重現 C5/C6 2:1 訊號重疊與物理判別）
+    const isSevereZone = (noise >= 88 && twall >= 132) || (noise >= 95 && vib >= 10);
+    let logits;
+    if (isSevereZone) {
+        // C5 與 C6 在 30 維感測器完全共享物理分佈 -> 條件後驗鎖定在 ~2/3 vs ~1/3 附近！
+        const c6Boost = Math.min(0.25, Math.max(-0.25, (noise - 105) * 0.015 + (twall - 160) * 0.008));
+        logits = [-6.0, -5.0, -5.2, -5.5, -4.5, Math.log(2.0) - c6Boost, Math.log(1.0) + c6Boost];
+    } else {
+        const s0 = 3.2 - 0.08 * Math.max(0, tin - 95) - 0.12 * Math.max(0, 72 - fprod) - 0.25 * Math.max(0, vib - 5.5) - 0.1 * Math.max(0, noise - 82);
+        const s1 = 1.6 + 0.42 * Math.max(0, vib - 4.2) - 0.08 * Math.max(0, tin - 100) - 0.1 * Math.max(0, 70 - fprod);
+        const s2 = -1.2 + 0.24 * Math.max(0, tin - 95);
+        const s3 = -0.6 + 0.02 * Math.abs(curr - 150) - 0.05 * Math.max(0, tin - 105);
+        const s4 = -1.4 + 0.26 * Math.max(0, 76 - fprod) + 0.03 * Math.max(0, curr - 190);
+        const s5 = -4.2 + 0.12 * Math.max(0, noise - 80) + 0.06 * Math.max(0, twall - 125);
+        const s6 = s5 - 0.693;
+        logits = [s0, s1, s2, s3, s4, s5, s6];
+    }
+
+    const maxL = Math.max(...logits);
+    const exps = logits.map(v => Math.exp(v - maxL));
+    const sumE = exps.reduce((a, b) => a + b, 0);
+    const probs = exps.map(v => v / sumE);
+    const bestCls = probs.indexOf(Math.max(...probs));
+
+    const names = ['Normal (正常)', 'Minor Wear (輕微磨損)', 'Temp Abnormal (溫度異常)',
+                   'Pressure Fluct (壓力波動)', 'Leak Warning (洩漏警告)', 'Severe Fault (嚴重故障)', 'Emergency Stop (緊急停機)'];
+    const colors = ['#059669', '#0284c7', '#d97706', '#7c3aed', '#0891b2', '#ea580c', '#e11d48'];
+
+    const banner = document.getElementById('s4ClfBanner');
+    const isHighRisk = bestCls >= 5;
+    banner.className = isHighRisk
+        ? 'rounded-xl p-4 border-2 border-rose-500 bg-rose-50 flex items-center justify-between'
+        : bestCls === 0
+            ? 'rounded-xl p-4 border border-emerald-300 bg-emerald-50 flex items-center justify-between'
+            : 'rounded-xl p-4 border border-amber-300 bg-amber-50 flex items-center justify-between';
+    banner.innerHTML = `
+        <div>
+            <div class="text-[11px] font-bold uppercase text-slate-500">CatBoost Balanced 最高機率診斷狀態</div>
+            <div class="text-lg font-extrabold" style="color:${colors[bestCls]}">Class ${bestCls}：${names[bestCls]}</div>
+        </div>
+        <div class="text-right font-mono-code">
+            <div class="text-2xl font-extrabold text-slate-900">${(probs[bestCls] * 100).toFixed(1)}%</div>
+            <div class="text-[11px] text-slate-500">${isHighRisk ? '🚨 重度警報已觸發 (0 跨區漏報)' : '一般／中度監控區'}</div>
+        </div>`;
+
+    document.getElementById('s4ClfNote').innerHTML = isSevereZone
+        ? '<strong>🔬 貝葉斯物理上限現場重現！</strong>在此高噪音＋高壁溫重度區，<code>Severe Fault</code>（~67%）與 <code>Emergency Stop</code>（~33%）合計機率近 <strong>100%</strong>（0 漏判至低風險類），但因兩者共享感測器分佈，單靠模型無法再拉開差距，必須增補 ESD 遮斷閥或瞬時壓降斜率訊號！'
+        : '<strong>💡 感測器物理對應：</strong>試著將「進料溫度」拉高至 120°C（觸發 C2 溫度異常）、將「產品流量」拉低至 55 kg/h（觸發 C4 洩漏警告），或點上方「🚨 重度事故」親眼見證 C5/C6 的 2：1 貝葉斯上限！';
+
+    // 繪製 7 類機率橫條圖
+    const c = document.getElementById('canvasS4Proba');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    const pad = { l: 162, r: 58, t: 16, b: 22 };
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const rowH = (H - pad.t - pad.b) / 7;
+    probs.forEach((p, i) => {
+        const y = pad.t + i * rowH + 4;
+        const bh = rowH - 8;
+        const w = p * (W - pad.l - pad.r);
+        ctx.fillStyle = '#f1f5f9'; ctx.fillRect(pad.l, y, W - pad.l - pad.r, bh);
+        ctx.fillStyle = colors[i]; ctx.beginPath(); ctx.roundRect(pad.l, y, Math.max(2, w), bh, 4); ctx.fill();
+        ctx.fillStyle = i === bestCls ? '#0f172a' : '#475569';
+        ctx.font = (i === bestCls ? 'bold ' : '') + '11px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`C${i}: ${names[i].split(' ')[0]}`, pad.l - 10, y + bh * 0.72);
+        ctx.fillStyle = '#0f3460'; ctx.font = 'bold 11px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
+        ctx.fillText(`${(p * 100).toFixed(1)}%`, pad.l + w + 6, y + bh * 0.72);
+    });
+}
+
+// ==================== STEP 5: 6 題互動隨堂測驗 ====================
+const QUIZ_ITEMS = [
+    {
+        q: '1. CatBoost 的 Ordered Target Statistics 如何徹底消除傳統 Target Encoding 的目標洩漏（Target Leakage）？',
+        opts: [
+            '將所有類別特徵強制轉成 One-Hot 稀疏矩陣',
+            '先隨機排列樣本，計算第 i 筆編碼時僅使用排在它之前（j < i）的歷史同類樣本與平滑先驗',
+            '直接刪除出現次數少於 50 次的罕見類別',
+            '改用 K-Means 先對類別分群再編碼'
+        ],
+        ans: 1,
+        exp: 'Ordered Target Statistics 借鏡線上學習順序，嚴格禁止使用樣本自身與後方標籤，搭配先驗平滑 α·P 阻斷罕見類別背誦捷徑。'
+    },
+    {
+        q: '2. 下列哪一項最準確描述 CatBoost 預設「對稱決策樹（Oblivious Trees）」的結構與推理優勢？',
+        opts: [
+            '每個葉節點各自挑選增益最大的特徵與閾值',
+            '同一深度的所有節點共用完全相同的分裂特徵與閾值，推理可轉為 O(1) 無分支位元查表',
+            '樹深不限，專門針對單一異常點切出深枝',
+            '只能處理類別特徵，無法處理連續數值特徵'
+        ],
+        ans: 1,
+        exp: '對稱樹同層共用條件，深度 d 的樹形成 2^d 格決策表，兼具結構正則化抗突波與極速邊緣推理優勢。'
+    },
+    {
+        q: '3. 在本單元 100K 化工廠能源消耗回歸消融實驗中，移除兩個原生類別特徵後測試集 RMSE 發生什麼變化？',
+        opts: [
+            '幾乎沒變化（維持在 8.9 kWh 左右）',
+            'RMSE 略降為 8.5 kWh',
+            'RMSE 由 8.87 kWh 暴增 2.14 倍至 18.94 kWh（R² 由 0.9891 驟降至 0.9504）',
+            '模型無法收斂直接報錯'
+        ],
+        ans: 2,
+        exp: 'Equipment_Status 與 Operation_Mode 貢獻 +15~+40 kWh 階躍位移，消融實驗證實移除後誤差暴增超過兩倍！'
+    },
+    {
+        q: '4. 在 CatBoost 多類別不平衡分類中，哪一種啟用「自動平衡類別權重」的 Python 參數寫法才正確？',
+        opts: [
+            "CatBoostClassifier(class_weights='Balanced')",
+            "CatBoostClassifier(auto_class_weights='Balanced')",
+            "CatBoostClassifier(scale_pos_weight='Balanced')",
+            "CatBoostClassifier(is_unbalance=True)"
+        ],
+        ans: 1,
+        exp: "正確參數為 auto_class_weights='Balanced'（或 'SqrtBalanced'）；class_weights 僅接受數值字典或清單，傳字串會報錯。"
+    },
+    {
+        q: '5. 在 150K 71：1 設備故障診斷案例中，為什麼 Emergency Stop (C6) 的 ROC-AUC 高達 0.990，PR-AUC 卻停在 0.322？',
+        opts: [
+            'CatBoost 模型欠擬合，需要把樹深調到 depth=16',
+            '海量非 C6 真陰性樣本稀釋了假陽率 FPR；且 C5 與 C6 共享感測器分佈，貝葉斯理論上限恰為 296/(592+296) = 0.333',
+            '因為忘記把 Operator_ID 做 One-Hot Encoding',
+            '因為驗證集和測試集切分比例錯誤'
+        ],
+        ans: 1,
+        exp: '極度不平衡下 ROC-AUC 容易產生虛假樂觀；實測 PR-AUC 0.322 已逼近物理上限 1/3，須從儀控面增補 ESD 閥或壓降斜率特徵。'
+    },
+    {
+        q: '6. 關於 CatBoost 在化工廠線上部署的實務守則，下列敘述何者「錯誤」？',
+        opts: [
+            '整數型類別代碼（如 Operation_Mode=1,2,3）務必明確列入 cat_features',
+            '可匯出 .cbm 原生格式或 ONNX 格式達成毫秒級低延遲推理',
+            '對稱樹結構具備極強的界外外推能力，可直接精準預測超出訓練範圍 2 倍的流量能耗',
+            '早停必須使用獨立驗證集 eval_set=(X_val, y_val)，嚴禁使用測試集'
+        ],
+        ans: 2,
+        exp: '所有決策樹集成（含 CatBoost、XGBoost、LightGBM、Random Forest）在訓練域外均會鎖死在邊界葉常數，無法外推！'
+    }
+];
+
+const quizAnswers = new Array(QUIZ_ITEMS.length).fill(null);
+
+function renderQuiz() {
+    const box = document.getElementById('quizContainer');
+    let html = '';
+    QUIZ_ITEMS.forEach((item, qi) => {
+        const picked = quizAnswers[qi];
+        html += `<div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col gap-2.5">
+            <div class="text-sm font-extrabold text-slate-900 leading-snug">${item.q}</div>
+            <div class="space-y-1.5">`;
+        item.opts.forEach((opt, oi) => {
+            let cls = 'bg-white border-slate-200 hover:bg-sky-50 text-slate-700';
+            if (picked !== null) {
+                if (oi === item.ans) cls = 'bg-emerald-100 border-emerald-500 text-emerald-950 font-bold';
+                else if (oi === picked) cls = 'bg-rose-100 border-rose-500 text-rose-950 font-bold';
+                else cls = 'bg-white/60 border-slate-200 text-slate-400';
+            }
+            html += `<button onclick="answerQuiz(${qi}, ${oi})" class="w-full text-left px-3 py-2 rounded-lg border text-xs transition ${cls}">${String.fromCharCode(65 + oi)}. ${opt}</button>`;
+        });
+        html += `</div>`;
+        if (picked !== null) {
+            const ok = picked === item.ans;
+            html += `<div class="text-xs rounded-lg p-2.5 ${ok ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-900 border border-rose-200'}">
+                <strong>${ok ? '✓ 答對了！' : '✕ 再想想：'}</strong>${item.exp}
+            </div>`;
+        }
+        html += `</div>`;
+    });
+    box.innerHTML = html;
+    const score = quizAnswers.filter((a, i) => a === QUIZ_ITEMS[i].ans).length;
+    document.getElementById('quizScore').textContent = String(score);
+}
+
+function answerQuiz(qi, oi) {
+    quizAnswers[qi] = oi;
+    renderQuiz();
+}
+
+function resetQuiz() {
+    quizAnswers.fill(null);
+    renderQuiz();
+}
+
+// ==================== 初始化與事件綁定 ====================
+window.switchStage = switchStage;
+
+function initAll() {
+    initStage0Points();
+    updateStage0();
+    updateStage1();
+    drawStage2();
+    selectS3Reg(0);
+    selectS3Clf('balanced');
+    updateS4Reg();
+    updateS4Clf();
+    renderQuiz();
+
+    // 綁定 Step 0 畫布點擊新增實驗點／突波點
+    const c0 = document.getElementById('canvasS0');
+    c0.addEventListener('click', (e) => {
+        const rect = c0.getBoundingClientRect();
+        const px = (e.clientX - rect.left) * (c0.width / rect.width);
+        const py = (e.clientY - rect.top) * (c0.height / rect.height);
+        const pad = { l: 64, r: 22, t: 36, b: 46 };
+        const x = 60 + ((px - pad.l) / (c0.width - pad.l - pad.r)) * 160;
+        const y = 660 - ((py - pad.t) / (c0.height - pad.t - pad.b)) * 380;
+        if (x >= 80 && x <= 200 && y >= 280 && y <= 660) {
+            const isSpike = s0ClickMode === 'spike';
+            s0Points.push({ x, y: isSpike ? Math.min(645, trueEnergy1D(x) + 125) : y, spike: isSpike });
+            updateStage0();
+        }
+    });
+
+    // 綁定 Step 2 左圖點擊移動測試工況點
+    const c2 = document.getElementById('canvasS2Left');
+    c2.addEventListener('click', (e) => {
+        const rect = c2.getBoundingClientRect();
+        const px = (e.clientX - rect.left) * (c2.width / rect.width);
+        const py = (e.clientY - rect.top) * (c2.height / rect.height);
+        const pL = { l: 60, r: 22, t: 28, b: 44 };
+        const flow = Math.max(82, Math.min(198, 80 + ((px - pL.l) / (c2.width - pL.l - pL.r)) * 120));
+        const hours = Math.max(2000, Math.min(98000, (1 - (py - pL.t) / (c2.height - pL.t - pL.b)) * 100000));
+        s2Query = { flow, hours };
+        drawStage2();
+    });
+
+    // KaTeX 自動渲染
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+}
+
+window.addEventListener('load', initAll);
+
+</script>
+</body>
+</html>

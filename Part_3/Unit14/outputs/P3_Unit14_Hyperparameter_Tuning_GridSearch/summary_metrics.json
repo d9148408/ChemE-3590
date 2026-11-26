@@ -1,0 +1,43 @@
+{
+  "dataset": "reactor_simulation_large",
+  "n_samples": 5000,
+  "split": {
+    "train": 3502,
+    "val": 748,
+    "test": 750
+  },
+  "total_combinations": 108,
+  "total_fits": 540,
+  "elapsed_seconds": 62.75,
+  "best_cv_r2": 0.8731,
+  "cv_r2_min": 0.871,
+  "cv_r2_max": 0.8731,
+  "best_params": {
+    "max_depth": 30,
+    "min_samples_leaf": 2,
+    "min_samples_split": 2,
+    "n_estimators": 250
+  },
+  "baseline": {
+    "train_r2": 0.9824,
+    "val_r2": 0.8714,
+    "test_r2": 0.8785,
+    "train_mae": 1.6276,
+    "val_mae": 4.5066,
+    "test_mae": 4.323,
+    "test_rmse": 5.5114,
+    "overfit_gap_r2": 0.111
+  },
+  "optimized": {
+    "train_r2": 0.9726,
+    "val_r2": 0.8722,
+    "test_r2": 0.8781,
+    "train_mae": 1.9622,
+    "val_mae": 4.4752,
+    "test_mae": 4.3363,
+    "train_rmse": 2.675,
+    "val_rmse": 5.7806,
+    "test_rmse": 5.5215,
+    "overfit_gap_r2": 0.1005
+  }
+}

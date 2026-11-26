@@ -1,19 +1,19 @@
 # Unit12 邏輯迴歸 | Logistic Regression
 
-> **最後更新**：2026-01-17
+> **最後更新**：2026-11-23
 
 ---
 
 ## 學習目標
 
-本節課將深入學習**邏輯迴歸 (Logistic Regression)** 模型，這是機器學習中最基礎且應用最廣泛的分類方法。通過本節課，您將能夠：
+本節課將深入學習**邏輯迴歸 (Logistic Regression)** 模型，這是機器學習中最基礎且應用最廣泛的機率型分類方法。完成本節課後，您將能夠：
 
-- 理解邏輯迴歸的數學原理與機率解釋
-- 掌握 Sigmoid 函數的性質與作用
-- 學習對數損失 (Log Loss) 函數的推導
-- 掌握 sklearn 中 `LogisticRegression` 的使用方法
-- 應用邏輯迴歸解決化工領域的分類問題
-- 理解模型的優勢、限制與適用場景
+- 理解邏輯迴歸的數學原理、對數勝算比 (Log-Odds) 與勝算比 (Odds Ratio) 之物理解釋
+- 掌握 Sigmoid 函數的數學性質、對稱性與導數推導
+- 理解對數損失 (Log Loss / Binary Cross-Entropy) 與最大似然估計 (MLE) 之關聯，以及 L1 / L2 正則化目標函數
+- 熟練使用 `scikit-learn` 的 `LogisticRegression` 建立二元分類模型並解讀模型參數
+- 評估分類器的排序能力 (ROC-AUC / PR-AUC) 與機率校準品質 (Log Loss / Brier Score)
+- 依據化工製程誤判成本調整決策閾值，並理解邏輯迴歸的優勢、限制與適用場景
 
 ---
 
@@ -21,52 +21,58 @@
 
 ### 1.1 什麼是邏輯迴歸？
 
-**邏輯迴歸 (Logistic Regression)** 雖然名稱中有「迴歸」二字，但實際上是一種**分類模型**，主要用於**二元分類 (Binary Classification)** 問題。它透過 Sigmoid 函數將線性組合的輸出轉換為 [0, 1] 區間的機率值。
+**邏輯迴歸 (Logistic Regression)** 雖然名稱中含有「迴歸」二字，但本質上是一種**監督式分類模型**，主要用於**二元分類 (Binary Classification)** 問題（亦可透過 Softmax 或 One-vs-Rest 擴展至多元分類）。它透過 Sigmoid 函數將特徵的線性組合轉換為 $[0, 1]$ 區間的類別機率值。
 
-邏輯迴歸預測樣本屬於正類 (Class 1) 的機率：
+邏輯迴歸預測樣本屬於正類 (Class 1) 的條件機率為：
 
 $$
-P(y=1|\mathbf{x}) = \frac{1}{1 + e^{-(\mathbf{w}^T \mathbf{x} + b)}}
+P(y = 1 \mid \mathbf{x}) = \frac{1}{1 + e^{-(\mathbf{w}^T \mathbf{x} + b)}}
 $$
 
 其中：
-- $\mathbf{x} = [x_1, x_2, \ldots, x_n]^T$ : 特徵向量
-- $\mathbf{w} = [w_1, w_2, \ldots, w_n]^T$ : 權重向量
-- $b$ : 偏置項 (Bias / Intercept)
-- $y \in \{0, 1\}$ : 類別標籤（0 為負類，1 為正類）
+- $\mathbf{x} = [x_1, x_2, \ldots, x_n]^T$ ：輸入特徵向量（例如反應溫度、壓力、催化劑濃度等）
+- $\mathbf{w} = [w_1, w_2, \ldots, w_n]^T$ ：特徵權重向量
+- $b$ ：截距項 / 偏置項 (Intercept / Bias)
+- $y \in \{0, 1\}$ ：二元類別標籤（0 為負類／反應失敗，1 為正類／反應成功）
 
-### 1.2 從線性回歸到邏輯迴歸
+### 1.2 從線性迴歸到邏輯迴歸
 
-線性回歸直接預測連續值：
+線性迴歸直接以特徵的線性組合預測連續實數：
 
 $$
-\hat{y} = \mathbf{w}^T \mathbf{x} + b
+\hat{y} = \mathbf{w}^T \mathbf{x} + b \in (-\infty, +\infty)
 $$
 
-但分類問題需要輸出機率值 (0 到 1 之間)。邏輯迴歸引入 **Sigmoid 函數** 進行轉換：
+若直接用線性迴歸預測二元類別，輸出值可能小於 0 或大於 1，無法解釋為機率，且對極端異常值極為敏感。邏輯迴歸引入 **Sigmoid 函數** 作為連結函數 (Link Function)，將無界的線性分數 $z = \mathbf{w}^T \mathbf{x} + b$ 壓縮映射至 $(0, 1)$ 機率區間：
 
 $$
 \sigma(z) = \frac{1}{1 + e^{-z}}
 $$
 
-將線性組合 $z = \mathbf{w}^T \mathbf{x} + b$ 轉換為機率：
+因此模型輸出的正類預測機率為：
 
 $$
-P(y=1|\mathbf{x}) = \sigma(\mathbf{w}^T \mathbf{x} + b)
+\hat{p} = P(y = 1 \mid \mathbf{x}) = \sigma(\mathbf{w}^T \mathbf{x} + b)
 $$
 
 ### 1.3 決策邊界 (Decision Boundary)
 
-給定一個閾值 (通常為 0.5)，我們可以做出分類決策：
+給定一個決策閾值 $\tau$ （預設 $\tau = 0.5$ ），分類規則定義為：
 
 $$
 \hat{y} = \begin{cases}
-1 & \text{if } P(y=1|\mathbf{x}) \geq 0.5 \\
-0 & \text{if } P(y=1|\mathbf{x}) < 0.5
+1 & \text{if } P(y = 1 \mid \mathbf{x}) \geq \tau \\
+0 & \text{if } P(y = 1 \mid \mathbf{x}) < \tau
 \end{cases}
 $$
 
-當 $P(y=1|\mathbf{x}) = 0.5$ 時，有 $\mathbf{w}^T \mathbf{x} + b = 0$ ，這定義了一個**線性決策邊界**。
+當 $\tau = 0.5$ 時，條件 $P(y = 1 \mid \mathbf{x}) = 0.5$ 等價於：
+
+$$
+\mathbf{w}^T \mathbf{x} + b = 0
+$$
+
+這在 $n$ 維特徵空間中定義了一個**線性超平面 (Linear Hyperplane)** 作為決策邊界。若在化工應用中將閾值調整為 $\tau \neq 0.5$ ，決策邊界則平行平移為 $\mathbf{w}^T \mathbf{x} + b = \ln\left(\frac{\tau}{1-\tau}\right)$ 。
 
 ---
 
@@ -74,23 +80,25 @@ $$
 
 ### 2.1 Sigmoid 函數定義
 
-Sigmoid 函數 (也稱為邏輯函數, Logistic Function) 的數學定義為：
+Sigmoid 函數（又稱為邏輯函數, Logistic Function）之數學定義為：
 
 $$
 \sigma(z) = \frac{1}{1 + e^{-z}} = \frac{e^z}{1 + e^z}
 $$
 
+其形狀呈現平滑的「S」型單調遞增曲線，在 $z = 0$ 處 $\sigma(0) = 0.5$ 且斜率達到最大值 $0.25$ 。
+
 ### 2.2 Sigmoid 函數的重要性質
 
-#### 性質 1：值域為 (0, 1)
+#### 性質 1：值域嚴格位於 $(0, 1)$
 
 $$
 \lim_{z \to -\infty} \sigma(z) = 0, \quad \lim_{z \to +\infty} \sigma(z) = 1
 $$
 
-因此 Sigmoid 函數可以將任意實數映射到 (0, 1) 區間，適合表示機率。
+因此 Sigmoid 函數可將任意實數映射到合法的機率區間，且隨 $z$ 嚴格單調遞增。
 
-#### 性質 2：對稱性
+#### 性質 2：點對稱性
 
 $$
 \sigma(-z) = 1 - \sigma(z)
@@ -101,6 +109,8 @@ $$
 $$
 \sigma(-z) = \frac{1}{1 + e^{z}} = \frac{1}{1 + e^{z}} \cdot \frac{e^{-z}}{e^{-z}} = \frac{e^{-z}}{e^{-z} + 1} = 1 - \frac{1}{1 + e^{-z}} = 1 - \sigma(z)
 $$
+
+這代表正類與負類機率之和必然恆為 1，且 $P(y = 0 \mid \mathbf{x}) = 1 - \sigma(z) = \sigma(-z)$ 。
 
 #### 性質 3：導數形式優雅
 
@@ -114,1239 +124,529 @@ $$
 \frac{d\sigma(z)}{dz} = \frac{d}{dz}\left(\frac{1}{1 + e^{-z}}\right) = \frac{e^{-z}}{(1 + e^{-z})^2} = \frac{1}{1 + e^{-z}} \cdot \frac{e^{-z}}{1 + e^{-z}} = \sigma(z) \cdot (1 - \sigma(z))
 $$
 
-這個性質在反向傳播計算梯度時非常方便。
+此性質使梯度計算與類神經網路反向傳播（Backpropagation）的推導極為簡潔高效。
 
-### 2.3 勝算比與對數勝算比
+### 2.3 勝算 (Odds)、對數勝算比 (Log-Odds) 與勝算比 (Odds Ratio)
 
-**勝算比 (Odds Ratio)**：
-
-$$
-\text{Odds} = \frac{P(y=1|\mathbf{x})}{P(y=0|\mathbf{x})} = \frac{P(y=1|\mathbf{x})}{1 - P(y=1|\mathbf{x})}
-$$
-
-將 Sigmoid 函數代入：
+**勝算 (Odds)** 定義為事件發生機率與不發生機率之比值：
 
 $$
-\text{Odds} = \frac{\sigma(z)}{1 - \sigma(z)} = \frac{\frac{1}{1+e^{-z}}}{1 - \frac{1}{1+e^{-z}}} = \frac{1}{e^{-z}} = e^z
+\mathrm{Odds} = \frac{P(y = 1 \mid \mathbf{x})}{P(y = 0 \mid \mathbf{x})} = \frac{P(y = 1 \mid \mathbf{x})}{1 - P(y = 1 \mid \mathbf{x})}
 $$
 
-**對數勝算比 (Log-Odds / Logit)**：
+將 Sigmoid 函數代入後可得：
 
 $$
-\log(\text{Odds}) = \log\left(\frac{P(y=1|\mathbf{x})}{1 - P(y=1|\mathbf{x})}\right) = z = \mathbf{w}^T \mathbf{x} + b
+\mathrm{Odds} = \frac{\sigma(z)}{1 - \sigma(z)} = \frac{\frac{1}{1 + e^{-z}}}{\frac{e^{-z}}{1 + e^{-z}}} = e^z = e^{\mathbf{w}^T \mathbf{x} + b}
 $$
 
-這說明邏輯迴歸模型的線性部分實際上是在預測**對數勝算比**，是線性的！
+兩邊取自然對數，即得**對數勝算比 (Log-Odds / Logit)**：
+
+$$
+\mathrm{logit}(p) = \ln(\mathrm{Odds}) = \ln\left(\frac{P(y = 1 \mid \mathbf{x})}{1 - P(y = 1 \mid \mathbf{x})}\right) = z = \mathbf{w}^T \mathbf{x} + b
+$$
+
+**權重係數的工程物理解讀（勝算比, Odds Ratio）**：
+當其他特徵保持不變，僅將第 $j$ 個特徵 $x_j$ 增加 1 個單位（若經 `StandardScaler` 標準化，則為增加 1 個標準差）時，對數勝算比增加 $w_j$ ，而成功勝算將乘上**勝算比倍率**：
+
+$$
+\mathrm{OR}_j = \frac{\mathrm{Odds}(x_j + 1)}{\mathrm{Odds}(x_j)} = e^{w_j}
+$$
+
+- 若 $w_j > 0$ ，則 $\mathrm{OR}_j > 1$ ，表示提高特徵 $x_j$ 會增加正類（成功）的勝算；
+- 若 $w_j < 0$ ，則 $\mathrm{OR}_j < 1$ ，表示提高特徵 $x_j$ 會降低正類的勝算；
+- 若 $w_j = 0$ ，則 $\mathrm{OR}_j = 1$ ，表示該特徵對分類無影響。
 
 ---
 
-## 3. 損失函數：對數損失 (Log Loss)
+## 3. 損失函數：對數損失 (Log Loss) 與正則化
 
-### 3.1 為什麼不使用均方誤差？
+### 3.1 為什麼不使用均方誤差 (MSE)？
 
-對於分類問題，如果使用均方誤差 (MSE) 作為損失函數：
+若在邏輯迴歸中採用均方誤差作為損失函數：
 
 $$
-L(\mathbf{w}) = \frac{1}{m} \sum_{i=1}^{m} (y_i - \sigma(\mathbf{w}^T \mathbf{x}_i))^2
+L_{\mathrm{MSE}}(\mathbf{w}, b) = \frac{1}{m} \sum_{i=1}^{m} \left(y_i - \sigma(\mathbf{w}^T \mathbf{x}_i + b)\right)^2
 $$
 
-會導致損失函數**非凸 (Non-convex)**，存在多個局部最小值，難以優化。
+由於外層複合了非線性 Sigmoid 函數， $L_{\mathrm{MSE}}$ 對於參數 $(\mathbf{w}, b)$ 屬於**非凸函數 (Non-convex)**，存在多個局部極小值與平坦梯度區，導致梯度下降難以保證收斂至全域最佳解。
 
 ### 3.2 對數損失函數 (Log Loss / Binary Cross-Entropy)
 
-邏輯迴歸使用**對數損失函數**，也稱為**二元交叉熵 (Binary Cross-Entropy)**：
-
-對於單個樣本：
+邏輯迴歸採用**對數損失函數 (Log Loss)**，在資訊理論中亦稱為**二元交叉熵 (Binary Cross-Entropy)**。對於單筆樣本 $(y, \hat{p})$ ：
 
 $$
-L(y, \hat{p}) = -[y \log(\hat{p}) + (1-y) \log(1-\hat{p})]
+L(y, \hat{p}) = -\left[y \ln(\hat{p}) + (1 - y) \ln(1 - \hat{p})\right]
 $$
 
-其中 $\hat{p} = P(y=1|\mathbf{x}) = \sigma(\mathbf{w}^T \mathbf{x} + b)$ 。
-
-對於整個訓練集 (m 個樣本)：
+其中 $\hat{p} = P(y = 1 \mid \mathbf{x}) = \sigma(\mathbf{w}^T \mathbf{x} + b)$ 。對整個包含 $m$ 筆樣本的訓練集取平均，可得經驗風險目標函數：
 
 $$
-J(\mathbf{w}, b) = -\frac{1}{m} \sum_{i=1}^{m} [y_i \log(\hat{p}_i) + (1-y_i) \log(1-\hat{p}_i)]
+J(\mathbf{w}, b) = -\frac{1}{m} \sum_{i=1}^{m} \left[y_i \ln(\hat{p}_i) + (1 - y_i) \ln(1 - \hat{p}_i)\right]
 $$
+
+重要性質： $J(\mathbf{w}, b)$ 對 $(\mathbf{w}, b)$ 為**嚴格凸函數 (Convex)**，因此任何局部極小值即為全域最佳解。
 
 ### 3.3 對數損失的直觀理解
 
-對數損失函數可以拆解為兩種情況：
+對數損失可依真實標籤拆解為兩種情況：
 
-**情況 1：真實標籤 $y = 1$ （正類）**
-
-$$
-L = -\log(\hat{p})
-$$
-
-- 當 $\hat{p} \to 1$ （預測正確），損失 $\to 0$ 
-- 當 $\hat{p} \to 0$ （預測錯誤），損失 $\to +\infty$ 
-
-**情況 2：真實標籤 $y = 0$ （負類）**
+- **情況 1：真實標籤 $y = 1$ （反應成功）**
 
 $$
-L = -\log(1 - \hat{p})
+L = -\ln(\hat{p})
 $$
 
-- 當 $\hat{p} \to 0$ （預測正確），損失 $\to 0$ 
-- 當 $\hat{p} \to 1$ （預測錯誤），損失 $\to +\infty$ 
+  - 當 $\hat{p} \to 1$ （預測正確且信心高），損失 $\to 0$
+  - 當 $\hat{p} \to 0$ （高信心誤判），損失 $\to +\infty$
 
-損失函數會**嚴厲懲罰錯誤的高置信度預測**。
+- **情況 2：真實標籤 $y = 0$ （反應失敗）**
+
+$$
+L = -\ln(1 - \hat{p})
+$$
+
+  - 當 $\hat{p} \to 0$ （預測正確且信心高），損失 $\to 0$
+  - 當 $\hat{p} \to 1$ （高信心誤判），損失 $\to +\infty$
+
+由此可見，對數損失會**嚴厲懲罰「高信心卻預測錯誤」的樣本**，同時驅動模型輸出經過良好校準的真實機率。
 
 ### 3.4 最大似然估計 (Maximum Likelihood Estimation, MLE)
 
-對數損失函數實際上來自於**最大似然估計**。
-
-假設樣本獨立同分佈，似然函數為：
+對數損失並非憑空構造，而是直接源自**伯努利分佈的最大似然估計**。假設訓練樣本彼此獨立同分佈 (i.i.d.)，則給定參數下觀測到整個資料集的似然函數為：
 
 $$
-L(\mathbf{w}) = \prod_{i=1}^{m} P(y_i|\mathbf{x}_i; \mathbf{w}) = \prod_{i=1}^{m} \hat{p}_i^{y_i} (1-\hat{p}_i)^{1-y_i}
+\mathcal{L}(\mathbf{w}, b) = \prod_{i=1}^{m} P(y_i \mid \mathbf{x}_i; \mathbf{w}, b) = \prod_{i=1}^{m} \hat{p}_i^{y_i} (1 - \hat{p}_i)^{1 - y_i}
 $$
 
-取對數得到**對數似然函數**：
+取自然對數將連乘轉為連加，得到**對數似然函數 (Log-Likelihood)**：
 
 $$
-\log L(\mathbf{w}) = \sum_{i=1}^{m} [y_i \log(\hat{p}_i) + (1-y_i) \log(1-\hat{p}_i)]
+\ln \mathcal{L}(\mathbf{w}, b) = \sum_{i=1}^{m} \left[y_i \ln(\hat{p}_i) + (1 - y_i) \ln(1 - \hat{p}_i)\right]
 $$
 
-最大化對數似然 = 最小化負對數似然 = 最小化對數損失。
+**最大化對數似然**等價於**最小化平均負對數似然**，亦即最小化對數損失 $J(\mathbf{w}, b)$ 。
 
-### 3.5 梯度計算
+### 3.5 梯度推導與正則化目標函數
 
-對損失函數求梯度：
+利用鏈鎖律與 $\sigma'(z) = \sigma(z)(1 - \sigma(z))$ ，可推得 $J(\mathbf{w}, b)$ 對權重與截距的偏導數：
 
 $$
-\frac{\partial J}{\partial w_j} = \frac{1}{m} \sum_{i=1}^{m} (\hat{p}_i - y_i) x_{ij}
+\frac{\partial J}{\partial w_j} = \frac{1}{m} \sum_{i=1}^{m} (\hat{p}_i - y_i) x_{ij}, \qquad \frac{\partial J}{\partial b} = \frac{1}{m} \sum_{i=1}^{m} (\hat{p}_i - y_i)
 $$
 
-向量形式：
+寫成向量形式：
 
 $$
 \nabla_{\mathbf{w}} J = \frac{1}{m} \mathbf{X}^T (\hat{\mathbf{p}} - \mathbf{y})
 $$
 
-形式與線性回歸的梯度非常相似！
+為防止高維特徵或有限樣本下產生過擬合， `scikit-learn` 實際最佳化的是**正則化損失函數**（其中 $C > 0$ 為正則化強度的倒數）：
+
+- **L2 正則化 (Ridge)**：
+
+$$
+\min_{\mathbf{w}, b} \ \frac{1}{2} \|\mathbf{w}\|_2^2 + C \sum_{i=1}^{m} \left[-y_i \ln(\hat{p}_i) - (1 - y_i) \ln(1 - \hat{p}_i)\right]
+$$
+
+- **L1 正則化 (Lasso)**：
+
+$$
+\min_{\mathbf{w}, b} \ \|\mathbf{w}\|_1 + C \sum_{i=1}^{m} \left[-y_i \ln(\hat{p}_i) - (1 - y_i) \ln(1 - \hat{p}_i)\right]
+$$
+
+當 $C$ 越小時，懲罰項相對權重越大，係數被壓縮得越劇烈（L1 甚至會將不重要特徵係數精確壓為 0 以進行特徵選擇，而 L2 則是平滑縮減所有權重）。
 
 ---
 
-## 4. sklearn 中的 LogisticRegression
+## 4. scikit-learn 中的 LogisticRegression
 
 ### 4.1 基本使用方法
 
 ```python
 from sklearn.linear_model import LogisticRegression
 
-# 創建模型
-model = LogisticRegression()
+# 建立模型
+model = LogisticRegression(penalty='l2', C=1.0, solver='lbfgs', max_iter=1000, random_state=42)
 
 # 訓練模型
-model.fit(X_train, y_train)
+model.fit(X_train_scaled, y_train)
 
-# 預測類別
-y_pred = model.predict(X_test)
-
-# 預測機率
-y_proba = model.predict_proba(X_test)
+# 預測類別與機率
+y_pred = model.predict(X_test_scaled)
+y_proba = model.predict_proba(X_test_scaled)[:, 1]
 ```
 
 ### 4.2 重要參數詳解
 
 #### 4.2.1 正則化相關參數
 
-**penalty** (預設='l2')
-- `'l1'`: L1 正則化 (Lasso)，可進行特徵選擇
-- `'l2'`: L2 正則化 (Ridge)，標準選擇
-- `'elasticnet'`: L1 + L2 混合正則化
-- `'none'` 或 `None`: 無正則化
-
-**C** (預設=1.0)
-- 正則化強度的**倒數**
-- C 值越小，正則化越強（模型越簡單）
-- C 值越大，正則化越弱（模型越複雜）
-- 與其他模型中的 `alpha` 參數相反
-
-**l1_ratio** (僅用於 elasticnet)
-- L1 懲罰的比例，範圍 [0, 1]
-- 0 表示純 L2，1 表示純 L1
+- **`penalty`**（預設 `'l2'` ）：
+  - `'l1'` ：L1 正則化 (Lasso)，可產生稀疏權重並進行特徵選擇
+  - `'l2'` ：L2 正則化 (Ridge)，平滑縮減權重，為最常用之標準選擇
+  - `'elasticnet'` ：L1 與 L2 混合正則化（需搭配 `solver='saga'` 與 `l1_ratio` ）
+  - `None` ：關閉正則化（注意： `scikit-learn` 1.2 起以 `None` 取代舊版字串 `'none'` ）
+- **`C`**（預設 `1.0` ）：
+  - 正則化強度的**倒數**（ $C = 1/\lambda$ ）
+  - $C$ 越小：正則化越強，模型權重越接近 0（偏差增大、變異降低）
+  - $C$ 越大：正則化越弱，越接近無正則化之最大似然估計
+- **`l1_ratio`**（僅用於 `'elasticnet'` ）：L1 懲罰所佔比例，範圍 $[0, 1]$ 。
 
 #### 4.2.2 優化演算法參數
 
-**solver** (預設='lbfgs')
-- `'lbfgs'`: 擬牛頓法，適合小到中型資料集，支援 l2 和 none
-- `'liblinear'`: 坐標下降法，適合小型資料集，支援 l1 和 l2
-- `'newton-cg'`: 牛頓共軛梯度法，適合大型資料集，支援 l2 和 none
-- `'sag'`: 隨機平均梯度下降，適合大型資料集，支援 l2 和 none
-- `'saga'`: SAGA 優化演算法，支援所有正則化類型，適合大型資料集
+- **`solver`**（預設 `'lbfgs'` ）：
+  - `'lbfgs'` ：有限記憶體擬牛頓法，收斂快，適用於中小型資料集，支援 `'l2'` 與 `None`
+  - `'liblinear'` ：座標下降法，適合小型資料集與二元分類，支援 `'l1'` 與 `'l2'`
+  - `'newton-cg'` / `'newton-cholesky'` ：二階牛頓法，支援 `'l2'` 與 `None`
+  - `'sag'` ：隨機平均梯度法，適合大型資料集，支援 `'l2'` 與 `None`
+  - `'saga'` ：改良隨機平均梯度法，支援所有正則化類型（含 `'l1'` 與 `'elasticnet'` ），適合大型資料集
+- **`max_iter`**（預設 `100` ）：最大迭代次數；若出現 `ConvergenceWarning` ，應先確認特徵已標準化並調高 `max_iter` 。
 
-**max_iter** (預設=100)
-- 最大迭代次數
-- 如果出現收斂警告，可增加此值
+#### 4.2.3 多元分類與類別不平衡參數
 
-#### 4.2.3 多元分類參數
-
-**multi_class** (預設='auto')
-- `'ovr'` (One-vs-Rest): 每個類別與其他所有類別比較
-- `'multinomial'`: 多項式 Softmax 回歸，需要支援的 solver
-- `'auto'`: 根據資料和 solver 自動選擇
-
-#### 4.2.4 類別不平衡參數
-
-**class_weight** (預設=None)
-- `None`: 所有類別權重相同
-- `'balanced'`: 自動調整權重，與類別頻率成反比
+- **多元分類機制**：處理 3 類以上分類時，可採用多項式 Softmax 迴歸（Multinomial Cross-Entropy）或 One-vs-Rest (OvR) 策略（註： `scikit-learn` 1.5+ 已逐步棄用 `multi_class` 參數並預設採用 Multinomial）。
+- **`class_weight`**（預設 `None` ）：
+  - `None` ：各類別權重相同
+  - `'balanced'` ：自動依樣本頻率反比賦予權重，特別適用於化工異常偵測等少數類問題：
 
 $$
-w_i = \frac{n_{\text{samples}}}{n_{\text{classes}} \times n_{\text{samples}, i}}
+w_k = \frac{n_{\mathrm{samples}}}{n_{\mathrm{classes}} \times n_{\mathrm{samples}, k}}
 $$
 
-- 自定義字典：`{0: 1, 1: 3}` 表示類別 1 的權重是類別 0 的 3 倍
+  - 自訂字典：例如 `{0: 1, 1: 3}` 表示正類誤判懲罰為負類的 3 倍。
 
-#### 4.2.5 其他參數
-
-**random_state**
-- 隨機數種子，確保結果可重現
-
-**n_jobs**
-- 並行計算的 CPU 數量，-1 表示使用所有 CPU
-
-**warm_start**
-- 是否使用上次訓練的結果作為初始值
-
-### 4.3 模型屬性
-
-訓練完成後，可以存取以下屬性：
+### 4.3 模型屬性與預測方法
 
 ```python
-# 權重係數
-print(f'Coefficients: {model.coef_}')  # shape: (n_classes, n_features)
+# 模型屬性
+print(f"權重係數 (coef_)     : {model.coef_}")       # shape: (1, n_features) for binary
+print(f"截距項 (intercept_)  : {model.intercept_}")  # shape: (1,)
+print(f"實際迭代次數 (n_iter_): {model.n_iter_}")
+print(f"類別標籤 (classes_)  : {model.classes_}")
 
-# 截距項
-print(f'Intercept: {model.intercept_}')  # shape: (n_classes,)
-
-# 迭代次數
-print(f'Number of iterations: {model.n_iter_}')
-
-# 類別標籤
-print(f'Classes: {model.classes_}')
-```
-
-### 4.4 預測方法
-
-```python
-# 預測類別標籤
-y_pred = model.predict(X_test)
-
-# 預測機率
-y_proba = model.predict_proba(X_test)
-# 返回 shape: (n_samples, n_classes)
-# 每一行是該樣本屬於各類別的機率，總和為 1
-
-# 預測對數機率
-y_log_proba = model.predict_log_proba(X_test)
-
-# 決策函數值 (未經 Sigmoid 轉換的線性輸出)
-y_decision = model.decision_function(X_test)
+# 預測方法
+y_pred = model.predict(X_test_scaled)                    # 預測類別 (預設閾值 0.5)
+y_proba = model.predict_proba(X_test_scaled)             # 各類別機率，每列總和為 1
+y_log_proba = model.predict_log_proba(X_test_scaled)     # 對數機率
+y_decision = model.decision_function(X_test_scaled)      # 線性決策分數 z = w^T x + b
 ```
 
 ---
 
 ## 5. 化工領域應用場景
 
-### 5.1 產品品質分類
+### 5.1 產品品質合格判定
 
-**問題**：根據生產參數判斷產品是否合格
+- **工程問題**：依製程操作與原料檢驗參數，即時預測最終產品是否符合規格（Spec）。
+- **常見特徵**：反應溫度、壓力、滯留時間、原料純度、進料配比、催化劑用量。
+- **目標變數**：合格 (1) / 不合格 (0)。
+- **核心價值**：權重係數與勝算比具備高度可解釋性，可輔助製程工程師鎖定影響良率的關鍵控制變數。
 
-**特徵變數**：
-- 反應溫度、壓力、時間
-- 原料純度、配比
-- 催化劑用量
+### 5.2 化學反應成功預測
 
-**目標變數**：
-- 合格 (1) / 不合格 (0)
+- **工程問題**：於實驗設計或中試放大前，評估給定反應條件能否達到目標轉化率。
+- **常見特徵**：反應物莫耳比、反應溫度與壓力、催化劑濃度、反應時間、溶劑性質。
+- **目標變數**：達標成功 (1) / 未達標失敗 (0)。
+- **核心價值**：預篩高成功機率操作窗口，減少無效試車與原料浪費。
 
-**應用優勢**：
-- 可解釋性強：權重係數反映各參數的重要性
-- 快速預測：即時品質監控
-- 機率輸出：提供置信度信息
+### 5.3 設備異常與安全預警
 
-### 5.2 反應成功預測
+- **工程問題**：結合 DCS 感測訊號偵測泵浦、壓縮機或反應器是否進入異常工況。
+- **常見特徵**：溫差、壓降、流量波動、馬達電流、振動頻譜特徵。
+- **目標變數**：正常 (0) / 異常 (1)（常搭配 `class_weight='balanced'` 與低決策閾值降低漏報風險）。
 
-**問題**：預測化學反應是否能成功進行
+### 5.4 批次製程等級預測
 
-**特徵變數**：
-- 反應物濃度、摩爾比
-- 反應條件（溫度、壓力、時間）
-- 溶劑類型、pH 值
-- 催化劑種類與濃度
-
-**目標變數**：
-- 成功 (1) / 失敗 (0)
-
-**應用價值**：
-- 減少實驗次數，節省成本
-- 優化反應條件
-- 指導新反應設計
-
-### 5.3 設備異常檢測
-
-**問題**：檢測設備運行狀態是否異常
-
-**特徵變數**：
-- 溫度、壓力、流量等操作參數
-- 振動、噪音等監測信號
-- 能耗、產出等性能指標
-
-**目標變數**：
-- 正常 (0) / 異常 (1)
-
-**應用場景**：
-- 預防性維護
-- 即時報警系統
-- 安全監控
-
-### 5.4 批次生產質量預測
-
-**問題**：預測批次生產的最終質量等級
-
-**特徵變數**：
-- 原料批次信息
-- 各階段工藝參數
-- 中間產物性質
-
-**目標變數**：
-- A級品 (1) / 非A級品 (0)
-- 或多分類：A/B/C 級
-
-**應用效益**：
-- 早期品質預警
-- 製程參數優化
-- 減少不良品率
+- **工程問題**：在批次反應中段即預測該批產品是否可達 A 級品標準，提早介入補救。
+- **核心價值**：結合機率輸出與不確定區間 (例如 $0.4 \leq \hat{p} \leq 0.6$ ) 觸發人工複檢或取樣分析。
 
 ---
 
 ## 6. 完整實作案例：化學反應成功預測
 
+本節對應實作檔案 [`Unit12_Logistic_Regression.ipynb`](Unit12_Logistic_Regression.ipynb)，完整重現 500 筆模擬催化反應批次資料之建模、評估、正則化路徑與決策閾值最佳化流程。
+
 ### 6.1 問題描述
 
-某化工廠進行催化反應生產，需要預測反應在給定條件下是否能成功完成（達到目標轉化率）。我們將使用邏輯迴歸建立預測模型。
+某化工廠進行催化反應批次生產，目標是依給定操作條件預測該批次能否達成目標轉化率（ `success = 1` ）。
 
-**特徵變數**：
-- `temperature` (溫度, °C): 反應溫度
-- `pressure` (壓力, bar): 反應壓力  
-- `catalyst_concentration` (催化劑濃度, mol/L)
-- `reactant_ratio` (反應物比例)
-- `reaction_time` (反應時間, hours)
-
-**目標變數**：
-- `success` (成功, 0/1): 1 表示反應成功，0 表示失敗
+- **輸入特徵（5 個獨立均勻抽樣之製程變數）**：
+  - `temperature` ：反應溫度（150–250 °C）
+  - `pressure` ：反應壓力（5–30 bar）
+  - `catalyst_concentration` ：催化劑濃度（0.01–0.10 mol/L）
+  - `reactant_ratio` ：反應物莫耳比（1.0–3.0）
+  - `reaction_time` ：反應時間（2–10 h）
+- **目標變數**：
+  - `success` ：二元類別（ `1` = 反應成功達標， `0` = 反應未達標失敗）
 
 ### 6.2 數據生成與探索
 
+真實對數勝算比設定為五項製程參數之單調正向線性組合加上高斯雜訊 $\varepsilon \sim \mathcal{N}(0, 2^2)$ ：
+
+$$
+z = 0.05(T - 200) + 0.15(P - 15) + 50(C_{\mathrm{cat}} - 0.055) + 0.8(R - 2.0) + 0.3(t - 6) + \varepsilon
+$$
+
 ```python
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    classification_report, confusion_matrix, 
-    roc_curve, roc_auc_score, accuracy_score
-)
-
-# 設定隨機種子
-np.random.seed(42)
-
-# 生成模擬數據
 n_samples = 500
+SEED = 42
+np.random.seed(SEED)
 
-# 生成特徵
 temperature = np.random.uniform(150, 250, n_samples)
 pressure = np.random.uniform(5, 30, n_samples)
 catalyst_concentration = np.random.uniform(0.01, 0.1, n_samples)
 reactant_ratio = np.random.uniform(1.0, 3.0, n_samples)
 reaction_time = np.random.uniform(2, 10, n_samples)
 
-# 生成目標變數（有一定的邏輯關係）
-# 成功的機率受到各參數影響
 linear_combination = (
-    0.05 * (temperature - 200) +           # 溫度適中更好
-    0.15 * (pressure - 15) +               # 壓力適中更好
-    50 * (catalyst_concentration - 0.055) +  # 催化劑濃度適中更好
-    0.8 * (reactant_ratio - 2.0) +        # 反應物比例適中更好
-    0.3 * (reaction_time - 6) +           # 反應時間適中更好
-    np.random.normal(0, 2, n_samples)      # 加入隨機噪音
+    0.05 * (temperature - 200) +            # 提高溫度有利於加快反應速率
+    0.15 * (pressure - 15) +                # 提高壓力有利於正向推動反應
+    50 * (catalyst_concentration - 0.055) + # 提高催化劑濃度增加活性位點
+    0.8 * (reactant_ratio - 2.0) +          # 提高反應物比例有利於提高轉化率
+    0.3 * (reaction_time - 6) +             # 延長反應時間提升反應完成度
+    np.random.normal(0, 2, n_samples)       # 模擬不可控製程雜訊與量測誤差
 )
 
-# 使用 Sigmoid 函數轉換為機率
 probability = 1 / (1 + np.exp(-linear_combination))
 success = (probability > 0.5).astype(int)
-
-# 創建 DataFrame
-df = pd.DataFrame({
-    'temperature': temperature,
-    'pressure': pressure,
-    'catalyst_concentration': catalyst_concentration,
-    'reactant_ratio': reactant_ratio,
-    'reaction_time': reaction_time,
-    'success': success
-})
-
-# 數據概覽
-print("="*60)
-print("數據集概覽")
-print("="*60)
-print(df.head(10))
-print(f"\n數據集形狀: {df.shape}")
-print(f"\n各特徵統計信息:")
-print(df.describe())
-
-# 檢查類別分佈
-print(f"\n類別分佈:")
-print(df['success'].value_counts())
-print(f"成功率: {df['success'].mean():.2%}")
 ```
 
-**執行結果**：
+**實測數據集摘要**（500 筆樣本、6 個欄位）：
 
-```
-============================================================
-數據集概覽
-============================================================
-   temperature   pressure  catalyst_concentration  reactant_ratio  \
-0   187.454012  22.454043                0.026662        2.038164   
-1   245.071431  18.402409                0.058771        1.958364   
-2   223.199394  12.738190                0.088565        1.051284   
-3   209.865848  25.344875                0.075900        1.682496   
-4   165.601864  22.118279                0.082591        1.760391   
-5   165.599452   9.065423                0.069291        1.797646   
-6   155.808361  27.773180                0.072305        2.160345   
-7   236.617615  25.563431                0.086428        2.067205   
-8   210.111501  28.744998                0.032470        2.215810   
-9   220.807258  23.142988                0.054048        2.529767   
+| 特徵變數 | 均值 (Mean) | 標準差 (Std) | 最小值 (Min) | 中位數 (50%) | 最大值 (Max) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `temperature` (°C) | 199.8562 | 29.8688 | 150.5062 | 201.3164 | 249.2965 |
+| `pressure` (bar) | 17.0488 | 7.1373 | 5.1158 | 16.7955 | 29.9929 |
+| `catalyst_concentration` (mol/L) | 0.0566 | 0.0267 | 0.0104 | 0.0586 | 0.0999 |
+| `reactant_ratio` | 1.9930 | 0.5740 | 1.0064 | 2.0178 | 2.9967 |
+| `reaction_time` (h) | 5.9987 | 2.2865 | 2.0125 | 5.9681 | 9.9635 |
 
-   reaction_time  success  
-0       4.093645        0  
-1       3.975830        1  
-2       9.250037        1  
-3       3.996370        1  
-4       4.175598        0  
-5       8.075186        0  
-6       5.597919        1  
-7       8.213684        1  
-8       2.522929        1  
-9       5.900570        0  
+- **類別分佈**：失敗 ( `0` ) **235 筆 (47.00%)**、成功 ( `1` ) **265 筆 (53.00%)**。由於壓力均勻分佈中心 17.5 bar 高於公式參考點 15 bar（平均貢獻 $+0.15 \times 2.5 = +0.375$ ），使整體成功率略高於 50%，兩類比例相當平衡，無需額外過採樣或類別加權。
 
-數據集形狀: (500, 6)
+### 6.3 數據視覺化與探索性分析
 
-各特徵統計信息:
-       temperature     pressure  catalyst_concentration  reactant_ratio  \
-count   500.000000   500.000000              500.000000      500.000000   
-mean    199.856171    17.048785                0.056580        1.992953   
-std      29.868841     7.137336                0.026747        0.574020   
-min     150.506158     5.115801                0.010445        1.006437   
-25%     174.127969    10.727481                0.031711        1.482149   
-50%     201.316375    16.795539                0.058576        2.017783   
-75%     225.612488    23.158421                0.079961        2.474753   
-max     249.296480    29.992942                0.099947        2.996695   
-
-       reaction_time      success  
-count     500.000000   500.000000  
-mean        5.998749     0.530000  
-std         2.286473     0.499599  
-min         2.012521     0.000000  
-25%         4.144898     0.000000  
-50%         5.968100     1.000000  
-75%         7.946347     1.000000  
-max         9.963500     1.000000  
-
-類別分佈:
-success
-1    265
-0    235
-Name: count, dtype: int64
-成功率: 53.00%
-```
-
-**數據觀察**：
-- 總共 500 個樣本，類別分佈相對平衡（成功 53%，失敗 47%）
-- 各特徵均勻分佈在設定的範圍內
-- 溫度範圍：150-250°C，平均 199.9°C
-- 壓力範圍：5-30 bar，平均 17.0 bar
-- 催化劑濃度：0.01-0.10 mol/L，平均 0.057 mol/L
-- 反應物比例：1.0-3.0，平均 2.0
-- 反應時間：2-10 小時，平均 6.0 小時
-
-### 6.3 數據可視化
+繪製分層直方圖與圓餅圖時，務必使用 `df['success'].value_counts().sort_index()` 確保索引依 `0`（Failure）在前、`1`（Success）在後排序，避免標籤與數值錯置。
 
 ```python
-# 設置繪圖風格
-plt.style.use('seaborn-v0_8-darkgrid')
-
-# 1. 類別分佈
-fig, axes = plt.subplots(2, 3, figsize=(15, 10))
-
-# 各特徵的分佈（按類別區分）
-features = ['temperature', 'pressure', 'catalyst_concentration', 
-            'reactant_ratio', 'reaction_time']
-feature_labels = ['Temperature (°C)', 'Pressure (bar)', 
-                  'Catalyst Conc. (mol/L)', 'Reactant Ratio', 
-                  'Reaction Time (h)']
-
-for i, (feature, label) in enumerate(zip(features, feature_labels)):
-    ax = axes[i//3, i%3]
-    
-    # 分別繪製成功和失敗的分佈
-    df[df['success']==0][feature].hist(ax=ax, bins=20, alpha=0.6, 
-                                        label='Failure', color='red')
-    df[df['success']==1][feature].hist(ax=ax, bins=20, alpha=0.6, 
-                                        label='Success', color='green')
-    ax.set_xlabel(label)
-    ax.set_ylabel('Frequency')
-    ax.legend()
-    ax.set_title(f'Distribution of {label}')
-
-# 類別比例餅圖
-ax = axes[1, 2]
-success_counts = df['success'].value_counts()
-ax.pie(success_counts, labels=['Failure', 'Success'], autopct='%1.1f%%',
-       colors=['red', 'green'], startangle=90)
-ax.set_title('Success vs Failure')
-
-plt.tight_layout()
-plt.savefig('logistic_regression_data_distribution.png', dpi=300, bbox_inches='tight')
-plt.show()
-
-# 2. 相關性熱圖
-plt.figure(figsize=(10, 8))
-correlation_matrix = df.corr()
-sns.heatmap(correlation_matrix, annot=True, fmt='.2f', cmap='coolwarm', 
-            center=0, square=True, linewidths=1)
-plt.title('Feature Correlation Heatmap')
-plt.tight_layout()
-plt.savefig('logistic_regression_correlation.png', dpi=300, bbox_inches='tight')
-plt.show()
+success_counts = df['success'].value_counts().sort_index()
+pie_labels = [f"Failure (n={success_counts[0]})", f"Success (n={success_counts[1]})"]
+ax.pie(success_counts.values, labels=pie_labels, autopct='%1.1f%%',
+       colors=['#D9534F', '#2E8B57'], startangle=90)
 ```
 
-**可視化結果說明**：
+#### 圖 1：特徵類別分佈圖與類別比例圓餅圖
 
-執行上述程式碼後，會生成兩張關鍵圖表：
-
-#### 圖 1：特徵分佈圖（按類別區分）
-
-![特徵分佈圖](outputs/P3_Unit12_Logistic_Regression/figs/feature_distributions.png)
+![特徵類別分佈與類別比例圓餅圖](outputs/P3_Unit12_Logistic_Regression/figs/feature_distributions.png)
 
 **圖表解讀**：
-- **子圖 1-5**：顯示 5 個特徵在成功/失敗樣本中的分佈
-  - **紅色柱狀圖**：失敗樣本（success=0）
-  - **綠色柱狀圖**：成功樣本（success=1）
-  
-- **特徵分佈觀察**：
-  - **Temperature (溫度)**：兩類分佈有適度重疊，溫度較高時成功樣本較多
-  - **Pressure (壓力)**：壓力適中（15-20 bar）時成功率較高
-  - **Catalyst Concentration (催化劑濃度)**：濃度在 0.05-0.07 mol/L 時成功樣本集中
-  - **Reactant Ratio (反應物比例)**：比例接近 2.0 時分佈較均勻
-  - **Reaction Time (反應時間)**：時間較長時略有利於成功
+- **單調正向趨勢明顯**：在 `Temperature`（> 200 °C）、`Pressure`（> 18 bar）與 `Catalyst Conc.`（> 0.06 mol/L）三個關鍵變數上，綠色（成功）柱體隨參數值升高明顯增加、紅色（失敗）柱體集中在低數值區間，完全符合單調線性對數勝算比機制。
+- **次要變數趨勢較緩和**：`Reactant Ratio` 與 `Reaction Time` 在高值端亦呈現綠色略多於紅色的傾向，但兩類重疊程度較大，顯示其單獨區分力弱於溫壓與催化劑。
+- **類別平衡（右下圓餅圖）**：`Success (n=265)` 佔 **53.0%**、`Failure (n=235)` 佔 **47.0%**，屬於均衡二元分類問題。
 
-- **子圖 6（餅圖）**：整體類別比例
-  - 成功：53.0%（265 個樣本）
-  - 失敗：47.0%（235 個樣本）
-  - 類別分佈平衡，無需進行類別平衡處理
+#### 圖 2：特徵相關性熱圖
 
-#### 圖 2：相關性熱圖
-
-![相關性熱圖](outputs/P3_Unit12_Logistic_Regression/figs/correlation_heatmap.png)
+![特徵相關性熱圖](outputs/P3_Unit12_Logistic_Regression/figs/correlation_heatmap.png)
 
 **圖表解讀**：
-- **對角線元素 = 1.00**：每個特徵與自身完全相關
-- **非對角線元素**：特徵間的相關係數
-  - 大部分相關係數 < 0.1（接近 0）
-  - 最大相關性約 0.05，表示特徵間幾乎無線性相關
-  
-- **多重共線性檢查**：
-  - ✅ 無嚴重多重共線性問題（所有相關係數 |r| < 0.3）
-  - 這對邏輯迴歸模型很理想，係數估計更穩定
-  - 每個特徵都提供獨立的預測信息
-
-- **與目標變數的相關性**：
-  - `success` 列顯示各特徵與成功率的關係
-  - 所有特徵與 `success` 呈正相關（係數 0.03-0.08）
-  - 符合數據生成邏輯：參數提高有利於反應成功
+- **無多重共線性**：五個操作特徵彼此之間的皮爾森相關係數皆接近 0（最大僅為 `catalyst_concentration` 與 `reaction_time` 之 $|r| = 0.10$ ），確保邏輯迴歸權重估計高度穩定且各自獨立可解釋。
+- **與目標變數 `success` 之正相關排序**：
+  1. `temperature` ： **$r = 0.3721$**
+  2. `pressure` ： **$r = 0.3631$**
+  3. `catalyst_concentration` ： **$r = 0.3282$**
+  4. `reaction_time` ： **$r = 0.1888$**
+  5. `reactant_ratio` ： **$r = 0.1153$**
+  所有特徵皆與反應成功呈正相關，且前三名明顯主導反應結果。
 
 ### 6.4 數據預處理
 
-```python
-# 分離特徵和目標變數
-X = df.drop('success', axis=1)
-y = df['success']
-
-# 分割訓練集和測試集 (80/20)
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
-
-print("="*60)
-print("數據分割")
-print("="*60)
-print(f"訓練集大小: {X_train.shape}")
-print(f"測試集大小: {X_test.shape}")
-print(f"訓練集成功率: {y_train.mean():.2%}")
-print(f"測試集成功率: {y_test.mean():.2%}")
-
-# 特徵標準化
-scaler = StandardScaler()
-X_train_scaled = scaler.fit_transform(X_train)
-X_test_scaled = scaler.transform(X_test)
-
-# 轉換為 DataFrame 以保留欄位名稱
-X_train_scaled = pd.DataFrame(X_train_scaled, columns=X.columns)
-X_test_scaled = pd.DataFrame(X_test_scaled, columns=X.columns)
-
-print(f"\n標準化後的特徵統計:")
-print(X_train_scaled.describe())
-```
-
-**執行結果**：
-
-```
-============================================================
-數據分割
-============================================================
-訓練集大小: (400, 5)
-測試集大小: (100, 5)
-訓練集成功率: 53.00%
-測試集成功率: 53.00%
-
-標準化後的特徵統計:
-       temperature     pressure  catalyst_concentration  reactant_ratio  \
-count  400.000000  400.000000              400.000000      400.000000   
-mean    -0.000000   -0.000000               -0.000000       -0.000000   
-std      1.001252    1.001252                1.001252        1.001252   
-min     -1.635914   -1.648453               -1.710562       -1.699866   
-25%     -0.836925   -0.866806               -0.927629       -0.905859   
-50%      0.027891   -0.028026               -0.012831        0.026881   
-75%      0.863866    0.858867                0.912894        0.866050   
-max      1.658968    1.775845                1.648226        1.741437   
-
-       reaction_time  
-count     400.000000  
-mean       -0.000000  
-std         1.001252  
-min        -1.734382  
-25%        -0.833155  
-50%        -0.011467  
-75%         0.882063  
-max         1.747933  
-```
-
-**預處理說明**：
-- 使用 stratify=y 確保訓練集和測試集的類別分佈一致（都是 53%）
-- StandardScaler 將所有特徵標準化為均值 0、標準差 1 的分佈
-- 標準化對邏輯迴歸很重要，因為它確保所有特徵在相同的尺度上，權重係數更具可比性
-
----
-
-### 6.5 模型訓練
-
-```python
-print("="*60)
-print("模型訓練")
-print("="*60)
-
-# 創建邏輯迴歸模型
-model = LogisticRegression(
-    penalty='l2',           # L2 正則化
-    C=1.0,                  # 正則化強度
-    solver='lbfgs',         # 優化演算法
-    max_iter=1000,          # 最大迭代次數
-    random_state=42
-)
-
-# 訓練模型
-model.fit(X_train_scaled, y_train)
-
-print("模型訓練完成！")
-print(f"迭代次數: {model.n_iter_[0]}")
-print(f"\n模型參數:")
-print(f"截距項 (Intercept): {model.intercept_[0]:.4f}")
-print(f"\n權重係數 (Coefficients):")
-for feature, coef in zip(X.columns, model.coef_[0]):
-    print(f"  {feature:30s}: {coef:8.4f}")
-```
-
-**執行結果**：
-
-```
-============================================================
-模型訓練完成！
-============================================================
-迭代次數: 6
-
-模型參數:
-截距項: 0.1968
-
-權重係數:
-  temperature                   :   1.1977
-  pressure                      :   1.1721
-  catalyst_concentration        :   0.9355
-  reactant_ratio                :   0.5325
-  reaction_time                 :   0.4799
-```
-
-**模型參數解讀**：
-
-1. **迭代次數 = 6**：
-   - 模型快速收斂，說明優化演算法（lbfgs）效率高
-   - 遠小於 max_iter=1000，無收斂問題
-
-2. **截距項 = 0.1968**：
-   - 當所有特徵為 0（標準化後的平均值）時，對數勝算比為 0.1968
-   - 對應的成功機率約為 54.9%，接近訓練集的實際成功率 53%
-
-3. **權重係數排序（重要性）**：
-   - **Temperature (1.1977)**：最重要特徵，溫度升高顯著提高成功機率
-   - **Pressure (1.1721)**：第二重要，壓力增加有利於反應成功
-   - **Catalyst_concentration (0.9355)**：催化劑濃度也有重要影響
-   - **Reactant_ratio (0.5325)**：反應物比例影響中等
-   - **Reaction_time (0.4799)**：反應時間影響相對較小
-
-4. **所有係數皆為正**：
-   - 表示所有特徵與成功機率呈正相關
-   - 這符合化學反應的基本邏輯：適當提高參數值有利於反應進行
-
-### 6.6 模型預測
-
-```python
-print("\n" + "="*60)
-print("模型預測")
-print("="*60)
-
-# 預測類別
-y_train_pred = model.predict(X_train_scaled)
-y_test_pred = model.predict(X_test_scaled)
-
-# 預測機率
-y_train_proba = model.predict_proba(X_train_scaled)[:, 1]
-y_test_proba = model.predict_proba(X_test_scaled)[:, 1]
-
-# 決策函數值
-y_train_decision = model.decision_function(X_train_scaled)
-y_test_decision = model.decision_function(X_test_scaled)
-
-# 顯示前10個預測結果
-print("\n前10個測試樣本的預測結果:")
-results_df = pd.DataFrame({
-    'Actual': y_test.values[:10],
-    'Predicted': y_test_pred[:10],
-    'Probability': y_test_proba[:10],
-    'Decision Function': y_test_decision[:10]
-})
-print(results_df)
-```
-
-### 6.7 模型評估
-
-```python
-print("\n" + "="*60)
-print("模型評估")
-print("="*60)
-
-# 準確率
-train_accuracy = accuracy_score(y_train, y_train_pred)
-test_accuracy = accuracy_score(y_test, y_test_pred)
-
-print(f"訓練集準確率: {train_accuracy:.4f}")
-print(f"測試集準確率: {test_accuracy:.4f}")
-
-# 分類報告
-print("\n測試集分類報告:")
-print(classification_report(y_test, y_test_pred, 
-                           target_names=['Failure', 'Success']))
-
-# 混淆矩陣
-print("\n混淆矩陣:")
-cm = confusion_matrix(y_test, y_test_pred)
-print(cm)
-
-# ROC-AUC
-train_auc = roc_auc_score(y_train, y_train_proba)
-test_auc = roc_auc_score(y_test, y_test_proba)
-print(f"\n訓練集 AUC: {train_auc:.4f}")
-print(f"測試集 AUC: {test_auc:.4f}")
-```
-
-**執行結果**：
-
-```
-============================================================
-模型評估
-============================================================
-訓練集準確率: 0.7800
-測試集準確率: 0.8200
-
-訓練集 AUC: 0.8778
-測試集 AUC: 0.8876
-
-測試集分類報告:
-              precision    recall  f1-score   support
-
-     Failure       0.80      0.83      0.81        47
-     Success       0.84      0.81      0.83        53
-
-    accuracy                           0.82       100
-   macro avg       0.82      0.82      0.82       100
-weighted avg       0.82      0.82      0.82       100
-
-混淆矩陣:
-[[39  8]
- [10 43]]
-```
-
-**評估結果分析**：
-
-1. **準確率 (Accuracy)**：
-   - 測試集：82% - 表現優秀
-   - 訓練集：78% - 略低於測試集，這是正常現象（說明模型沒有過擬合）
-
-2. **AUC (Area Under ROC Curve)**：
-   - 測試集：0.8876 - 非常好的分類性能
-   - AUC > 0.8 通常被認為是優秀的模型
-   - 測試集 AUC 高於訓練集，說明模型泛化能力強
-
-3. **精確率 (Precision)**：
-   - 失敗類別：80% - 預測為失敗時，80% 確實失敗
-   - 成功類別：84% - 預測為成功時，84% 確實成功
-
-4. **召回率 (Recall)**：
-   - 失敗類別：83% - 實際失敗的樣本中，83% 被正確識別
-   - 成功類別：81% - 實際成功的樣本中，81% 被正確識別
-
-5. **F1-Score**：
-   - 失敗類別：0.81，成功類別：0.83
-   - 兩類表現均衡，無明顯偏向
-
-6. **混淆矩陣解讀**：
-   ```
-   實際\預測   失敗   成功
-   失敗       39     8    (8個假陽性)
-   成功       10    43    (10個假陰性)
-   ```
-   - **真陰性 (TN)** = 39：正確預測失敗
-   - **假陽性 (FP)** = 8：誤判為成功（Type I Error）
-   - **假陰性 (FN)** = 10：誤判為失敗（Type II Error）
-   - **真陽性 (TP)** = 43：正確預測成功
-
-**化工應用意義**：
-- 假陽性率 = 8/47 ≈ 17%：少數反應條件不佳但被預測為成功
-- 假陰性率 = 10/53 ≈ 19%：少數反應條件良好但被預測為失敗
-- 在實際應用中，可根據成本考量調整決策閾值
-
-### 6.8 結果可視化
-
-```python
-# 1. 混淆矩陣熱圖
-fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-
-# 混淆矩陣
-sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', ax=axes[0],
-            xticklabels=['Failure', 'Success'],
-            yticklabels=['Failure', 'Success'])
-axes[0].set_xlabel('Predicted Label')
-axes[0].set_ylabel('True Label')
-axes[0].set_title('Confusion Matrix')
-
-# 標準化混淆矩陣
-cm_normalized = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
-sns.heatmap(cm_normalized, annot=True, fmt='.2%', cmap='Blues', ax=axes[1],
-            xticklabels=['Failure', 'Success'],
-            yticklabels=['Failure', 'Success'])
-axes[1].set_xlabel('Predicted Label')
-axes[1].set_ylabel('True Label')
-axes[1].set_title('Normalized Confusion Matrix')
-
-plt.tight_layout()
-plt.savefig('logistic_regression_confusion_matrix.png', dpi=300, bbox_inches='tight')
-plt.show()
-
-# 2. ROC 曲線
-plt.figure(figsize=(8, 6))
-
-# 計算 ROC 曲線
-fpr, tpr, thresholds = roc_curve(y_test, y_test_proba)
-
-# 繪製 ROC 曲線
-plt.plot(fpr, tpr, linewidth=2, label=f'Logistic Regression (AUC = {test_auc:.3f})')
-plt.plot([0, 1], [0, 1], 'k--', linewidth=1, label='Random Guess')
-
-plt.xlabel('False Positive Rate')
-plt.ylabel('True Positive Rate')
-plt.title('ROC Curve')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig('logistic_regression_roc_curve.png', dpi=300, bbox_inches='tight')
-plt.show()
-
-# 3. 預測機率分佈
-plt.figure(figsize=(10, 6))
-
-# 成功和失敗樣本的預測機率分佈
-plt.hist(y_test_proba[y_test==0], bins=30, alpha=0.6, 
-         label='Actual Failure', color='red', edgecolor='black')
-plt.hist(y_test_proba[y_test==1], bins=30, alpha=0.6, 
-         label='Actual Success', color='green', edgecolor='black')
-
-plt.axvline(x=0.5, color='black', linestyle='--', linewidth=2, 
-            label='Decision Threshold')
-plt.xlabel('Predicted Probability of Success')
-plt.ylabel('Frequency')
-plt.title('Distribution of Predicted Probabilities')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig('logistic_regression_probability_distribution.png', 
-            dpi=300, bbox_inches='tight')
-plt.show()
-
-# 4. 特徵重要性（權重係數）
-plt.figure(figsize=(10, 6))
-
-coefficients = pd.DataFrame({
-    'Feature': X.columns,
-    'Coefficient': model.coef_[0]
-})
-coefficients = coefficients.sort_values('Coefficient', ascending=True)
-
-plt.barh(coefficients['Feature'], coefficients['Coefficient'], 
-         color=['red' if x < 0 else 'green' for x in coefficients['Coefficient']])
-plt.xlabel('Coefficient Value')
-plt.ylabel('Feature')
-plt.title('Feature Importance (Coefficients)')
-plt.axvline(x=0, color='black', linestyle='-', linewidth=0.5)
-plt.grid(axis='x', alpha=0.3)
-plt.tight_layout()
-plt.savefig('logistic_regression_feature_importance.png', dpi=300, bbox_inches='tight')
-plt.show()
-```
-
-**可視化結果說明**：
-
-執行上述程式碼後，會生成 4 張重要的評估圖表：
-
-#### 圖 3：混淆矩陣熱圖
-
-![混淆矩陣](outputs/P3_Unit12_Logistic_Regression/figs/confusion_matrix.png)
+採用 80% / 20% 分層抽樣 (`stratify=y`) 切分為 **訓練集 400 筆**（Success = 212, Failure = 188, 成功率 53.00%）與 **測試集 100 筆**（Success = 53, Failure = 47, 成功率 53.00%），並僅於訓練集擬合 `StandardScaler` 後轉換訓練與測試集，防止資料洩漏。
+
+**標準化器 (StandardScaler) 於訓練集估計之參數與標準化範圍**：
+
+| 特徵變數 | 訓練集均值 $\mu_j$ | 訓練集標準差 $\sigma_j$ | 標準化 Min | 標準化 Max |
+| :--- | :---: | :---: | :---: | :---: |
+| `temperature` | 200.3284 | 30.2445 | -1.6473 | +1.6191 |
+| `pressure` | 16.7772 | 7.2119 | -1.6170 | +1.8325 |
+| `catalyst_concentration` | 0.0575 | 0.0268 | -1.7590 | +1.5799 |
+| `reactant_ratio` | 2.0115 | 0.5707 | -1.7539 | +1.7204 |
+| `reaction_time` | 5.9900 | 2.2501 | -1.7677 | +1.7566 |
+
+標準化後，五個不同物理單位的特徵全數對齊至均值 `0.0000`、標準差 `1.0013`（分母 $N-1$ ），不僅加速 `lbfgs` 收斂，更讓標準化權重係數可直接比較影響力大小。
+
+### 6.5 基礎模型訓練與參數解讀
+
+以預設 L2 正則化設定（ `penalty='l2'`, `C=1.0`, `solver='lbfgs'` ）進行擬合，模型僅經 **6 次迭代** 即完全收斂。標準化空間截距為 $b_{\mathrm{std}} = 0.1968$ （對應所有特徵取訓練均值時之基準成功機率 $\sigma(0.1968) = 54.91\%$ ），還原至原始物理尺度之截距為 $b_{\mathrm{raw}} = -15.6280$ 。
+
+**基礎模型標準化權重、勝算比 (Odds Ratio) 與還原物理係數對照表**：
+
+| 排名 | 特徵變數 | 標準化權重 $w_j$ | 勝算比 $\mathrm{OR}_j = e^{w_j}$ （每 +1 SD） | 還原物理係數 $w_j / \sigma_j$ | 真實生成係數（參考） |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| 1 | `temperature` | **+1.1977** | **3.31×** | +0.0396 / °C | 0.0500 / °C |
+| 2 | `pressure` | **+1.1721** | **3.23×** | +0.1625 / bar | 0.1500 / bar |
+| 3 | `catalyst_concentration` | **+0.9355** | **2.55×** | +34.9504 / (mol/L) | 50.0000 / (mol/L) |
+| 4 | `reactant_ratio` | **+0.5325** | **1.70×** | +0.9330 / ratio | 0.8000 / ratio |
+| 5 | `reaction_time` | **+0.4799** | **1.62×** | +0.2133 / h | 0.3000 / h |
+
+**工程解讀**：
+- **溫度與壓力為首要關鍵因子**：溫度每提高 1 個標準差（約 +30.2 °C），反應成功勝算提升 **3.31 倍**；壓力每提高 1 個標準差（約 +7.2 bar），成功勝算提升 **3.23 倍**；催化劑濃度每提高 1 個標準差（約 +0.027 mol/L），成功勝算提升 **2.55 倍**。
+- **物理尺度還原與雜訊衰減效應 (Attenuation)**：還原後的物理係數方向與量級均忠實反映真實生成模型；因資料內含 $\mathcal{N}(0, 2^2)$ 不可控雜訊與 L2 正則化微幅收縮，部分估計係數略小於無雜訊之理論真值，屬統計上正常現象。
+
+### 6.6 模型預測與測試集前 10 筆結果
+
+邏輯迴歸同時提供類別預測 (`predict`)、正類機率 (`predict_proba`) 與線性對數勝算比 (`decision_function`)，滿足關係 $\hat{p} = \sigma(z)$ 。測試集前 10 筆樣本實測結果如下：
+
+| 樣本索引 | 實際標籤 (`Actual`) | 預測標籤 (`Predicted`) | 成功機率 $\hat{p}$ | 決策分數 $z$ | 判定情形 |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| 0 | 1 | 1 | 0.9580 | +3.1264 | 高信心正確 (TP) |
+| 1 | 0 | 0 | 0.2862 | -0.9138 | 正確 (TN) |
+| 2 | 1 | 1 | 0.7725 | +1.2224 | 正確 (TP) |
+| 3 | 0 | 0 | 0.0851 | -2.3755 | 高信心正確 (TN) |
+| 4 | 0 | 0 | 0.0577 | -2.7940 | 高信心正確 (TN) |
+| 5 | 1 | 1 | 0.5816 | +0.3293 | 邊界正確 (TP) |
+| 6 | 0 | 0 | 0.3433 | -0.6487 | 正確 (TN) |
+| 7 | 0 | 0 | 0.4861 | -0.0555 | 緊鄰邊界正確 (TN) |
+| 8 | 1 | 0 | 0.3461 | -0.6364 | 假陰性 (FN) |
+| 9 | 1 | 1 | 0.5108 | +0.0434 | 緊鄰邊界正確 (TP) |
+
+觀察樣本 7（ $\hat{p} = 0.4861$ ）與樣本 9（ $\hat{p} = 0.5108$ ）位於決策邊界 $z \approx 0$ 附近，這類樣本最容易受到反應雜訊影響，在化工實務中可標記為「需複查灰色地帶」。
+
+### 6.7 模型全面評估
+
+**基礎模型 (`C=1.0, penalty='l2', solver='lbfgs'`) 量化評估總表**：
+
+| 評估指標 | 訓練集 (n=400) | 測試集 (n=100) | 工程解讀 |
+| :--- | :---: | :---: | :--- |
+| 準確率 (`Accuracy`) | 0.7800 | **0.8200** | 測試表現略優於訓練，無過擬合現象 |
+| `ROC-AUC` | 0.8778 | **0.8876** | 接近 0.90，具備優異正負樣本排序能力 |
+| `PR-AUC` (`Average Precision`) | — | **0.9034** | 精確率－召回率曲線下面積超過 0.90 |
+| 對數損失 (`Log Loss`) | 0.4330 | **0.4238** | 遠低於隨機猜測基準 $\ln 2 \approx 0.6931$ ，機率校準優良 |
+| `Brier Score` | — | **0.1362** | 遠低於基準 0.25，預測機率與實際頻率貼合 |
+
+**測試集分類報告 (`classification_report`)**：
+
+| 類別 | Precision | Recall | F1-Score | Support |
+| :--- | :---: | :---: | :---: | :---: |
+| Failure (0) | 0.7959 | 0.8298 | 0.8125 | 47 |
+| Success (1) | 0.8431 | 0.8113 | 0.8269 | 53 |
+| **Accuracy / Macro Avg** | **0.8195** | **0.8206** | **0.8197** | **100** |
+
+**混淆矩陣拆解**：
+- **TN = 39**（實際失敗、預測失敗，失敗召回率 82.98%）
+- **FP = 8**（假陽性 / Type I Error：誤判會成功而投料，假陽性率 17.02%，帶來原料與工時浪費）
+- **FN = 10**（假陰性 / Type II Error：誤判會失敗而放棄可行批次，假陰性率 18.87%，帶來機會成本）
+- **TP = 43**（實際成功、預測成功，成功召回率 81.13%）
+
+### 6.8 評估結果視覺化
+
+#### 圖 3：混淆矩陣熱圖（計數與列標準化召回率）
+
+![混淆矩陣熱圖](outputs/P3_Unit12_Logistic_Regression/figs/confusion_matrix.png)
 
 **圖表解讀**：
+- 左右雙圖分別呈現原始樣本計數（TN=39, FP=8, FN=10, TP=43）與各真實類別的列標準化召回率（Failure 82.98%、Success 81.13%）。
+- 兩類別正確率差距不到 2 個百分點，顯示預設閾值 0.50 下模型對正負類預測高度均衡，沒有偏袒單一類別。
 
-- **左圖（原始混淆矩陣）**：顯示各類別的實際預測數量
-  - **對角線元素**：
-    - TN (True Negative) = 39：正確預測為失敗
-    - TP (True Positive) = 43：正確預測為成功
-  - **非對角線元素**：
-    - FP (False Positive) = 8：誤判為成功（Type I Error）
-    - FN (False Negative) = 10：誤判為失敗（Type II Error）
-  - 顏色越深表示數量越多，對角線顏色深表示預測準確
+#### 圖 4：測試集 ROC 曲線與 Youden's J 最佳操作點
 
-- **右圖（標準化混淆矩陣）**：顯示各類別的預測準確率百分比
-  - **失敗類別**：83% 正確識別，17% 誤判為成功
-  - **成功類別**：81% 正確識別，19% 誤判為失敗
-  - 兩類表現均衡（差異 < 5%），無嚴重的類別偏向
-
-**化工應用解釋**：
-- **假陽性 (8個)**：預測反應會成功，但實際失敗
-  - 風險：可能浪費原料進行無效反應
-  - 成本：材料成本 + 時間成本
-  
-- **假陰性 (10個)**：預測反應會失敗，但實際可成功
-  - 風險：錯失潛在的成功反應條件
-  - 影響：機會成本，可能延誤生產
-
-#### 圖 4：ROC 曲線
-
-![ROC曲線](outputs/P3_Unit12_Logistic_Regression/figs/roc_curve.png)
+![ROC 曲線](outputs/P3_Unit12_Logistic_Regression/figs/roc_curve.png)
 
 **圖表解讀**：
+- 藍色實線明顯向左上角弓起，**ROC-AUC = 0.8876**，意即任意隨機抽取 1 筆成功批次與 1 筆失敗批次，模型給予成功批次更高機率的機會高達 **88.76%**。
+- 紅點標示最大化 Youden's J 統計量（ $J = \mathrm{TPR} - \mathrm{FPR}$ ）之截點：**閾值 = 0.61**（ $\mathrm{TPR} = 0.75$ 、 $\mathrm{FPR} = 0.11$ ），若目標是嚴格控管假陽性投料風險，可參考此高閾值操作點。
 
-- **藍色實線**：邏輯迴歸模型的 ROC 曲線
-  - AUC = 0.888（接近 0.9，優秀水準）
-  - 曲線明顯弓向左上角
-  
-- **黑色虛線**：隨機猜測基準線（AUC = 0.5）
-  - 代表無預測能力的模型
-  
-- **曲線分析**：
-  - 左上角：高 TPR (True Positive Rate，召回率)，低 FPR (False Positive Rate)
-  - 模型 ROC 曲線遠離對角線，說明具有優秀的分類能力
-  - 曲線下面積 (AUC) 0.888 >> 0.5，顯著優於隨機猜測
+#### 圖 5：測試集預測機率分佈圖
 
-**AUC 解釋**：
-- AUC = 0.888 表示：隨機抽取一個正樣本和一個負樣本
-- 模型將正樣本評分高於負樣本的機率為 88.8%
-- 業界標準：AUC > 0.8 為優秀，0.7-0.8 為良好
-
-#### 圖 5：預測機率分佈
-
-![機率分佈](outputs/P3_Unit12_Logistic_Regression/figs/probability_distribution.png)
+![預測機率分佈圖](outputs/P3_Unit12_Logistic_Regression/figs/probability_distribution.png)
 
 **圖表解讀**：
+- 實際失敗樣本（紅色）高度集中於低機率區（0.00–0.40），峰值位於 0.00–0.10；實際成功樣本（綠色）高度集中於高機率區（0.60–1.00），最高峰落在 0.95–1.00。
+- 兩群分佈呈現清晰的雙峰分離結構，重疊區主要落在 **0.30–0.55** 之間（即受高斯雜訊影響之邊界樣本）。
 
-- **紅色柱狀圖**：實際失敗樣本的預測成功機率分佈
-  - 主要集中在 0.0-0.4 區間（低機率）
-  - 峰值約在 0.2-0.3 之間
-  - 說明模型能有效識別失敗樣本，給予低成功機率
-  
-- **綠色柱狀圖**：實際成功樣本的預測成功機率分佈
-  - 主要集中在 0.6-1.0 區間（高機率）
-  - 峰值約在 0.7-0.8 之間
-  - 說明模型能有效識別成功樣本，給予高成功機率
+#### 圖 6：特徵重要性（標準化權重係數與勝算比）
 
-- **黑色虛線**：決策閾值 = 0.5
-  - 機率 > 0.5 預測為成功，< 0.5 預測為失敗
-  - 兩個分佈在閾值處有適度重疊
-  
-- **重疊區域分析**：
-  - 0.4-0.6 區間有部分重疊
-  - 這是模型不確定的樣本（邊界案例）
-  - 實務中可針對此區間樣本進行人工複查
-
-**機率校準品質**：
-- 兩個分佈分離良好，重疊不多
-- 說明模型的機率輸出具有區分度
-- 可根據業務需求調整閾值（如提高到 0.6 增加精確率）
-
-#### 圖 6：特徵重要性（權重係數）
-
-![特徵重要性](outputs/P3_Unit12_Logistic_Regression/figs/feature_importance.png)
+![特徵重要性長條圖](outputs/P3_Unit12_Logistic_Regression/figs/feature_importance.png)
 
 **圖表解讀**：
+- 五項特徵全數為正向影響（綠色長條），重要性依序為：**`temperature` (1.1977, OR=3.31×) > `pressure` (1.1721, OR=3.23×) > `catalyst_concentration` (0.9355, OR=2.55×) > `reactant_ratio` (0.5325, OR=1.70×) > `reaction_time` (0.4799, OR=1.62×)**。
+- **製程優化啟示**：反應溫度與反應壓力是最具槓桿效應的控制參數，優先提升溫壓與催化劑用量比單純拉長反應時間更具生產效益。
 
-- **綠色柱**：正向影響（增加成功機率）
-  - 本案例中所有特徵都是綠色
-  - 表示提高任何特徵值都有利於反應成功
-  
-- **柱長度**：表示影響程度（標準化後的權重）
+### 6.9 代表性化工操作條件推論分析
 
-**特徵重要性排序**：
-1. **Temperature (1.20)**：溫度是最重要的因素
-   - 標準化後每增加 1 個標準差（約 30°C）
-   - 對數勝算比增加 1.20
-   - 成功機率顯著提升
+為了具體呈現模型在現場操作決策的推論方式，我們輸入三組由低至高的典型反應條件進行預測：
 
-2. **Pressure (1.17)**：壓力次之
-   - 每增加 1 個標準差（約 7 bar）
-   - 對數勝算比增加 1.17
-   - 影響程度與溫度接近
+| 測試案例 | 溫度 (°C) | 壓力 (bar) | 催化劑 (mol/L) | 莫耳比 | 時間 (h) | 對數勝算比 $z$ | 勝算 ($\mathrm{Odds}$) | 成功機率 $\hat{p}$ | 模型判定 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Case 1 (低條件)** | 180.0 | 10.0 | 0.030 | 1.5 | 4.0 | -3.5734 | 0.0281 | **2.73%** | Failure (0) |
+| **Case 2 (基準中心)** | 200.0 | 15.0 | 0.055 | 2.0 | 6.0 | -0.2019 | 0.8172 | **44.97%** | Failure (0) |
+| **Case 3 (高條件)** | 220.0 | 20.0 | 0.080 | 2.5 | 8.0 | +3.1696 | 23.7981 | **95.97%** | Success (1) |
 
-3. **Catalyst_concentration (0.94)**：催化劑濃度重要
-   - 每增加 1 個標準差（約 0.027 mol/L）
-   - 對數勝算比增加 0.94
-   - 顯著影響反應成功率
+**深度觀察**：為何 Case 2（理論生成公式之 $z = 0$ 基準點）預測成功機率為 **44.97%** 而略低於 50%？因為均勻抽樣的壓力樣本均值（16.78 bar）高於基準點 15.0 bar，故當輸入 15.0 bar 時其標準化值為負（ $-0.246$ SD），再加上有限樣本抽樣變異，使估計機率落在 45% 附近——這正好示範了在操作邊界附近進行機率判讀與不確定性管理的重要性。
 
-4. **Reactant_ratio (0.53)**：反應物比例影響中等
-   - 每增加 1 個標準差（約 0.57）
-   - 對數勝算比增加 0.53
+### 6.10 超參數調整與正則化路徑分析
 
-5. **Reaction_time (0.48)**：反應時間影響相對最小
-   - 每增加 1 個標準差（約 2.3 小時）
-   - 對數勝算比增加 0.48
+以 5-Fold `GridSearchCV` 系統性掃描 $C \in \{0.001, 0.01, 0.1, 1, 10, 100\}$ 與 `penalty` $\in \{\text{'l1'}, \text{'l2'}\}$ （固定 `solver='liblinear'` 、 `scoring='roc_auc'` ），共 12 組候選模型、60 次擬合。
 
-**化工意義解釋**：
-- **所有係數為正**：符合化學反應規律
-  - 提高溫度加速反應動力學
-  - 增加壓力有利於體積縮小的反應
-  - 催化劑濃度提高增加活性位點
-  
-- **溫度和壓力最重要**：
-  - 與許多化學反應對溫壓敏感的特性一致
-  - 這兩個參數通常是反應工程的關鍵控制變數
-  
-- **時間影響最小**：
-  - 在設定範圍內（2-10小時），時間延長的邊際效益遞減
-  - 可能存在反應平衡或副反應競爭
+#### 圖 7：超參數調整曲線與 L1 / L2 正則化權重路徑
 
-**實務應用建議**：
-- 優先優化溫度和壓力條件
-- 催化劑濃度需在成本與效果間平衡
-- 反應時間可適度縮短以提高生產效率
+![超參數調整與正則化路徑圖](outputs/P3_Unit12_Logistic_Regression/figs/hyperparameter_tuning.png)
 
----
+**5-Fold 交叉驗證 ROC-AUC 實測表**：
 
-### 6.9 模型解釋與分析
+| $C$ 值 | L1 正則化 (Mean CV AUC) | L2 正則化 (Mean CV AUC) | 物理與數學現象說明 |
+| :---: | :---: | :---: | :--- |
+| 0.001 | 0.5000 | **0.8755** | L1 將全數 5 個係數壓為 0（退化為隨機）；L2 等比縮小係數，保留排序 |
+| 0.01 | 0.5000 | 0.8752 | L1 仍全數歸零；L2 維持 0.875+ 高排序能力 |
+| 0.1 | 0.8725 | 0.8738 | L1 啟動非零特徵（先釋放溫、壓、催化劑），兩者表現迅速靠攏 |
+| 1.0 | 0.8742 | 0.8744 | L1 與 L2 係數皆穩定收斂，排序表現幾乎一致 |
+| 10.0 | 0.8744 | 0.8744 | 正則化極弱，趨近無正則化最大似然估計 (MLE) |
+| 100.0 | 0.8744 | 0.8744 | 係數進入平台區，無進一步變化 |
 
-```python
-print("="*60)
-print("模型解釋與分析")
-print("="*60)
+**關鍵教學洞見：排序能力 (ROC-AUC) vs 機率校準 (Log Loss)**
 
-# 1. 係數解釋
-print("\n1. 特徵影響分析（標準化後的係數）:")
-print("-" * 60)
-for feature, coef in zip(X.columns, model.coef_[0]):
-    direction = "正向影響" if coef > 0 else "負向影響"
-    print(f"{feature:30s}: {coef:8.4f} ({direction})")
-    
-print("\n係數解釋:")
-print("- 正係數：特徵值增加會提高成功機率")
-print("- 負係數：特徵值增加會降低成功機率")
-print("- 係數絕對值：表示特徵的重要程度")
+| 模型設定 | Test Accuracy | Test Precision | Test Recall | Test F1 | Test ROC-AUC | Test PR-AUC | Test Log Loss | Test Brier |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Baseline (`L2, C=1.0, lbfgs`)** | 0.8200 | 0.8431 | 0.8113 | 0.8269 | 0.8876 | 0.9034 | **0.4238** | **0.1362** |
+| **GridSearch Best (`L2, C=0.001, liblinear`)** | 0.8200 | 0.8431 | 0.8113 | 0.8269 | **0.8924** | **0.9094** | 0.6576 | 0.2323 |
 
-# 2. 預測示例：不同條件下的成功機率
-print("\n2. 預測示例:")
-print("-" * 60)
+觀察上表可得一個在實務中極易被忽略的重要現象：
+1. `GridSearchCV` 以 `roc_auc` 選出的最佳參數為 **`C=0.001, penalty='l2'`**，在測試集上的 ROC-AUC 確實微升至 **0.8924**（+0.0048）、PR-AUC 升至 **0.9094**，且 Accuracy 維持 **0.8200**。
+2. 然而在如此強的 L2 懲罰下，五個權重被壓縮至 `0.029–0.069`（不到原係數的 6%），所有樣本的預測機率都被過度壓向 `0.50` 附近，導致 **Test Log Loss 由 0.4238 大幅惡化至 0.6576**（幾乎接近隨機猜測的 0.6931），**Brier Score 也從 0.1362 惡化至 0.2323**！
+3. **工程選型建議**：若僅需依機率做「排序排名」（例如篩選前 20% 最高成功機率配方），`C=0.001` 表現極佳；但若化工系統需要**真實可信的機率數值**以執行成本導向閾值決策或風險量化，則應選用機率校準優良的 **`C=1.0` 基礎模型**（或將 `GridSearchCV` 的評分標準改設為 `scoring='neg_log_loss'` ）。
 
-# 創建幾個測試案例
-test_cases = pd.DataFrame({
-    'temperature': [180, 200, 220],
-    'pressure': [10, 15, 20],
-    'catalyst_concentration': [0.03, 0.055, 0.08],
-    'reactant_ratio': [1.5, 2.0, 2.5],
-    'reaction_time': [4, 6, 8]
-})
+### 6.11 決策閾值最佳化與化工誤判成本分析
 
-test_cases_scaled = scaler.transform(test_cases)
-predictions = model.predict(test_cases_scaled)
-probabilities = model.predict_proba(test_cases_scaled)[:, 1]
+延續機率校準優良的基礎模型 (`C=1.0`)，我們設定典型不對稱化工決策成本：**假陽性成本 `FP_COST = 100`**（無效投料之原料與能耗損失）、**假陰性成本 `FN_COST = 500`**（錯失高產值合格批次之機會損失），掃描決策閾值 $\tau \in [0.05, 0.95]$ 。
 
-print("\n測試案例預測結果:")
-for i in range(len(test_cases)):
-    print(f"\n案例 {i+1}:")
-    print(f"  條件: T={test_cases.iloc[i, 0]:.1f}°C, "
-          f"P={test_cases.iloc[i, 1]:.1f}bar, "
-          f"C={test_cases.iloc[i, 2]:.3f}mol/L")
-    print(f"  預測: {'成功' if predictions[i]==1 else '失敗'} "
-          f"(成功機率: {probabilities[i]:.2%})")
+#### 圖 8：Precision / Recall / F1 與成本導向決策閾值分析
 
-# 3. 決策邊界分析
-print("\n3. 決策邊界分析:")
-print("-" * 60)
-print(f"決策閾值: 0.5")
-print(f"當 P(success) > 0.5 時，預測為成功")
-print(f"當 P(success) ≤ 0.5 時，預測為失敗")
-```
+![決策閾值與誤判成本最佳化圖](outputs/P3_Unit12_Logistic_Regression/figs/threshold_analysis.png)
 
-### 6.10 超參數調整
+**三種操作閾值策略實測對照**：
 
-```python
-from sklearn.model_selection import GridSearchCV
+| 策略 | 決策閾值 $\tau$ | Accuracy | Precision | Recall | F1-Score | FP | FN | 總誤判成本 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **預設閾值** | 0.50 | 0.8200 | 0.8431 | 0.8113 | 0.8269 | 8 | 10 | 5,800 |
+| **最高 F1 閾值** | **0.41** | 0.8200 | 0.7966 | 0.8868 | **0.8393** | 12 | 6 | 4,200 (-27.6%) |
+| **最低總成本閾值** | **0.20** | 0.7000 | 0.6420 | **0.9811** | 0.7761 | 29 | 1 | **3,400 (-41.4%)** |
 
-print("\n" + "="*60)
-print("超參數調整 (Grid Search)")
-print("="*60)
+**實務意義**：當漏報（FN）代價是誤報（FP）的 5 倍時，將決策閾值從預設 `0.50` 下調至 **`0.20`**，可將假陰性由 10 件大幅降至僅 **1 件**（Recall 高達 **98.11%**），總誤判成本由 5,800 降至 **3,400**（**節省 41.4%**）。若希望在不犧牲過多精確率的前提下取得均衡折衷，**$\tau = 0.41$** 則同時將 F1-Score 提升至 **0.8393** 並節省 **27.6%** 成本。
 
-# 定義參數網格
-param_grid = {
-    'C': [0.001, 0.01, 0.1, 1, 10, 100],
-    'penalty': ['l1', 'l2'],
-    'solver': ['liblinear']  # liblinear 支援 l1 和 l2
-}
+### 6.12 實作產物總覽
 
-# 創建 Grid Search
-grid_search = GridSearchCV(
-    LogisticRegression(max_iter=1000, random_state=42),
-    param_grid,
-    cv=5,                    # 5-fold 交叉驗證
-    scoring='roc_auc',       # 使用 AUC 作為評估指標
-    n_jobs=-1,               # 使用所有 CPU
-    verbose=1
-)
+執行 [`Unit12_Logistic_Regression.ipynb`](Unit12_Logistic_Regression.ipynb) 後，於 `outputs/P3_Unit12_Logistic_Regression/` 自動輸出以下完整產物：
 
-# 執行 Grid Search
-grid_search.fit(X_train_scaled, y_train)
-
-# 最佳參數
-print(f"\n最佳參數: {grid_search.best_params_}")
-print(f"最佳交叉驗證 AUC: {grid_search.best_score_:.4f}")
-
-# 使用最佳模型評估
-best_model = grid_search.best_estimator_
-y_test_pred_best = best_model.predict(X_test_scaled)
-y_test_proba_best = best_model.predict_proba(X_test_scaled)[:, 1]
-
-test_accuracy_best = accuracy_score(y_test, y_test_pred_best)
-test_auc_best = roc_auc_score(y_test, y_test_proba_best)
-
-print(f"\n最佳模型在測試集上的表現:")
-print(f"準確率: {test_accuracy_best:.4f}")
-print(f"AUC: {test_auc_best:.4f}")
-
-# 比較不同 C 值的影響
-print("\n" + "-"*60)
-print("不同 C 值對模型的影響:")
-print("-"*60)
-
-cv_results = pd.DataFrame(grid_search.cv_results_)
-c_comparison = cv_results.groupby('param_C')['mean_test_score'].max()
-print(c_comparison)
-
-# 繪製 C 值對 AUC 的影響
-plt.figure(figsize=(10, 6))
-for penalty in ['l1', 'l2']:
-    mask = cv_results['param_penalty'] == penalty
-    plt.plot(cv_results[mask]['param_C'], 
-             cv_results[mask]['mean_test_score'],
-             marker='o', label=f'Penalty: {penalty}')
-
-plt.xscale('log')
-plt.xlabel('C (Regularization Strength)')
-plt.ylabel('Mean Cross-Validation AUC')
-plt.title('Hyperparameter Tuning: C vs AUC')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig('logistic_regression_hyperparameter_tuning.png', 
-            dpi=300, bbox_inches='tight')
-plt.show()
-```
-
-**執行結果**：
-
-```
-Fitting 5 folds for each of 12 candidates, totalling 60 fits
-============================================================
-超參數調整結果
-============================================================
-最佳參數: {'C': 0.001, 'penalty': 'l2', 'solver': 'liblinear'}
-最佳交叉驗證 AUC: 0.8755
-
-最佳模型在測試集上的表現:
-準確率: 0.8200
-AUC: 0.8924
-```
-
-**超參數調整分析**：
-
-1. **最佳參數組合**：
-   - **C = 0.001**：非常強的正則化
-   - **penalty = 'l2'**：L2 正則化（Ridge）
-   - **solver = 'liblinear'**：適合小型資料集的優化器
-
-2. **正則化強度的影響**：
-   - C = 0.001 是測試範圍中最小的值，說明模型需要較強的正則化
-   - 強正則化可以防止過擬合，提高泛化能力
-   - 這與我們的資料量（500樣本，5特徵）相符
-
-3. **性能提升**：
-   - 最佳模型 AUC：0.8924（相比原始模型的 0.8876，提升約 0.5%）
-   - 準確率維持在 82%（與原始模型相同）
-   - 提升幅度較小，說明原始參數已經相當不錯
-
-4. **L1 vs L2 正則化**：
-   - 最佳模型選擇 L2 而非 L1
-   - L2 正則化會縮小權重但不會完全歸零，保留所有特徵
-   - 適合本案例，因為所有特徵都對預測有貢獻
-
-5. **不同 C 值的表現**（從圖表可見）：
-   - C 太小（過強正則化）：可能導致欠擬合
-   - C 太大（過弱正則化）：可能導致過擬合
-   - C = 0.001 在本案例中達到最佳平衡
-
-**實務建議**：
-- 對於小型資料集，建議使用較強的正則化（小 C 值）
-- 如果需要特徵選擇，可嘗試 L1 正則化（penalty='l1'）
-- 大型資料集可考慮使用 'sag' 或 'saga' solver 提高計算效率
+| 類別 | 檔案相對路徑 | 說明 |
+| :--- | :--- | :--- |
+| **視覺化圖表** | `figs/feature_distributions.png` | 5 特徵類別直方圖與修正後之類別平衡圓餅圖 |
+| **視覺化圖表** | `figs/correlation_heatmap.png` | 皮爾森特徵相關係數熱圖 |
+| **視覺化圖表** | `figs/confusion_matrix.png` | 原始計數與列標準化混淆矩陣雙圖 |
+| **視覺化圖表** | `figs/roc_curve.png` | ROC 曲線與 Youden's J 最佳操作點 |
+| **視覺化圖表** | `figs/probability_distribution.png` | 測試集正負類預測機率雙峰分佈圖 |
+| **視覺化圖表** | `figs/feature_importance.png` | 標準化權重係數與勝算比 (OR) 長條圖 |
+| **視覺化圖表** | `figs/hyperparameter_tuning.png` | C 值 vs CV ROC-AUC 與 L1/L2 正則化權重路徑雙圖 |
+| **視覺化圖表** | `figs/threshold_analysis.png` | Precision/Recall/F1 與不對稱成本閾值最佳化雙圖 |
+| **訓練模型** | `models/logistic_regression_baseline.pkl`, `logistic_regression_best.pkl`, `scaler.pkl` | 基礎模型、GridSearch 模型與標準化器 |
+| **量化報表** | `model_comparison.csv`, `feature_coefficients.csv`, `threshold_analysis.csv`, `lr_summary.json` | 完整評估指標、係數表、閾值掃描表與互動網頁 JSON |
 
 ---
 
@@ -1354,245 +654,87 @@ AUC: 0.8924
 
 ### 7.1 優勢
 
-1. **可解釋性強**
-   - 係數直接反映特徵對結果的影響
-   - 適合需要解釋模型決策的場景
-
-2. **計算效率高**
-   - 訓練和預測速度快
-   - 適合大規模資料集
-
-3. **機率輸出**
-   - 提供預測的置信度
-   - 可根據業務需求調整決策閾值
-
-4. **正則化支援**
-   - L1 正則化可進行特徵選擇
-   - L2 正則化防止過擬合
-
-5. **多元分類擴展**
-   - 可透過 One-vs-Rest 或 Multinomial 處理多分類問題
-
-6. **理論基礎完善**
-   - 基於最大似然估計
-   - 統計推論完整
+1. **高度可解釋性**：標準化權重與勝算比 ( $\mathrm{OR}_j = e^{w_j}$ ) 可直接量化每個化工變數對反應成功率的邊際影響。
+2. **計算與收斂高效**：嚴格凸目標函數保證全域最佳解，本案例僅 6 次迭代即收斂，極適合即時線上軟感測器 (Soft Sensor) 部署。
+3. **自然機率輸出**：輸出的條件機率可直接搭配不對稱成本矩陣調整決策閾值，並劃出需人工複檢之灰色地帶。
+4. **彈性正則化支援**：L1 支援高維感測器變數篩選，L2 有效抑止共線性與過擬合。
+5. **理論基礎完備**：直接連結最大似然估計與廣義線性模型 (GLM)，可進行信賴區間與顯著性檢定。
 
 ### 7.2 限制
 
-1. **線性決策邊界**
-   - 只能處理線性可分或近似線性可分的問題
-   - 對於複雜非線性關係效果有限
-   - 解決方案：特徵工程（多項式特徵、交互項）
+1. **線性決策邊界限制**：在原始特徵空間僅能劃出超平面邊界，面對環狀、XOR 或複雜非線性反應曲面時擬合能力不足（可藉多項式與交互項特徵工程改善）。
+2. **對極端異常值敏感**：未清理的感測器漂移或離群值可能明顯拉偏權重與截距。
+3. **多重共線性影響係數解讀**：若兩個製程變數高度共線（如相鄰塔板溫度），個別係數符號與量級可能變得不穩定（需搭配 L2 正則化或主成分分析）。
+4. **類別極度不平衡時偏向多數類**：需搭配 `class_weight='balanced'` 、調整決策閾值或改以 PR-AUC 評估。
 
-2. **對異常值敏感**
-   - 極端值可能影響模型權重
-   - 解決方案：資料清洗、特徵標準化
+### 7.3 適用場景與模型選擇指南
 
-3. **特徵獨立性假設**
-   - 嚴重的多重共線性會影響係數解釋
-   - 解決方案：使用正則化、移除高度相關特徵
-
-4. **類別不平衡問題**
-   - 偏向多數類
-   - 解決方案：class_weight='balanced'、重採樣
-
-5. **需要充足樣本**
-   - 特徵數量多時需要足夠的訓練樣本
-   - 經驗法則：樣本數 > 10 × 特徵數
-
-### 7.3 適用場景
-
-**建議使用邏輯迴歸的情況**：
-- 需要模型可解釋性
-- 資料呈現線性可分趨勢
-- 需要機率輸出
-- 訓練資料有限但質量高
-- 需要快速部署和預測
-
-**考慮其他模型的情況**：
-- 資料有複雜的非線性關係
-- 特徵間存在複雜交互作用
-- 對預測準確度要求極高
-- 可接受較低的可解釋性
+| 情境 | 是否優先使用邏輯迴歸 | 建議策略 |
+| :--- | :---: | :--- |
+| 需要明確製程參數解釋與法規審查 | **強烈建議** | 作為基準模型並報告標準化係數與勝算比 |
+| 資料量適中、特徵近似線性可分 | **強烈建議** | 搭配標準化與 L2 正則化 (`C=1.0`) |
+| 需依成本動態調整警報門檻 | **強烈建議** | 以 `neg_log_loss` 校準機率後再尋優閾值 |
+| 存在強烈非線性交互作用（如反應失控區） | 作為基準對照 | 改採多項式邏輯迴歸、RBF-SVM 或梯度提升樹 |
 
 ---
 
-## 8. 實務建議
+## 8. 化工實務技巧
 
-### 8.1 特徵工程技巧
+### 8.1 特徵工程擴展非線性能力
 
 ```python
-# 1. 多項式特徵
 from sklearn.preprocessing import PolynomialFeatures
 
+# 1. 加入二次項與交互項（捕捉最佳操作溫度峰值或溫壓耦合效應）
 poly = PolynomialFeatures(degree=2, include_bias=False)
-X_poly = poly.fit_transform(X)
+X_poly = poly.fit_transform(X_train_scaled)
 
-# 2. 交互項
+# 2. 領域知識衍生特徵（例如反應動力學無因次組合或對數濃度）
 X['temp_pressure'] = X['temperature'] * X['pressure']
-X['catalyst_ratio'] = X['catalyst_concentration'] * X['reactant_ratio']
-
-# 3. 對數轉換（處理偏態分佈）
 X['log_catalyst'] = np.log(X['catalyst_concentration'] + 1e-8)
-
-# 4. 二值化特徵
-X['high_temp'] = (X['temperature'] > 200).astype(int)
 ```
 
-### 8.2 模型診斷
+### 8.2 模型收斂與校準診斷
 
-```python
-# 1. 檢查收斂性
-if model.n_iter_[0] == model.max_iter:
-    print("警告：模型未收斂，建議增加 max_iter")
-
-# 2. 檢查特徵重要性
-importances = np.abs(model.coef_[0])
-feature_importance = pd.DataFrame({
-    'feature': X.columns,
-    'importance': importances
-}).sort_values('importance', ascending=False)
-print(feature_importance)
-
-# 3. 檢查預測機率分佈
-# 良好的模型應該有較分散的機率分佈
-plt.hist(y_proba, bins=50)
-plt.xlabel('Predicted Probability')
-plt.ylabel('Frequency')
-plt.show()
-```
-
-### 8.3 閾值調整策略
-
-```python
-# 根據業務需求調整決策閾值
-from sklearn.metrics import precision_recall_curve
-
-# 計算不同閾值下的精確率和召回率
-precisions, recalls, thresholds = precision_recall_curve(y_test, y_test_proba)
-
-# 繪製 Precision-Recall 曲線
-plt.figure(figsize=(10, 6))
-plt.plot(thresholds, precisions[:-1], label='Precision')
-plt.plot(thresholds, recalls[:-1], label='Recall')
-plt.xlabel('Threshold')
-plt.ylabel('Score')
-plt.title('Precision and Recall vs Threshold')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.show()
-
-# 根據成本選擇閾值
-# 例如：假陽性成本 = 100, 假陰性成本 = 500
-def find_optimal_threshold(y_true, y_proba, fp_cost, fn_cost):
-    thresholds = np.linspace(0, 1, 100)
-    costs = []
-    
-    for threshold in thresholds:
-        y_pred = (y_proba >= threshold).astype(int)
-        fp = np.sum((y_pred == 1) & (y_true == 0))
-        fn = np.sum((y_pred == 0) & (y_true == 1))
-        total_cost = fp * fp_cost + fn * fn_cost
-        costs.append(total_cost)
-    
-    optimal_idx = np.argmin(costs)
-    return thresholds[optimal_idx]
-
-optimal_threshold = find_optimal_threshold(y_test, y_test_proba, 
-                                           fp_cost=100, fn_cost=500)
-print(f"最佳閾值: {optimal_threshold:.3f}")
-```
+1. **確認收斂**：檢查 `model.n_iter_[0] < model.max_iter` ；若未收斂，先確認是否漏做 `StandardScaler` 。
+2. **同時監控 ROC-AUC 與 Log Loss**：如第 6.10 節實證所示，單看 ROC-AUC 可能誤選過度正則化（如 `C=0.001` ）而損害機率校準；建議同時檢查 Log Loss 與 Brier Score。
+3. **邊界樣本人工複檢**：對預測機率落在 $[0.40, 0.60]$ 的批次啟動實驗室取樣覆核，兼顧自動化效率與製程安全。
 
 ---
 
 ## 9. 總結
 
-本節課我們深入學習了**邏輯迴歸 (Logistic Regression)**：
+本單元系統性地學習了**邏輯迴歸 (Logistic Regression)** 的數學理論與化工實務流程：
 
 ### 核心概念回顧
 
-1. **模型本質**：
-   - 雖然名為「迴歸」，實際是分類模型
-   - 透過 Sigmoid 函數將線性輸出轉換為機率
-
-2. **數學原理**：
-   - Sigmoid 函數：$\sigma(z) = \frac{1}{1 + e^{-z}}$ 
-   - 對數損失函數基於最大似然估計
-   - 梯度計算簡潔高效
-
-3. **sklearn 實現**：
-   - `LogisticRegression` 類提供完整功能
-   - 支援多種正則化和優化演算法
-   - 豐富的參數可調
-
-4. **化工應用**：
-   - 產品品質分類
-   - 反應成功預測
-   - 設備異常檢測
-   - 批次質量預測
-
-5. **實務技巧**：
-   - 特徵標準化很重要
-   - 可透過特徵工程增強非線性能力
-   - 超參數調整可提升性能
-   - 根據業務需求調整決策閾值
-
-### 實驗案例總結
-
-在化學反應成功預測案例中，我們獲得了以下關鍵發現：
-
-**數據特性**：
-- 500 個樣本，5 個特徵，類別平衡（成功 53%，失敗 47%）
-- 特徵間相關性低，有利於模型訓練
-
-**模型性能**：
-- ✅ 測試集準確率：**82%**
-- ✅ 測試集 AUC：**0.8876**（優秀水準）
-- ✅ 精確率/召回率：均衡表現（80-84%）
-- ✅ 6 次迭代即收斂，訓練高效
-
-**特徵重要性**（標準化後係數）：
-1. Temperature (1.20) - 最關鍵因素
-2. Pressure (1.17) - 次要關鍵因素
-3. Catalyst_concentration (0.94) - 重要因素
-4. Reactant_ratio (0.53) - 中等影響
-5. Reaction_time (0.48) - 較小影響
-
-**超參數優化**：
-- 最佳組合：C=0.001, penalty='l2'
-- 較強正則化防止過擬合
-- AUC 提升至 0.8924
-
-**化工意義**：
-- 模型可有效預測反應成功機率
-- 提供定量的參數影響分析
-- 可用於實驗條件優化和成本節約
-
-### 關鍵要點
-
-✅ **優勢**：可解釋性強、計算效率高、機率輸出  
-⚠️ **限制**：線性決策邊界、對異常值敏感  
-🎯 **適用**：線性可分問題、需要可解釋性、快速部署
+1. **模型本質**：以線性對數勝算比 $z = \mathbf{w}^T \mathbf{x} + b$ 搭配 Sigmoid 函數 $\sigma(z) = \frac{1}{1 + e^{-z}}$ 輸出合法機率值，構成線性決策邊界。
+2. **理論基礎**：最小化二元交叉熵（對數損失）等價於最大似然估計 (MLE)，具備嚴格凸性與簡潔梯度。
+3. **實作案例成果（化學反應成功預測）**：
+   - 500 筆平衡批次資料（成功 53.0% / 失敗 47.0%），特徵間無共線性（ $|r| \leq 0.10$ ）。
+   - 基礎模型 (`L2, C=1.0, lbfgs`) 僅 6 次迭代即收斂，測試集達 **Accuracy = 82.00%**、**ROC-AUC = 0.8876**、**PR-AUC = 0.9034**、**Log Loss = 0.4238**、**Brier Score = 0.1362**。
+   - 關鍵操作因子依序為：**溫度 ($w=1.1977$, $\mathrm{OR}=3.31\times$ ) > 壓力 ($w=1.1721$, $\mathrm{OR}=3.23\times$ ) > 催化劑濃度 ($w=0.9355$, $\mathrm{OR}=2.55\times$ ) > 反應物比例 ($w=0.5325$, $\mathrm{OR}=1.70\times$ ) > 反應時間 ($w=0.4799$, $\mathrm{OR}=1.62\times$ )**。
+   - 5-Fold `GridSearchCV` 揭示排序指標與校準指標之差異： `C=0.001` 雖使 Test ROC-AUC 微升至 **0.8924**，但 Test Log Loss 惡化至 **0.6576**，實務上需依「排名」或「機率決策」目標選擇 `C` 值。
+   - 依不對稱成本（FP=100, FN=500）將決策閾值由 `0.50` 下調至 **`0.20`**，可將總誤判成本由 5,800 降至 **3,400（節省 41.4%）**；均衡 F1 最佳閾值則為 **`0.41`**（F1 = **0.8393**）。
 
 ### 下一步學習
 
-完成邏輯迴歸的學習後，建議繼續學習：
-
-- **Unit12_Support_Vector_Classification**：處理非線性分類問題
-- **Unit12_Decision_Tree_Classifier**：處理複雜決策規則
-- **Unit12_Random_Forest_Classifier**：提升分類準確度
+完成邏輯迴歸後，建議進一步探索非線性與集成式分類模型以進行效能對照：
+- **Unit12_Support_Vector_Classification**：利用核函數 (RBF Kernel) 處理非線性邊界
+- **Unit12_Decision_Tree_Classifier**：建立直觀的階層式製程規則
+- **Unit12_Gaussian_Naive_Bayes**：探索生成式機率分類器
+- **Unit12_Gradient_Boosting_Classifier**：透過梯度提升樹極大化複雜製程之分類準確度
 
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit12 Logistic Regression 邏輯迴歸
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-11-23
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。
 
 ---
-

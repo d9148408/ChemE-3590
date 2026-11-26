@@ -38,7 +38,7 @@
 
 許多分類模型實際上是回歸模型的延伸，其核心思想是：
 
-1. **先預測機率**：使用回歸模型預測樣本屬於某類別的機率值（0到1之間）
+1. **先計算連續分數並轉換為機率**：先透過線性組合或回歸模型計算連續分數，再經由激活函數轉換為樣本屬於某類別的機率值（0 到 1 之間）
 2. **再進行決策**：根據機率值與閾值比較，決定最終類別
 
 數學上，分類可以視為：
@@ -47,11 +47,11 @@ $$
 P(y=1|\mathbf{x}) = f(\mathbf{x})
 $$
 
-其中 $f(\mathbf{x})$ 是將特徵 $\mathbf{x}$ 映射到 [0,1] 區間的函數。
+其中 $f(\mathbf{x})$ 是將特徵 $\mathbf{x}$ 映射到 $[0, 1]$ 區間的函數。
 
 **關鍵轉換：激活函數 (Activation Function)**
 
-為了將回歸輸出轉換為機率，需要使用激活函數：
+為了將連續回歸輸出轉換為機率，需要使用激活函數：
 
 - **Sigmoid 函數** (邏輯函數)：
 
@@ -64,10 +64,10 @@ $$
 - **Softmax 函數**：
 
 $$
-\text{softmax}(z_i) = \frac{e^{z_i}}{\sum_{j=1}^{K} e^{z_j}}
+\mathrm{softmax}(z_i) = \frac{e^{z_i}}{\sum_{j=1}^{K} e^{z_j}}, \quad i = 1, 2, \ldots, K
 $$
 
-將多個輸出轉換為機率分佈，適用於多元分類。
+將 $K$ 個類別的連續分數轉換為總和為 1 的機率分佈（ $\sum_{i=1}^{K} \mathrm{softmax}(z_i) = 1$ ），適用於多元分類。
 
 ### 1.3 分類模型的優點
 
@@ -100,8 +100,8 @@ $$
 | **學習類型** | 監督式學習 (Supervised) | 非監督式學習 (Unsupervised) |
 | **是否需要標籤** | ✅ **需要**：每筆訓練資料必須有已知類別標籤 | ❌ **不需要**：資料完全沒有標籤 |
 | **學習目標** | 學習已知類別的決策邊界 | 自動發現資料中的自然分組結構 |
-| **輸出結果** | 預測新樣本屬於**哪個已知類別** | 將資料劃分為若干**群組編號**（無意義的 0、1、2…）|
-| **典型演算法** | 邏輯迴歸、SVC、決策樹、GradientBoosting | K-Means、DBSCAN、階層式分群 |
+| **輸出結果** | 預測新樣本屬於**哪個已知類別** | 將資料劃分為若干**群組編號**（無意義的 0、1、2…） |
+| **典型演算法** | 邏輯迴歸、SVC、決策樹、Gradient Boosting | K-Means、DBSCAN、階層式分群 |
 | **評估方式** | 對照真實標籤計算準確率、F1 等 | 輪廓係數 (Silhouette Score)、Davies-Bouldin 指數 |
 
 > **一句話記憶**：分類是「老師改作業」（有答案可對照），分群是「自己整理書桌」（自行歸納相似的物品）。
@@ -135,7 +135,7 @@ fault_type = model.predict(X_new)
 from sklearn.cluster import KMeans
 import numpy as np
 
-# 只用正常運行資料訓練
+# 只用正常運行資料訓練（實務上因 KMeans 基於歐氏距離，建議先進行特徵標準化）
 kmeans = KMeans(n_clusters=3, random_state=42)
 kmeans.fit(X_normal)
 
@@ -187,18 +187,21 @@ $$
 P(y=1|\mathbf{x}) = \frac{1}{1 + e^{-(\mathbf{w}^T \mathbf{x} + b)}}
 $$
 
-訓練目標是最小化**對數損失 (Log Loss)**：
+訓練目標是最小化**對數損失 (Log Loss / Binary Cross-Entropy)**：
 
 $$
-L(\mathbf{w}) = -\frac{1}{m} \sum_{i=1}^{m} [y_i \log(\hat{p}_i) + (1-y_i) \log(1-\hat{p}_i)]
+L(\mathbf{w}, b) = -\frac{1}{m} \sum_{i=1}^{m} \left[ y_i \ln(\hat{p}_i) + (1-y_i) \ln(1-\hat{p}_i) \right]
 $$
+
+其中 $m$ 為樣本總數， $\hat{p}_i = P(y_i = 1 \mid \mathbf{x}_i)$ 為模型預測第 $i$ 筆樣本屬於正類的機率（實作上 `sklearn` 預設會額外加入正則化懲罰項以避免過擬合）。
 
 **主要參數**：
-- `penalty`: 正則化類型 ('l1', 'l2', 'elasticnet', None)
+- `penalty`: 正則化類型 (`'l1'`, `'l2'`, `'elasticnet'`, `None`，須與 `solver` 相容)
 - `C`: 正則化強度的倒數（越小正則化越強）
-- `solver`: 優化演算法 ('lbfgs', 'liblinear', 'newton-cg', 'sag', 'saga')
-- `multi_class`: 多元分類策略 ('ovr', 'multinomial')
-- `class_weight`: 類別權重 ('balanced' 或自定義字典)
+- `solver`: 優化演算法 (`'lbfgs'`, `'liblinear'`, `'newton-cg'`, `'sag'`, `'saga'`)
+- `max_iter`: 最佳化迭代次數上限（預設 100，若未收斂可調大）
+- `class_weight`: 類別權重 (`'balanced'` 或自訂字典)
+- *註*：舊版中的 `multi_class` 參數自 scikit-learn 1.5 起已棄用；新版對多元分類預設自動採用 Multinomial（交叉熵）策略，若需 One-vs-Rest 策略建議搭配 `OneVsRestClassifier(LogisticRegression())`。
 
 **適用場景**：
 - 二元或多元分類問題
@@ -217,28 +220,35 @@ $$
 
 **數學原理**：
 
-目標是找到最大間隔超平面：
+在二元 SVC 推導中，類別標籤記為 $y_i \in \{-1, +1\}$ 。在線性可分的**硬間隔 (Hard Margin)** 情況下，目標是找到最大間隔超平面：
 
 $$
 \max_{\mathbf{w}, b} \frac{2}{\|\mathbf{w}\|} \quad \text{subject to} \quad y_i(\mathbf{w}^T \mathbf{x}_i + b) \geq 1
 $$
 
-對於非線性問題，透過核函數映射到高維空間：
+實務資料通常存在重疊或雜訊，因此 `SVC` 採用**軟間隔 (Soft Margin)**，引入鬆弛變數 $\xi_i \geq 0$ 與懲罰參數 $C$ ，求解以下最佳化問題：
+
+$$
+\min_{\mathbf{w}, b, \boldsymbol{\xi}} \frac{1}{2}\|\mathbf{w}\|^2 + C \sum_{i=1}^{m} \xi_i \quad \text{subject to} \quad y_i(\mathbf{w}^T \mathbf{x}_i + b) \geq 1 - \xi_i, \quad \xi_i \geq 0
+$$
+
+對於非線性問題，透過核函數隱式映射到高維特徵空間：
 
 $$
 K(\mathbf{x}_i, \mathbf{x}_j) = \phi(\mathbf{x}_i)^T \phi(\mathbf{x}_j)
 $$
 
 **主要參數**：
-- `C`: 懲罰參數（控制誤分類的容忍度）
-- `kernel`: 核函數類型 ('linear', 'poly', 'rbf', 'sigmoid')
-- `gamma`: RBF、poly、sigmoid 核的係數 ('scale', 'auto' 或數值)
+- `C`: 懲罰參數（控制對誤分類與間隔違規的容忍度；越大越嚴格）
+- `kernel`: 核函數類型 (`'linear'`, `'poly'`, `'rbf'`, `'sigmoid'`)
+- `gamma`: RBF、poly、sigmoid 核的係數 (`'scale'`, `'auto'` 或數值)
 - `degree`: 多項式核的次數
-- `class_weight`: 類別權重
+- `probability`: 是否啟用機率估計（預設 `False`；設為 `True` 才可呼叫 `predict_proba()`，會增加訓練計算時間）
+- `class_weight`: 類別權重 (`'balanced'` 或自訂字典)
 
 **適用場景**：
 - 高維度特徵空間
-- 樣本數量中等（大數據集計算成本高）
+- 樣本數量小到中等（大數據集計算成本高）
 - 需要處理非線性邊界
 - 對異常值有一定容忍度
 
@@ -256,19 +266,19 @@ $$
 **基尼不純度 (Gini Impurity)**：
 
 $$
-\text{Gini} = 1 - \sum_{i=1}^{K} p_i^2
+\mathrm{Gini} = 1 - \sum_{i=1}^{K} p_i^2
 $$
 
-**信息熵 (Entropy)**：
+**資訊熵 (Entropy)**：
 
 $$
-\text{Entropy} = -\sum_{i=1}^{K} p_i \log_2(p_i)
+\mathrm{Entropy} = -\sum_{i=1}^{K} p_i \log_2(p_i)
 $$
 
-其中 $p_i$ 是類別 $i$ 的比例。
+其中 $p_i$ 是節點中類別 $i$ 的樣本比例。
 
 **主要參數**：
-- `criterion`: 分割準則 ('gini', 'entropy')
+- `criterion`: 分割準則 (`'gini'`, `'entropy'`, `'log_loss'`)
 - `max_depth`: 樹的最大深度
 - `min_samples_split`: 分割節點所需的最小樣本數
 - `min_samples_leaf`: 葉節點所需的最小樣本數
@@ -276,12 +286,10 @@ $$
 - `class_weight`: 類別權重
 
 **適用場景**：
-- 需要模型可解釋性（可視化決策路徑）
-- 特徵包含類別變數
+- 需要模型可解釋性（視覺化決策路徑）
+- 特徵包含經數值編碼後的混合型變數（註：sklearn 的 CART 實作不原生接受字串型類別特徵，仍須先編碼）
 - 資料有非線性關係
 - 不需要特徵標準化
-
----
 
 ### 2.4 梯度提升分類 (Gradient Boosting Classifier)
 
@@ -294,22 +302,23 @@ $$
 
 **數學原理**：
 
-模型以加性形式建構：
+模型以加性形式依序建構對數勝算（log-odds）函數：
 
 $$
-F_m(\mathbf{x}) = F_{m-1}(\mathbf{x}) + \gamma_m h_m(\mathbf{x})
+F_m(\mathbf{x}) = F_{m-1}(\mathbf{x}) + \eta \, h_m(\mathbf{x})
 $$
 
-其中 $h_m(\mathbf{x})$ 是第 $m$ 棵樹， $\gamma_m$ 是學習率。
+其中 $h_m(\mathbf{x})$ 是第 $m$ 棵擬合損失函數負梯度的決策樹（已包含各葉節點最佳輸出值）， $\eta$ 是學習率（`learning_rate`）。累積 $M$ 棵樹後，再透過 Sigmoid（二元分類）或 Softmax（多元分類）將 $F_M(\mathbf{x})$ 轉換為類別機率。
 
 **主要參數**：
 - `n_estimators`: 提升迭代次數（樹的數量）
 - `learning_rate`: 學習率（縮減每棵樹的貢獻）
-- `max_depth`: 每棵樹的最大深度（通常較淺，3-5）
+- `max_depth`: 每棵樹的最大深度（預設 3，通常較淺如 3–5）
 - `min_samples_split`: 分割節點所需的最小樣本數
 - `min_samples_leaf`: 葉節點所需的最小樣本數
-- `subsample`: 訓練每棵樹的樣本子集比例
-- `loss`: 損失函數 ('log_loss', 'exponential')
+- `subsample`: 訓練每棵樹的樣本子集比例（小於 1.0 時為隨機梯度提升）
+- `loss`: 損失函數 (`'log_loss'`, `'exponential'`；其中 `'exponential'` 僅支援二元分類)
+- *註*：`GradientBoostingClassifier` 不支援 `class_weight` 參數，處理類別不平衡時應於 `fit()` 傳入 `sample_weight`。
 
 **適用場景**：
 - 追求最高預測準確度
@@ -318,18 +327,18 @@ $$
 - 有足夠的計算資源和時間
 
 **注意事項**：
-- 訓練時間較長
-- 容易過擬合（需謹慎調參）
-- 對異常值較敏感
+- 訓練時間較長（序列訓練無法跨樹平行化）
+- 容易過擬合（需謹慎調參，可搭配早停 `n_iter_no_change`）
+- 對標籤雜訊與極端異常值較敏感
 
-### 2.5 貝氏分類器 (Gaussian Naive Bayes)
+### 2.5 高斯樸素貝氏分類器 (Gaussian Naive Bayes)
 
 **模型**：`sklearn.naive_bayes.GaussianNB`
 
 **核心概念**：
-- 基於**貝氏定理 (Bayes' Theorem)** 
+- 基於**貝氏定理 (Bayes' Theorem)**
 - 假設特徵之間**條件獨立**（Naive 假設）
-- 假設特徵服從**高斯分佈**
+- 假設連續特徵在各類別下服從**高斯分佈**
 
 **數學原理**：
 
@@ -339,17 +348,19 @@ $$
 P(y|\mathbf{x}) = \frac{P(\mathbf{x}|y) P(y)}{P(\mathbf{x})}
 $$
 
-在獨立性假設下：
+在條件獨立性假設下（設共有 $n$ 個特徵）：
 
 $$
 P(\mathbf{x}|y) = \prod_{i=1}^{n} P(x_i|y)
 $$
 
-對於高斯分佈：
+對於高斯分佈假設：
 
 $$
 P(x_i|y) = \frac{1}{\sqrt{2\pi\sigma_{y,i}^2}} \exp\left(-\frac{(x_i - \mu_{y,i})^2}{2\sigma_{y,i}^2}\right)
 $$
+
+其中 $\mu_{y,i}$ 與 $\sigma_{y,i}^2$ 分別為類別 $y$ 中第 $i$ 個特徵的樣本平均值與變異數。
 
 **主要參數**：
 - `priors`: 各類別的先驗機率
@@ -357,10 +368,10 @@ $$
 
 **適用場景**：
 - 訓練資料較少
-- 需要快速訓練和預測
-- 特徵相對獨立
+- 需要極快速訓練和即時預測（基線模型）
+- 連續型數值特徵且彼此相對獨立（如感測器量測值、物化性質）
 - 多元分類問題
-- 文字分類、垃圾郵件過濾
+- *註*：若為文字分類、垃圾郵件過濾等離散詞頻／二元計數特徵，則應選用 `MultinomialNB` 或 `BernoulliNB`。
 
 **優點**：
 - 訓練和預測速度極快
@@ -368,18 +379,18 @@ $$
 - 可直接輸出各類別的機率估計，提供分類信心度
 
 **限制**：
-- 特徵獨立假設在實務中常不成立
-- 特徵分佈假設可能不符實際
+- 特徵獨立假設在實務中常不成立（高度相關特徵會使機率估計過於極端）
+- 特徵服從高斯分佈的假設可能不符實際
 
 ### 2.6 模型比較總結
 
 | 模型 | 線性/非線性 | 可解釋性 | 訓練速度 | 預測速度 | 適合資料量 | 特徵要求 |
 |------|-------------|----------|----------|----------|------------|----------|
 | Logistic Regression | 線性 | 高 | 快 | 快 | 中到大 | 需標準化 |
-| SVC | 非線性 | 低 | 慢 | 中 | 小到中 | 需標準化 |
-| Decision Tree | 非線性 | 高 | 快 | 快 | 中 | 無要求 |
-| Gradient Boosting | 非線性 | 中 | 慢 | 中 | 中到大 | 無要求 |
-| Naive Bayes | 非線性 | 高 | 極快 | 極快 | 小到中 | 假設獨立 |
+| SVC | 線性 / 非線性（視核函數） | 低 | 慢 | 中 | 小到中 | 需標準化 |
+| Decision Tree | 非線性 | 高 | 快 | 快 | 中 | 無需縮放 |
+| Gradient Boosting | 非線性 | 低至中（具特徵重要性） | 慢 | 中 | 中到大 | 無需縮放 |
+| Gaussian Naive Bayes | 非線性（二次邊界） | 高 | 極快 | 極快 | 小到大 | 假設條件獨立與高斯分佈 |
 
 ---
 
@@ -402,7 +413,7 @@ X_test_scaled = scaler.transform(X_test)
 **何時需要**：
 - 邏輯迴歸、SVC：強烈建議
 - 決策樹系列：不需要
-- 貝氏分類器：視情況而定
+- 高斯樸素貝氏分類器：通常不需要（特徵縮放不改變單變數高斯密度相對比例，但在特徵尺度差異極大時有助於 `var_smoothing` 之數值穩定性）
 
 ### 3.2 類別變數編碼
 
@@ -411,8 +422,10 @@ X_test_scaled = scaler.transform(X_test)
 ```python
 from sklearn.preprocessing import OneHotEncoder
 
-encoder = OneHotEncoder(sparse_output=False, drop='first')
-X_encoded = encoder.fit_transform(X_categorical)
+# drop='first' 可避免線性模型的共線性問題；樹狀模型可省略 drop
+encoder = OneHotEncoder(sparse_output=False, drop='first', handle_unknown='ignore')
+X_train_encoded = encoder.fit_transform(X_train_categorical)
+X_test_encoded = encoder.transform(X_test_categorical)
 ```
 
 **標籤編碼 (Label Encoding)**：
@@ -420,7 +433,7 @@ X_encoded = encoder.fit_transform(X_categorical)
 ```python
 from sklearn.preprocessing import LabelEncoder
 
-# 用於目標變數
+# 僅建議用於目標變數 y（不宜用於無序類別特徵 X，以免引入虛假大小順序）
 le = LabelEncoder()
 y_encoded = le.fit_transform(y)
 ```
@@ -431,7 +444,7 @@ y_encoded = le.fit_transform(y)
 
 #### 3.3.1 類別權重調整
 
-**在模型中設置 class_weight**：
+**在模型中設置 `class_weight`**：
 
 ```python
 from sklearn.linear_model import LogisticRegression
@@ -443,13 +456,17 @@ model = LogisticRegression(class_weight='balanced')
 model = LogisticRegression(class_weight={0: 1, 1: 10})
 ```
 
+> **注意**：`GradientBoostingClassifier` 與 `GaussianNB` 不支援 `class_weight` 參數；若需平衡類別權重，請使用 `sklearn.utils.class_weight.compute_sample_weight('balanced', y_train)` 計算樣本權重後，傳入 `model.fit(X_train, y_train, sample_weight=sample_weights)`。
+
 權重計算方式：
 
 $$
-w_i = \frac{n_{\text{samples}}}{n_{\text{classes}} \times n_{\text{samples}, i}}
+w_i = \frac{n_{\mathrm{samples}}}{n_{\mathrm{classes}} \times n_{\mathrm{samples}, i}}
 $$
 
 #### 3.3.2 重採樣技術
+
+> **防範資料洩漏**：重採樣技術（過採樣／欠採樣／組合策略）**僅能應用於訓練集**，絕對不可對驗證集或測試集進行重採樣；若搭配交叉驗證，應使用 `imblearn.pipeline.Pipeline` 將重採樣包在每一折的訓練步驟內。
 
 **過採樣 (Oversampling)**：增加少數類樣本
 
@@ -480,27 +497,29 @@ X_resampled, y_resampled = smt.fit_resample(X_train, y_train)
 
 #### 3.3.3 閾值調整
 
-預測時調整決策閾值：
+預測時依誤判成本調整決策閾值（最佳閾值應於**驗證集**決定，而非在測試集上調優；若使用 `SVC` 須先設定 `probability=True`）：
 
 ```python
-# 預測機率
+# 預測正類機率
 y_proba = model.predict_proba(X_test)[:, 1]
 
-# 自定義閾值
+# 自訂閾值（預設為 0.5）
 threshold = 0.3
 y_pred_adjusted = (y_proba >= threshold).astype(int)
 ```
 
 ### 3.4 Pipeline 整合
 
+將特徵縮放與對尺度敏感的模型（如 `SVC` 或 `LogisticRegression`）封裝進 `Pipeline`，可確保交叉驗證與測試預測時完全避免資料洩漏：
+
 ```python
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import GradientBoostingClassifier
+from sklearn.svm import SVC
 
 pipeline = Pipeline([
     ('scaler', StandardScaler()),
-    ('classifier', GradientBoostingClassifier(n_estimators=100, random_state=42))
+    ('classifier', SVC(kernel='rbf', probability=True, random_state=42))
 ])
 
 pipeline.fit(X_train, y_train)
@@ -517,12 +536,14 @@ y_pred = pipeline.predict(X_test)
 
 混淆矩陣是分類評估的基礎，顯示預測與實際的對應關係。
 
-**二元分類混淆矩陣**：
+**二元分類混淆矩陣**（依 `scikit-learn` 預設標籤順序 `0 = 負類, 1 = 正類` 排列）：
 
-|  | 預測為正類 | 預測為負類 |
+|  | 預測為負類 (0) | 預測為正類 (1) |
 |---|-----------|-----------|
-| **實際為正類** | TP (真陽性) | FN (假陰性) |
-| **實際為負類** | FP (假陽性) | TN (真陰性) |
+| **實際為負類 (0)** | TN (真陰性) | FP (假陽性) |
+| **實際為正類 (1)** | FN (假陰性) | TP (真陽性) |
+
+> **排版對照提醒**：部分統計教材會將正類置於左上角，但 `sklearn.metrics.confusion_matrix` 預設依類別值升序排列（`labels=[0, 1]`），因此左上角為 TN、右下角為 TP。視覺化時務必加上軸刻度標籤（或使用 `ConfusionMatrixDisplay`）以避免誤讀。
 
 ```python
 from sklearn.metrics import confusion_matrix
@@ -530,9 +551,14 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 
 cm = confusion_matrix(y_test, y_pred)
-sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
+sns.heatmap(
+    cm, annot=True, fmt='d', cmap='Blues',
+    xticklabels=['Negative (0)', 'Positive (1)'],
+    yticklabels=['Negative (0)', 'Positive (1)']
+)
 plt.xlabel('Predicted Label')
 plt.ylabel('True Label')
+plt.title('Confusion Matrix')
 plt.show()
 ```
 
@@ -541,7 +567,7 @@ plt.show()
 最直觀的評估指標，表示預測正確的比例。
 
 $$
-\text{Accuracy} = \frac{TP + TN}{TP + TN + FP + FN}
+\mathrm{Accuracy} = \frac{TP + TN}{TP + TN + FP + FN}
 $$
 
 ```python
@@ -557,7 +583,7 @@ acc = accuracy_score(y_test, y_pred)
 預測為正類的樣本中，實際為正類的比例。
 
 $$
-\text{Precision} = \frac{TP}{TP + FP}
+\mathrm{Precision} = \frac{TP}{TP + FP}
 $$
 
 ```python
@@ -573,7 +599,7 @@ precision = precision_score(y_test, y_pred)
 實際為正類的樣本中，被正確預測的比例。
 
 $$
-\text{Recall} = \frac{TP}{TP + FN}
+\mathrm{Recall} = \frac{TP}{TP + FN}
 $$
 
 ```python
@@ -589,7 +615,7 @@ recall = recall_score(y_test, y_pred)
 精確率和召回率的調和平均數。
 
 $$
-F1 = 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
+F1 = 2 \times \frac{\mathrm{Precision} \times \mathrm{Recall}}{\mathrm{Precision} + \mathrm{Recall}}
 $$
 
 ```python
@@ -604,13 +630,15 @@ f1 = f1_score(y_test, y_pred)
 
 **ROC 曲線 (Receiver Operating Characteristic Curve)**：
 
-- X 軸：假陽性率 (FPR) = $\frac{FP}{FP + TN}$ 
-- Y 軸：真陽性率 (TPR) = Recall = $\frac{TP}{TP + FN}$ 
+- X 軸：假陽性率（False Positive Rate, FPR）： $\mathrm{FPR} = \frac{FP}{FP + TN}$
+- Y 軸：真陽性率（True Positive Rate, TPR / Recall）： $\mathrm{TPR} = \frac{TP}{TP + FN}$
 
 **AUC (Area Under Curve)**：ROC 曲線下方的面積
 - AUC = 1：完美分類器
 - AUC = 0.5：隨機猜測
 - AUC > 0.8：通常認為是良好的模型
+
+> **進階提醒（Precision-Recall 曲線）**：當正負類別**極度不平衡**（例如少數類低於 5%）時，ROC-AUC 可能因大量的 TN 而顯得過於樂觀；此時建議同時搭配 **PR 曲線 (Precision-Recall Curve)** 與 **Average Precision (PR-AUC)** 評估模型在少數類上的鑑別力。
 
 ```python
 from sklearn.metrics import roc_curve, roc_auc_score, auc
@@ -661,14 +689,15 @@ weighted avg       0.89      0.89      0.89       190
 
 對於多元分類，可採用不同的平均策略：
 
-- **macro average**：每個類別同等重要，計算各類別指標的算術平均
+- **macro average**：每個類別同等重要，計算各類別指標的算術平均（重視少數類表現）
 - **weighted average**：依各類別樣本數加權平均
-- **micro average**：將所有類別的 TP、FP、FN 合併計算
+- **micro average**：將所有類別的 TP、FP、FN 合併計算（在單標籤多元分類中，micro-Precision = micro-Recall = micro-F1 = Accuracy）
 
 ```python
 # 多元分類的 F1 分數
 f1_macro = f1_score(y_test, y_pred, average='macro')
 f1_weighted = f1_score(y_test, y_pred, average='weighted')
+f1_micro = f1_score(y_test, y_pred, average='micro')
 ```
 
 ---
@@ -677,23 +706,25 @@ f1_weighted = f1_score(y_test, y_pred, average='weighted')
 
 ### 5.1 K-折交叉驗證 (K-Fold Cross-Validation)
 
+在 `scikit-learn` 中，對分類器使用 `cross_val_score(..., cv=5)` 時，預設即採用不洗牌的分層 5 折交叉驗證；若資料已預先切分訓練與測試集，應僅在訓練集 `(X_train, y_train)` 內進行交叉驗證與調參：
+
 ```python
 from sklearn.model_selection import cross_val_score
 
-scores = cross_val_score(model, X, y, cv=5, scoring='accuracy')
+scores = cross_val_score(model, X_train, y_train, cv=5, scoring='accuracy')
 print(f'Cross-validation scores: {scores}')
 print(f'Mean accuracy: {scores.mean():.3f} (+/- {scores.std():.3f})')
 ```
 
 **分層 K-折交叉驗證 (Stratified K-Fold)**：
 
-保持每折中各類別的比例與原始資料集相同，特別適合類別不平衡問題。
+顯式建立 `StratifiedKFold` 並設定 `shuffle=True`，可同時隨機打亂資料（避免原始排序偏差）並保持每折中各類別的比例與原始資料集相同，特別適合類別不平衡問題。
 
 ```python
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 
 skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-scores = cross_val_score(model, X, y, cv=skf, scoring='f1')
+scores = cross_val_score(model, X_train, y_train, cv=skf, scoring='f1')
 ```
 
 ### 5.2 網格搜索 (Grid Search)
@@ -738,11 +769,11 @@ from sklearn.model_selection import RandomizedSearchCV
 from scipy.stats import randint, uniform
 
 param_distributions = {
-    'n_estimators': randint(50, 300),
-    'learning_rate': uniform(0.01, 0.3),
-    'max_depth': randint(3, 10),
-    'min_samples_split': randint(2, 20),
-    'subsample': uniform(0.6, 0.4)
+    'n_estimators': randint(50, 300),        # 整數區間 [50, 300)
+    'learning_rate': uniform(0.01, 0.3),     # 連續區間 [0.01, 0.31]（uniform(loc, scale)）
+    'max_depth': randint(3, 10),             # 整數區間 [3, 10)
+    'min_samples_split': randint(2, 20),     # 整數區間 [2, 20)
+    'subsample': uniform(0.6, 0.4)           # 連續區間 [0.6, 1.0]
 }
 
 random_search = RandomizedSearchCV(
@@ -765,7 +796,7 @@ random_search.fit(X_train, y_train)
 | 問題類型 | 推薦指標 | 原因 |
 |---------|---------|------|
 | 類別平衡 | Accuracy | 直觀且有效 |
-| 類別不平衡 | F1-score, AUC | 避免多數類偏差 |
+| 類別不平衡 | F1-score, ROC-AUC, PR-AUC | 避免多數類偏差 |
 | 重視假陽性控制 | Precision | 如：垃圾郵件過濾 |
 | 重視假陰性控制 | Recall | 如：疾病檢測、安全監控 |
 | 需要機率輸出 | Log Loss, AUC | 評估機率預測品質 |
@@ -782,7 +813,7 @@ scoring = {
     'roc_auc': 'roc_auc'
 }
 
-scores = cross_validate(model, X, y, cv=5, scoring=scoring)
+scores = cross_validate(model, X_train, y_train, cv=5, scoring=scoring)
 
 for metric, values in scores.items():
     if metric.startswith('test_'):
@@ -825,7 +856,7 @@ for metric, values in scores.items():
 **應用模型**：
 - **邏輯迴歸**：簡單問題，需要可解釋性
 - **支持向量分類**：處理中等規模、高維度數據
-- **決策樹**：可視化決策規則，便於製程優化
+- **決策樹**：視覺化決策規則，便於製程優化
 
 **特徵範例**：
 - 原料性質
@@ -867,15 +898,15 @@ for metric, values in scores.items():
 ### 6.4 設備故障診斷
 
 **問題描述**：
-根據設備運行數據和振動/聲音信號，診斷設備故障類型。
+根據設備運行數據和振動/聲音訊號，診斷設備故障類型。
 
 **應用模型**：
 - **支持向量分類**：處理高維特徵（如頻譜分析結果）
-- **梯度提升分類**：多傳感器融合，特徵重要性分析
+- **梯度提升分類**：多感測器融合，特徵重要性分析
 - **決策樹**：簡單故障樹診斷邏輯
 
 **特徵範例**：
-- 振動信號頻譜特徵
+- 振動訊號頻譜特徵
 - 溫度、壓力異常指標
 - 運轉時間、負載情況
 - 歷史維護記錄
@@ -894,7 +925,7 @@ for metric, values in scores.items():
 
 **應用模型**：
 - **邏輯迴歸**：可解釋性強，符合法規要求
-- **決策樹**：可視化風險決策路徑
+- **決策樹**：視覺化風險決策路徑
 - **梯度提升分類**：綜合多因素的風險評估
 
 **特徵範例**：
@@ -909,7 +940,7 @@ for metric, values in scores.items():
 
 **評估重點**：
 - 高召回率（不能漏判高風險情況）
-- 加權 F1-score（高風險類別更重要）
+- Macro F1-score 或成本敏感的 $F_\beta$ 分數（ $\beta > 1$ ；因高風險事件通常為少數類，依樣本數加權的 weighted F1 反而會稀釋其重要性）
 
 ### 6.6 實際應用考量
 
@@ -917,7 +948,7 @@ for metric, values in scores.items():
 
 1. **安全性優先**：寧可誤報也不能漏檢危險情況
 2. **可解釋性**：模型決策需要能向工程師和管理層解釋
-3. **實時性**：某些應用需要快速預測（如異常檢測）
+3. **即時性**：某些應用需要快速預測（如異常檢測）
 4. **穩健性**：模型需對感測器雜訊和異常值有容忍度
 5. **持續更新**：隨著製程變化，模型需要定期重新訓練
 
@@ -947,13 +978,13 @@ for metric, values in scores.items():
 
 **領域知識融入**：
 ```python
-# 範例：化工製程特徵
+# 範例：化工製程特徵（計算比值時須確保分母不為 0）
 df['temp_pressure_ratio'] = df['temperature'] / df['pressure']
-df['flow_rate_normalized'] = df['flow_rate'] / df['reactor_volume']
+df['space_velocity'] = df['flow_rate'] / df['reactor_volume']           # 空間速度 (SV = F / V)
 df['conversion_efficiency'] = df['product_yield'] / df['reactant_input']
 ```
 
-**時序特徵**：
+**時序特徵**（注意：滾動視窗與差分會在序列開頭產生 `NaN`，後續須進行缺失值處理）：
 ```python
 # 移動平均
 df['temp_ma_5'] = df['temperature'].rolling(window=5).mean()
@@ -969,12 +1000,13 @@ df['temp_std_10'] = df['temperature'].rolling(window=10).std()
 ```python
 from sklearn.preprocessing import PolynomialFeatures
 
-# 創建交互項
+# 建立交互項（於訓練集擬合，再轉換測試集）
 poly = PolynomialFeatures(degree=2, interaction_only=True, include_bias=False)
-X_interactions = poly.fit_transform(X)
+X_train_interactions = poly.fit_transform(X_train)
+X_test_interactions = poly.transform(X_test)
 ```
 
-### 7.3 模型診斷與調試
+### 7.3 模型診斷與除錯
 
 **學習曲線 (Learning Curve)**：
 
@@ -983,7 +1015,7 @@ from sklearn.model_selection import learning_curve
 import numpy as np
 
 train_sizes, train_scores, val_scores = learning_curve(
-    model, X, y, cv=5, n_jobs=-1,
+    model, X_train, y_train, cv=5, n_jobs=-1,
     train_sizes=np.linspace(0.1, 1.0, 10),
     scoring='f1'
 )
@@ -1029,17 +1061,17 @@ errors_analysis = pd.DataFrame(errors)
 print(errors_analysis.describe())
 ```
 
-### 7.4 模型保存與部署
+### 7.4 模型儲存與部署
 
-**保存模型**：
+**儲存模型**：
 
 ```python
 import joblib
 
-# 保存模型
+# 儲存模型
 joblib.dump(model, 'classification_model.pkl')
 
-# 保存 Pipeline（含前處理）
+# 儲存 Pipeline（含前處理）
 joblib.dump(pipeline, 'classification_pipeline.pkl')
 
 # 載入模型
@@ -1050,22 +1082,26 @@ loaded_model = joblib.load('classification_model.pkl')
 
 ```python
 import datetime
+import json
 
 model_version = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
 model_filename = f'model_{model_version}.pkl'
 joblib.dump(model, model_filename)
 
-# 保存模型元數據
+# 儲存模型中繼資料 (Metadata)
 metadata = {
     'version': model_version,
     'model_type': type(model).__name__,
     'features': feature_names,
     'performance': {
-        'accuracy': accuracy_score(y_test, y_pred),
-        'f1': f1_score(y_test, y_pred),
-        'auc': roc_auc_score(y_test, y_proba)
+        'accuracy': float(accuracy_score(y_test, y_pred)),
+        'f1': float(f1_score(y_test, y_pred)),
+        'auc': float(roc_auc_score(y_test, y_proba))
     }
 }
+
+with open(f'metadata_{model_version}.json', 'w', encoding='utf-8') as f:
+    json.dump(metadata, f, ensure_ascii=False, indent=2)
 ```
 
 ### 7.5 常見錯誤與解決方案
@@ -1074,9 +1110,9 @@ metadata = {
 |------|---------|---------|
 | 訓練集準確但測試集差 | 過擬合 | 增加正則化、減少模型複雜度、增加訓練數據 |
 | 兩者準確率都低 | 欠擬合 | 增加特徵、使用更複雜模型、調整超參數 |
-| 某類別完全預測錯誤 | 類別不平衡 | 使用 class_weight、重採樣、調整閾值 |
-| 預測機率不準確 | 模型未校準 | 使用 CalibratedClassifierCV |
-| 訓練時間過長 | 資料量大或模型複雜 | 使用 SGD 系列、減少特徵、調整 n_jobs |
+| 某類別完全預測錯誤 | 類別不平衡 | 使用 `class_weight` 或 `sample_weight`、重採樣、調整閾值 |
+| 預測機率不準確 | 模型未校準 | 使用 `CalibratedClassifierCV` |
+| 訓練時間過長 | 資料量大或模型複雜 | 使用 SGD 系列、減少特徵、調整 `n_jobs` |
 
 **模型校準**：
 
@@ -1109,15 +1145,15 @@ calibrated_model.fit(X_train, y_train)
 - 適用於只需要類別判斷的場景
 
 ```python
-# 範例：將連續溫度轉為類別
-df['temp_category'] = pd.cut(df['temperature'], 
-                               bins=[0, 50, 100, 150], 
+# 範例：將連續溫度轉為類別（若可能有超出範圍之極端值，可用 -np.inf 與 np.inf 作為端點）
+df['temp_category'] = pd.cut(df['temperature'],
+                               bins=[0, 50, 100, 150],
                                labels=['Low', 'Medium', 'High'])
 ```
 
 **分類轉回歸**：
 - 使用機率輸出作為連續預測值
-- 適用於需要置信度量化的場景
+- 適用於需要信心度量化的場景
 
 ```python
 # 使用預測機率作為"風險分數"
@@ -1141,7 +1177,7 @@ risk_score = model.predict_proba(X)[:, 1]
 3. ✅ 熟悉 sklearn 基本操作流程
 4. ✅ 安裝必要套件：
    ```bash
-   pip install numpy pandas matplotlib seaborn scikit-learn imbalanced-learn
+   pip install numpy pandas scipy matplotlib seaborn scikit-learn imbalanced-learn joblib
    ```
 5. ✅ 準備 Jupyter Notebook 或 Python IDE 環境
 
@@ -1149,14 +1185,16 @@ risk_score = model.predict_proba(X)[:, 1]
 
 ## 10. 本單元學習路徑
 
-完成本單元後，您將依序學習以下主題：
+完成本總覽後，您將依序學習以下主題與實際應用案例：
 
 1. **Unit12_Logistic_Regression**：邏輯迴歸的詳細理論與實作
 2. **Unit12_Support_Vector_Classification**：SVC 的核函數與應用
-3. **Unit12_Decision_Tree_Classifier**：決策樹分類的原理與可視化
+3. **Unit12_Decision_Tree_Classifier**：決策樹分類的原理與視覺化
 4. **Unit12_Gradient_Boosting_Classifier**：梯度提升的進階技術
-5. **Unit12_Gaussian_Naive_Bayes**：貝氏分類器的機率推論
-6. **Unit12_Classification_Models_Homework**：綜合練習與模型比較
+5. **Unit12_Gaussian_Naive_Bayes**：高斯樸素貝氏分類器的機率推論
+6. **Unit12_Example_WaterQuality**：實際案例 1 — 水質安全分類預測（二元分類、類別不平衡與風險導向評估）
+7. **Unit12_Example_Electrical_Fault_detection_and_classification**：實際案例 2 — 電力故障檢測與分類（二元檢測與多元故障分類）
+8. **Unit12_Classification_Models_Homework**：綜合練習與模型比較
 
 每個子主題都包含詳細的數學推導、程式碼實作和化工領域的應用案例，請按順序學習以獲得最佳效果。
 
@@ -1206,11 +1244,11 @@ risk_score = model.predict_proba(X)[:, 1]
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit12 Classification Models Overview 分類模型總覽
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-05-21
+- 更新日期：2026-11-24
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

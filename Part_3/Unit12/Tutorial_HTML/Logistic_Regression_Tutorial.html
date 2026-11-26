@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：邏輯迴歸 (Logistic Regression) 原理與化工實戰 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
+        input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #cbd5e1; border-radius: 999px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #0f3460; cursor: pointer; margin-top: -6px; border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3); transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); background: #2563eb; }
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important; box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38); border-color: transparent !important;
+        }
+        .step-tab-active .tab-num { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+        .canvas-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05); }
+        .preset-btn-active { background: #0f3460 !important; color: #ffffff !important; border-color: #0f3460 !important; }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-3 md:px-8">
+<div class="max-w-7xl mx-auto">
+
+    <!-- ==================== 頂部課程標題橫幅 ==================== -->
+    <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                    <span>ChemE 3590 · AI 在化工上之應用</span>
+                    <span>｜</span>
+                    <span>Unit 12 互動式原理實驗室</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                    🎯 邏輯迴歸 (Logistic Regression) 逐步互動教學
+                </h1>
+                <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                    邏輯迴歸將化工操作變數的線性組合 $z = \mathbf{w}^T \mathbf{x} + b$ 透過 <strong>Sigmoid 函數</strong>映射為合法機率，並藉由最小化嚴格凸的<strong>對數損失 (Log Loss)</strong> 快速求解。透過以下 <strong>6 個循序漸進互動實驗</strong>，親手新增樣本觀察線性決策邊界、拆解勝算比與交叉熵懲罰、觀看凸優化梯度下降動畫、檢視 <strong>C=0.001 排序與校準陷阱</strong>，並操作<strong>內嵌真實 sklearn 係數的 5 維化工催化反應模擬器</strong>！
+                </p>
+            </div>
+            <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[490px] shrink-0 backdrop-blur-sm">
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 本單元化工催化實戰核心對照（N = 500）</div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="bg-emerald-950/65 p-2.5 rounded-lg border border-emerald-400/60">
+                        <div class="font-bold text-emerald-300 mb-1">🏆 Baseline C=1.0</div>
+                        <p class="text-emerald-100/95 leading-snug">6 次收斂，Acc <strong>82.0%</strong>、AUC <strong>0.8876</strong>、LogLoss <strong>0.4238</strong>。</p>
+                    </div>
+                    <div class="bg-amber-950/65 p-2.5 rounded-lg border border-amber-400/55">
+                        <div class="font-bold text-amber-300 mb-1">⚠️ 校準陷阱 C=0.001</div>
+                        <p class="text-amber-100/90 leading-snug">AUC 微升 <strong>0.8924</strong>，但 LogLoss 惡化至 <strong>0.6576</strong>！</p>
+                    </div>
+                    <div class="bg-sky-950/65 p-2.5 rounded-lg border border-sky-400/55">
+                        <div class="font-bold text-sky-300 mb-1">💰 成本決策 τ=0.20</div>
+                        <p class="text-sky-100/95 leading-snug">FP=100 vs FN=500，總成本 5,800 → <strong>3,400 (-41.4%)</strong>。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 6 階段互動導覽列 ==================== -->
+    <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+        <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                    <div><div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div><div class="text-xs md:text-sm font-bold leading-tight">2D 線性機率場</div></div>
+                </button>
+                <button onclick="switchStage(1)" id="tabBtn1" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 1 · 數學推演</div><div class="text-xs md:text-sm font-bold leading-tight">Sigmoid 與 Log Loss</div></div>
+                </button>
+                <button onclick="switchStage(2)" id="tabBtn2" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 2 · 演算法演繹</div><div class="text-xs md:text-sm font-bold leading-tight">凸優化梯度下降</div></div>
+                </button>
+                <button onclick="switchStage(3)" id="tabBtn3" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 3 · 調參與閾值</div><div class="text-xs md:text-sm font-bold leading-tight">正則路徑與成本</div></div>
+                </button>
+                <button onclick="switchStage(4)" id="tabBtn4" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div><div class="text-xs md:text-sm font-bold leading-tight">5 維反應模擬器</div></div>
+                </button>
+                <button onclick="switchStage(5)" id="tabBtn5" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念檢測</div><div class="text-xs md:text-sm font-bold leading-tight">隨堂測驗與守則</div></div>
+                </button>
+            </div>
+            <button onclick="toggleAllStages()" id="toggleAllBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shrink-0 transition">
+                📖 展開全部單元
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== STAGE 0: 直覺入門 (2D 線性機率場實驗室) ==================== -->
+    <section id="stage0" class="stage-section mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 0 · 直覺入門</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">2D 邏輯迴歸線性決策邊界與機率場即時實驗室</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">拖曳正則化參數 $C$ 與決策閾值 $\tau$ ，並<strong>直接點擊畫布新增實驗點或異常離群點</strong>，即時體驗 L2 邏輯迴歸如何擬合平滑機率等高線，以及調整閾值如何僅「平行平移」線性決策超平面！</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="setS0AddMode(1)" id="s0ModeSucc" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm">＋ 新增 Success (綠)</button>
+                    <button onclick="setS0AddMode(0)" id="s0ModeFail" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">＋ 新增 Failure (紅)</button>
+                    <button onclick="resetStage0()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">↺ 重設樣本</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-8">
+                    <div class="relative bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage0" width="760" height="440" class="w-full h-auto rounded-lg cursor-crosshair block"></canvas>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mt-2 px-1">
+                        <span>💡 實驗挑戰：把決策閾值 $\tau$ 從 0.50 調降到 0.25，觀察白色決策線如何朝 Failure 區平行移動以提高 Success 召回率；再點入離群點並調小 $C$ 觀察正則化抗干擾效果！</span>
+                        <span id="s0PtCount" class="font-mono-code font-semibold text-slate-700">樣本數：48</span>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-4 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>正則化強度倒數 $\log_{10} C$</span>
+                                <span id="s0CVal" class="font-mono-code text-sky-700">C = 1.00</span>
+                            </div>
+                            <input type="range" id="s0LogC" min="-2.0" max="2.0" step="0.1" value="0.0" oninput="renderStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>0.01 (強正則平緩)</span><span>1.0 (均衡)</span><span>100 (近無正則)</span></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>決策閾值 $\tau$</span>
+                                <span id="s0ThrVal" class="font-mono-code text-orange-600">0.50</span>
+                            </div>
+                            <input type="range" class="slider-orange" id="s0Thr" min="0.10" max="0.90" step="0.05" value="0.50" oninput="renderStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>0.10 (高召回)</span><span>0.50 (預設)</span><span>0.90 (高精確率)</span></div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 pt-1 text-xs font-semibold text-slate-700">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="s0ShowBands" checked onchange="renderStage0()" class="accent-[#0F3460]"> 顯示 25% / 75% 機率等高線</label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500 uppercase">Accuracy</div>
+                            <div id="s0Acc" class="text-2xl font-black text-[#0F3460] font-mono-code mt-0.5">--</div>
+                            <div id="s0Recall" class="text-[11px] text-emerald-700 font-semibold mt-0.5">Recall --</div>
+                        </div>
+                        <div class="bg-white rounded-xl border border-slate-200 p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500 uppercase">Log Loss</div>
+                            <div id="s0Loss" class="text-2xl font-black text-sky-700 font-mono-code mt-0.5">--</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">基準 ln 2 = 0.693</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5 text-xs leading-relaxed text-slate-700">
+                        <div class="font-bold text-[#0F3460] mb-1">📐 即時擬合決策超平面方程式</div>
+                        <div id="s0Eq" class="font-mono-code text-[11.5px] bg-white border border-sky-200 rounded p-2 text-slate-800 mb-1.5">--</div>
+                        <div id="s0Diag" class="text-slate-600">邏輯迴歸永遠產生直線邊界；若調小 $C$ ，機率等高線間距會變寬（模型更保守）。</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 1: 數學推演 (Sigmoid, OR & Log Loss) ==================== -->
+    <section id="stage1" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 1 · 數學推演</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">Sigmoid 轉換、勝算比倍率與對數損失即時拆解板</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">拖曳線性對數勝算比 $z$ 與單一特徵權重 $w_j$ ，即時檢視 $\sigma(z)$ 、導數 $\sigma'(z)$ 、勝算倍率 $\mathrm{OR}=e^{w_j}$ ，並比較高信心誤判時 <strong>Log Loss vs MSE</strong> 的懲罰懸殊差距！</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="setS1Preset(-3.57)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200">Case 1 (z = -3.57)</button>
+                    <button onclick="setS1Preset(-0.20)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">Case 2 (z = -0.20)</button>
+                    <button onclick="setS1Preset(3.17)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200">Case 3 (z = +3.17)</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage1Top" width="680" height="230" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage1Bot" width="680" height="225" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>線性對數勝算比 $z = \mathbf{w}^T\mathbf{x} + b$</span>
+                                <span id="s1ZVal" class="font-mono-code text-sky-700">+0.00</span>
+                            </div>
+                            <input type="range" id="s1Z" min="-6.0" max="6.0" step="0.05" value="0.0" oninput="renderStage1()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>模擬特徵提升 $+1\ \mathrm{SD}$ 之權重 $w_j$</span>
+                                <span id="s1WVal" class="font-mono-code text-emerald-700">1.20 (溫度)</span>
+                            </div>
+                            <input type="range" class="slider-emerald" id="s1W" min="-2.0" max="2.0" step="0.05" value="1.20" oninput="renderStage1()">
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 text-xs">
+                        <div class="font-extrabold text-[#0F3460] text-sm border-b border-slate-100 pb-1.5">🧮 即時數值代入拆解</div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="bg-sky-50 border border-sky-200 rounded-lg p-2.5">
+                                <div class="text-slate-500 font-semibold">成功機率 $\hat{p} = \sigma(z)$</div>
+                                <div id="s1Prob" class="text-xl font-black text-[#0F3460] font-mono-code mt-0.5">50.00%</div>
+                            </div>
+                            <div class="bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                                <div class="text-slate-500 font-semibold">導數斜率 $\sigma'(z)$</div>
+                                <div id="s1Deriv" class="text-xl font-black text-amber-700 font-mono-code mt-0.5">0.2500</div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
+                                <div class="text-slate-500 font-semibold">目前勝算 $\mathrm{Odds}=e^z$</div>
+                                <div id="s1Odds" class="text-lg font-black text-emerald-700 font-mono-code mt-0.5">1.000</div>
+                            </div>
+                            <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-2.5">
+                                <div class="text-slate-500 font-semibold">+1 SD 勝算比 $\mathrm{OR}=e^{w_j}$</div>
+                                <div id="s1OR" class="text-lg font-black text-indigo-700 font-mono-code mt-0.5">3.32×</div>
+                            </div>
+                        </div>
+                        <div id="s1ShiftNote" class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700 leading-relaxed">--</div>
+                        <div class="bg-rose-50 border border-rose-200 rounded-lg p-2.5">
+                            <div class="font-bold text-rose-800 mb-1">⚖️ 單點損失懲罰對照（Log Loss vs MSE）</div>
+                            <div id="s1LossCmp" class="font-mono-code text-[11.5px] text-slate-700 space-y-1">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 2: 機制演繹 (凸優化梯度下降步進動畫) ==================== -->
+    <section id="stage2" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 2 · 演算法演繹</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">最大似然估計 (MLE) 與嚴格凸對數損失梯度下降動畫</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">觀看一維催化溫度分類問題中，參數 $(w, b)$ 如何從零起點 $(0, 0)$ 沿著負梯度 $-\nabla J = -\frac{1}{m}\mathbf{X}^T(\hat{\mathbf{p}}-\mathbf{y})$ 單調下降，逐步將平坦直線塑造成精準 Sigmoid 曲線！</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300">↺ 重設 (t=0)</button>
+                    <button onclick="s2Step(-1)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300">◀ 退一步</button>
+                    <button onclick="s2Step(1)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] hover:bg-blue-900 text-white shadow-sm">下一步 ▶</button>
+                    <button onclick="s2TogglePlay()" id="s2PlayBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">▶ 自動播放</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-6">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage2Fit" width="600" height="360" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-6">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage2Loss" width="600" height="360" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
+                <div class="bg-white border border-slate-200 rounded-xl p-3">
+                    <div class="text-[11px] font-bold text-slate-500">當前迭代步數 (Iteration)</div>
+                    <div id="s2IterTxt" class="text-xl font-black text-[#0F3460] font-mono-code">0 / 30</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-xl p-3">
+                    <div class="text-[11px] font-bold text-slate-500">權重 w / 截距 b (標準化)</div>
+                    <div id="s2ParamTxt" class="text-lg font-black text-sky-700 font-mono-code">w=0.000, b=0.000</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-xl p-3">
+                    <div class="text-[11px] font-bold text-slate-500">當前梯度 (∂J/∂w, ∂J/∂b)</div>
+                    <div id="s2GradTxt" class="text-lg font-black text-orange-600 font-mono-code">--</div>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-xl p-3">
+                    <div class="text-[11px] font-bold text-slate-500">訓練 Log Loss / Accuracy</div>
+                    <div id="s2MetricTxt" class="text-lg font-black text-emerald-700 font-mono-code">--</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 3: 調參與閾值 (L1/L2 路徑 + AUC vs LogLoss + 成本閾值) ==================== -->
+    <section id="stage3" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 3 · 調參與閾值</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">L1 / L2 正則化路徑、校準陷阱與成本導向決策閾值（100% 講義實測資料）</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">本頁直接載入 Notebook 實測的 25 組正則化路徑、12 組 5-Fold CV 結果與 100 筆測試集預測機率，親身驗證<strong>為何 `C=0.001` 排序高但校準差</strong>，以及如何依不對稱成本將總損失降低 <strong>41.4%</strong>！</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="setS3Preset('baseline')" id="s3BtnBase" class="preset-btn-active px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">🏆 Baseline (C=1.0, L2)</button>
+                    <button onclick="setS3Preset('best_auc')" id="s3BtnBest" class="bg-white hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">⚠️ GridSearch (C=0.001, L2)</button>
+                    <button onclick="setS3Preset('l1_sparse')" id="s3BtnL1" class="bg-white hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">✂️ 強稀疏 L1 (C=0.01)</button>
+                </div>
+            </div>
+
+            <!-- 上半部：正則化路徑與 CV AUC -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
+                <div class="lg:col-span-6 bg-slate-50 rounded-xl border border-slate-200 p-2">
+                    <canvas id="canvasStage3Path" width="600" height="310" class="w-full h-auto rounded-lg block"></canvas>
+                </div>
+                <div class="lg:col-span-6 bg-slate-50 rounded-xl border border-slate-200 p-2">
+                    <canvas id="canvasStage3CV" width="600" height="310" class="w-full h-auto rounded-lg block"></canvas>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
+                <div class="lg:col-span-5 bg-slate-50 rounded-xl border border-slate-200 p-4">
+                    <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                        <span>掃描正則化路徑索引（實測 $C \in [10^{-3}, 10^2]$ ）</span>
+                        <span id="s3CVal" class="font-mono-code text-sky-700">C = 1.000</span>
+                    </div>
+                    <input type="range" id="s3CIdx" min="0" max="24" step="1" value="14" oninput="renderStage3Top()">
+                    <div class="flex justify-between text-[11px] text-slate-500 mt-1"><span>0.001 (極強懲罰)</span><span>0.1</span><span>1.0 (Baseline)</span><span>100 (近 MLE)</span></div>
+                    <div id="s3CoefReadout" class="mt-3 text-xs font-mono-code bg-white border border-slate-200 rounded-lg p-2.5 text-slate-700 leading-relaxed">--</div>
+                </div>
+                <div class="lg:col-span-7 bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex flex-col justify-between">
+                    <div class="text-sm font-extrabold text-amber-900 mb-2">🔍 關鍵對照：Baseline (C=1.0) vs GridSearch Best (C=0.001)</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                        <div class="bg-white rounded-lg border border-amber-200 p-2">
+                            <div class="text-slate-500 font-semibold">Test Accuracy</div>
+                            <div class="font-mono-code font-black text-slate-800 mt-0.5">0.820 vs 0.820</div>
+                        </div>
+                        <div class="bg-white rounded-lg border border-emerald-200 p-2">
+                            <div class="text-slate-500 font-semibold">Test ROC-AUC</div>
+                            <div class="font-mono-code font-black text-emerald-700 mt-0.5">0.8876 → 0.8924</div>
+                        </div>
+                        <div class="bg-white rounded-lg border border-rose-300 p-2">
+                            <div class="text-slate-500 font-semibold">Test Log Loss</div>
+                            <div class="font-mono-code font-black text-rose-700 mt-0.5">0.4238 → 0.6576!</div>
+                        </div>
+                        <div class="bg-white rounded-lg border border-rose-300 p-2">
+                            <div class="text-slate-500 font-semibold">Brier Score</div>
+                            <div class="font-mono-code font-black text-rose-700 mt-0.5">0.1362 → 0.2323!</div>
+                        </div>
+                    </div>
+                    <p id="s3TrapNote" class="text-xs text-amber-900/90 mt-2.5 leading-relaxed">--</p>
+                </div>
+            </div>
+
+            <!-- 下半部：實測 100 筆測試集成本導向決策閾值模擬 -->
+            <div class="border-t border-slate-200 pt-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="text-base md:text-lg font-extrabold text-[#0F3460]">💰 實測測試集 (n=100) 成本導向決策閾值最佳化（Baseline C=1.0）</h3>
+                        <p class="text-xs text-slate-600">即時掃描真實 100 筆測試集預測機率，比較不同決策門檻 $\tau$ 與假陽性／假陰性成本權重下的混淆矩陣與總損失。</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="setS3Thr(0.50)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300">預設 τ=0.50</button>
+                        <button onclick="setS3Thr(0.41)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">最高 F1 (τ=0.41)</button>
+                        <button onclick="setS3Thr(0.20)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">最低成本 (τ=0.20)</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <div class="lg:col-span-7 bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage3Cost" width="680" height="285" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                    <div class="lg:col-span-5 flex flex-col gap-3">
+                        <div class="bg-slate-50 rounded-xl border border-slate-200 p-3.5 space-y-3">
+                            <div>
+                                <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                                    <span>決策閾值 $\tau$</span>
+                                    <span id="s3ThrVal" class="font-mono-code text-sky-700">0.50</span>
+                                </div>
+                                <input type="range" id="s3Thr" min="0.05" max="0.95" step="0.01" value="0.50" oninput="renderStage3Cost()">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-1"><span>FP 誤投料成本</span><span id="s3FpCostVal" class="font-mono-code text-rose-700">100</span></div>
+                                    <input type="range" class="slider-rose" id="s3FpCost" min="50" max="500" step="50" value="100" oninput="renderStage3Cost()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-1"><span>FN 錯失良機成本</span><span id="s3FnCostVal" class="font-mono-code text-orange-700">500</span></div>
+                                    <input type="range" class="slider-orange" id="s3FnCost" min="50" max="1000" step="50" value="500" oninput="renderStage3Cost()">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2 text-center text-xs">
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2"><div class="text-slate-500">TP</div><div id="s3TP" class="text-lg font-black text-emerald-700 font-mono-code">--</div></div>
+                            <div class="bg-sky-50 border border-sky-200 rounded-lg p-2"><div class="text-slate-500">TN</div><div id="s3TN" class="text-lg font-black text-sky-700 font-mono-code">--</div></div>
+                            <div class="bg-amber-50 border border-amber-200 rounded-lg p-2"><div class="text-slate-500">FP</div><div id="s3FP" class="text-lg font-black text-amber-700 font-mono-code">--</div></div>
+                            <div class="bg-rose-50 border border-rose-200 rounded-lg p-2"><div class="text-slate-500">FN</div><div id="s3FN" class="text-lg font-black text-rose-700 font-mono-code">--</div></div>
+                        </div>
+                        <div id="s3CostSummary" class="bg-white border border-slate-200 rounded-xl p-3 text-xs leading-relaxed text-slate-700">--</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 4: 化工實戰 (5 維催化反應模擬器) ==================== -->
+    <section id="stage4" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 4 · 化工實戰模擬器</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">5 維催化化學反應成功機率即時推論與 T × P 機率熱圖</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">完整內嵌 Notebook 實測 <code>StandardScaler</code> 與 <code>LogisticRegression (C=1.0)</code> 權重，即時計算對數勝算比 $z$ 、各操作變數瀑布貢獻、2D 溫壓成功機率等高線與<strong>外推域防呆警告</strong>！</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="setS4Case(0)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200">Case 1 低條件 (2.73%)</button>
+                    <button onclick="setS4Case(1)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">Case 2 基準中心 (44.97%)</button>
+                    <button onclick="setS4Case(2)" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200">Case 3 高條件 (95.97%)</button>
+                    <button onclick="setS4Extrap()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow-sm">🚨 測試外推超溫</button>
+                </div>
+            </div>
+
+            <!-- 外推警告條 -->
+            <div id="s4ExtrapAlert" class="hidden mb-4 bg-rose-50 border-2 border-rose-400 text-rose-900 rounded-xl p-3.5 text-xs md:text-sm font-semibold flex items-start gap-2.5">
+                <span class="text-lg leading-none">🚨</span>
+                <div id="s4ExtrapMsg">外推警報：部分輸入參數超出訓練操作域！</div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- 左欄：5 維製程操作滑桿 + 預測結果大卡 -->
+                <div class="lg:col-span-5 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3.5">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                                <span>🌡️ 反應溫度 Temperature (設計域 150–250 °C)</span>
+                                <span id="s4TVal" class="font-mono-code text-sky-700">200.0 °C</span>
+                            </div>
+                            <input type="range" id="s4T" min="130" max="280" step="1" value="200" oninput="renderStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                                <span>⏱️ 反應壓力 Pressure (設計域 5–30 bar)</span>
+                                <span id="s4PVal" class="font-mono-code text-sky-700">15.0 bar</span>
+                            </div>
+                            <input type="range" id="s4P" min="2" max="36" step="0.5" value="15.0" oninput="renderStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                                <span>⚗️ 催化劑濃度 Catalyst Conc. (0.01–0.10 mol/L)</span>
+                                <span id="s4CVal" class="font-mono-code text-emerald-700">0.055 mol/L</span>
+                            </div>
+                            <input type="range" class="slider-emerald" id="s4C" min="0.005" max="0.120" step="0.001" value="0.055" oninput="renderStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                                <span>⚖️ 反應物莫耳比 Reactant Ratio (1.0–3.0)</span>
+                                <span id="s4RVal" class="font-mono-code text-orange-700">2.00</span>
+                            </div>
+                            <input type="range" class="slider-orange" id="s4R" min="0.80" max="3.40" step="0.05" value="2.00" oninput="renderStage4()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                                <span>⏳ 反應時間 Reaction Time (2–10 h)</span>
+                                <span id="s4TimeVal" class="font-mono-code text-indigo-700">6.0 h</span>
+                            </div>
+                            <input type="range" id="s4Time" min="1.0" max="12.0" step="0.2" value="6.0" oninput="renderStage4()">
+                        </div>
+                    </div>
+
+                    <div id="s4ResultCard" class="rounded-xl border-2 p-4 bg-white">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold text-slate-500 uppercase">即時模型推論結果</span>
+                            <span id="s4Badge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold">--</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-200">
+                                <div class="text-[11px] text-slate-500 font-semibold">成功機率 $\hat{p}$</div>
+                                <div id="s4Prob" class="text-2xl font-black font-mono-code mt-0.5">--</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-200">
+                                <div class="text-[11px] text-slate-500 font-semibold">對數勝算 $z$</div>
+                                <div id="s4Z" class="text-xl font-black font-mono-code text-[#0F3460] mt-1">--</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-2 border border-slate-200">
+                                <div class="text-[11px] text-slate-500 font-semibold">勝算 $\mathrm{Odds}$</div>
+                                <div id="s4Odds" class="text-xl font-black font-mono-code text-sky-700 mt-1">--</div>
+                            </div>
+                        </div>
+                        <div id="s4Advice" class="mt-2.5 text-xs text-slate-700 leading-relaxed">--</div>
+                    </div>
+                </div>
+
+                <!-- 右欄：2D T×P 機率等高線切面 + 特徵貢獻瀑布圖 -->
+                <div class="lg:col-span-7 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage4Map" width="680" height="320" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage4Contrib" width="680" height="205" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 5: 隨堂測驗與五大化工守則 ==================== -->
+    <section id="stage5" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 5 · 觀念檢測與總結</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">互動隨堂測驗與化工邏輯迴歸五大黃金守則</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">檢驗您對 Sigmoid、勝算比、Log Loss 凸性、正則化校準陷阱與成本閾值決策的理解！</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div id="quizScoreBox" class="bg-[#0F3460] text-white px-4 py-2 rounded-xl text-sm font-extrabold font-mono-code">得分：0 / 6</div>
+                    <button onclick="resetQuiz()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重新作答</button>
+                </div>
+            </div>
+
+            <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
+
+            <div class="bg-gradient-to-br from-[#0F3460] to-[#1E4E8C] text-white rounded-2xl p-5 md:p-6">
+                <h3 class="text-lg font-extrabold mb-3 flex items-center gap-2">🏅 化工邏輯迴歸五大實務黃金守則</h3>
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs leading-relaxed">
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3.5">
+                        <div class="font-extrabold text-amber-300 mb-1">1. 先標準化再擬合</div>
+                        <p class="text-sky-100">僅在訓練集 <code>fit</code> <code>StandardScaler</code>，確保收斂速度與標準化係數可直接比較，嚴防資料洩漏。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3.5">
+                        <div class="font-extrabold text-emerald-300 mb-1">2. 善用勝算比 OR</div>
+                        <p class="text-sky-100">將係數換算為 $\mathrm{OR}=e^{w_j}$ （本案溫度 3.31×、壓力 3.23×），用工程語言說明操作槓桿優先序。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3.5">
+                        <div class="font-extrabold text-rose-300 mb-1">3. 兼看 AUC 與 LogLoss</div>
+                        <p class="text-sky-100">別只盯 ROC-AUC 誤選 <code>C=0.001</code> 校準陷阱；需要真實機率決策時務必以 <code>neg_log_loss</code> 把關。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3.5">
+                        <div class="font-extrabold text-sky-300 mb-1">4. 成本導向調閾值</div>
+                        <p class="text-sky-100">預設 0.50 未必最省錢；當 FN 遠貴於 FP 時下調閾值（本案 τ=0.20 降 41.4% 總成本）。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3.5">
+                        <div class="font-extrabold text-purple-300 mb-1">5. 守住操作域與灰區</div>
+                        <p class="text-sky-100">超出訓練域須觸發外推警報；對機率落在 $[0.40, 0.60]$ 的邊界批次啟動實驗室複核。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 標準頁尾 ==================== -->
+    <footer class="text-center text-xs text-slate-500 py-5 border-t border-slate-300/70 mt-4">
+        <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 12 邏輯迴歸 (Logistic Regression)</div>
+        <div class="mt-1">逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </footer>
+</div>
+
+<script>
+// ==================== 100% 同步自 Notebook 之實測資料與模型參數 ====================
+const LR_DATA = {"dataset": {"n_samples": 500, "n_train": 400, "n_test": 100, "success_count": 265, "failure_count": 235, "success_rate": 0.53, "feature_ranges": {"temperature": [150.0, 250.0], "pressure": [5.0, 30.0], "catalyst_concentration": [0.01, 0.1], "reactant_ratio": [1.0, 3.0], "reaction_time": [2.0, 10.0]}, "correlations_with_success": {"temperature": 0.3721, "pressure": 0.3631, "catalyst_concentration": 0.3282, "reactant_ratio": 0.1153, "reaction_time": 0.1888}}, "scaler": {"features": ["temperature", "pressure", "catalyst_concentration", "reactant_ratio", "reaction_time"], "mean": [200.328366, 16.777231, 0.057526, 2.011501, 5.989958], "scale": [30.2445, 7.211855, 0.026767, 0.570742, 2.250074]}, "baseline_model": {"params": {"penalty": "l2", "C": 1.0, "solver": "lbfgs"}, "n_iter": 6, "intercept_std": 0.196837, "coef_std": [1.197709, 1.172139, 0.935505, 0.532528, 0.479891], "odds_ratio_per_sd": [3.312519, 3.228892, 2.5485, 1.703232, 1.615898], "intercept_raw": -15.628046, "coef_raw": [0.039601, 0.16253, 34.950436, 0.933045, 0.213278], "train_accuracy": 0.78, "test_accuracy": 0.82, "train_auc": 0.8778, "test_auc": 0.8876, "test_ap": 0.9034, "train_logloss": 0.433, "test_logloss": 0.4238, "test_brier": 0.1362, "confusion_matrix": [[39, 8], [10, 43]]}, "grid_search": {"best_params": {"C": 0.001, "penalty": "l2", "solver": "liblinear"}, "best_cv_auc": 0.8755, "test_accuracy": 0.82, "test_auc": 0.8924, "test_ap": 0.9094, "test_logloss": 0.6576, "test_brier": 0.2323, "best_model_intercept": 0.010913, "best_model_coef": [0.06853, 0.063181, 0.056995, 0.02942, 0.032229], "cv_table": [{"C": 0.001, "penalty": "l1", "mean_auc": 0.5, "std_auc": 0.0}, {"C": 0.001, "penalty": "l2", "mean_auc": 0.8755, "std_auc": 0.0047}, {"C": 0.01, "penalty": "l1", "mean_auc": 0.5, "std_auc": 0.0}, {"C": 0.01, "penalty": "l2", "mean_auc": 0.8752, "std_auc": 0.0052}, {"C": 0.1, "penalty": "l1", "mean_auc": 0.8725, "std_auc": 0.0086}, {"C": 0.1, "penalty": "l2", "mean_auc": 0.8738, "std_auc": 0.0046}, {"C": 1.0, "penalty": "l1", "mean_auc": 0.8742, "std_auc": 0.0049}, {"C": 1.0, "penalty": "l2", "mean_auc": 0.8744, "std_auc": 0.005}, {"C": 10.0, "penalty": "l1", "mean_auc": 0.8744, "std_auc": 0.005}, {"C": 10.0, "penalty": "l2", "mean_auc": 0.8744, "std_auc": 0.005}, {"C": 100.0, "penalty": "l1", "mean_auc": 0.8744, "std_auc": 0.005}, {"C": 100.0, "penalty": "l2", "mean_auc": 0.8744, "std_auc": 0.005}]}, "demo_cases": [{"Case": "Case 1 (Low Conditions)", "temperature": 180.0, "pressure": 10.0, "catalyst_concentration": 0.03, "reactant_ratio": 1.5, "reaction_time": 4.0, "Log_Odds_z": -3.5734, "Odds": 0.0281, "Success_Prob": 0.0273, "Predicted": "Failure (0)"}, {"Case": "Case 2 (Baseline Center)", "temperature": 200.0, "pressure": 15.0, "catalyst_concentration": 0.055, "reactant_ratio": 2.0, "reaction_time": 6.0, "Log_Odds_z": -0.2019, "Odds": 0.8172, "Success_Prob": 0.4497, "Predicted": "Failure (0)"}, {"Case": "Case 3 (High Conditions)", "temperature": 220.0, "pressure": 20.0, "catalyst_concentration": 0.08, "reactant_ratio": 2.5, "reaction_time": 8.0, "Log_Odds_z": 3.1696, "Odds": 23.7981, "Success_Prob": 0.9597, "Predicted": "Success (1)"}], "threshold_opt": {"fp_cost": 100, "fn_cost": 500, "default_050": {"Threshold": 0.5, "Accuracy": 0.82, "Precision": 0.8431372549019608, "Recall": 0.8113207547169812, "F1": 0.8269230769230769, "FP": 8.0, "FN": 10.0, "Total_Cost": 5800.0}, "best_f1": {"Threshold": 0.41, "Accuracy": 0.82, "Precision": 0.7966101694915254, "Recall": 0.8867924528301887, "F1": 0.8392857142857143, "FP": 12.0, "FN": 6.0, "Total_Cost": 4200.0}, "best_cost": {"Threshold": 0.2, "Accuracy": 0.7, "Precision": 0.6419753086419753, "Recall": 0.9811320754716981, "F1": 0.7761194029850746, "FP": 29.0, "FN": 1.0, "Total_Cost": 3400.0}}, "test_predictions": {"y_true": [1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0], "y_proba": [0.95797, 0.28622, 0.77249, 0.08506, 0.05765, 0.58158, 0.34329, 0.48612, 0.34605, 0.51084, 0.73279, 0.08965, 0.18075, 0.88278, 0.07209, 0.38894, 0.65724, 0.65491, 0.77052, 0.24074, 0.54245, 0.27916, 0.61073, 0.69765, 0.74644, 0.98672, 0.30392, 0.39567, 0.91411, 0.86333, 0.95692, 0.98322, 0.36817, 0.25837, 0.52594, 0.03773, 0.47145, 0.95635, 0.02966, 0.64984, 0.89071, 0.23957, 0.01099, 0.96095, 0.30129, 0.11153, 0.90989, 0.70231, 0.6411, 0.0953, 0.01172, 0.09024, 0.88312, 0.85257, 0.97951, 0.69118, 0.24768, 0.89761, 0.82589, 0.24663, 0.29602, 0.40582, 0.28787, 0.00388, 0.67232, 0.46536, 0.05312, 0.92338, 0.63798, 0.79089, 0.94131, 0.78355, 0.98014, 0.43614, 0.35596, 0.54143, 0.03883, 0.04237, 0.33943, 0.01401, 0.19743, 0.44556, 0.23004, 0.7113, 0.72693, 0.83574, 0.39717, 0.73234, 0.93703, 0.60792, 0.43856, 0.63292, 0.19773, 0.97147, 0.739, 0.69127, 0.9092, 0.45768, 0.32729, 0.49408]}, "regularization_path": {"C_values": [0.001, 0.001616, 0.00261, 0.004217, 0.006813, 0.011007, 0.017783, 0.02873, 0.046416, 0.074989, 0.121153, 0.195734, 0.316228, 0.510897, 0.825404, 1.333521, 2.154435, 3.480701, 5.623413, 9.085176, 14.677993, 23.713737, 38.311868, 61.896582, 100.0], "l2_coefs": [[0.0685, 0.0632, 0.057, 0.0294, 0.0322], [0.1048, 0.097, 0.0868, 0.0449, 0.0488], [0.156, 0.1451, 0.1285, 0.0668, 0.0718], [0.2243, 0.21, 0.1836, 0.096, 0.1016], [0.3099, 0.2924, 0.2518, 0.1327, 0.1378], [0.4105, 0.3903, 0.3308, 0.1759, 0.179], [0.5219, 0.4998, 0.4173, 0.2242, 0.2233], [0.6388, 0.6155, 0.5074, 0.2755, 0.2689], [0.7553, 0.7312, 0.5968, 0.3273, 0.3136], [0.8652, 0.8406, 0.6808, 0.377, 0.3553], [0.9628, 0.9378, 0.7555, 0.4219, 0.3921], [1.0442, 1.019, 0.8177, 0.4597, 0.4227], [1.1079, 1.0824, 0.8665, 0.4897, 0.4464], [1.1548, 1.1292, 0.9024, 0.512, 0.464], [1.1876, 1.162, 0.9276, 0.5276, 0.4762], [1.2098, 1.1841, 0.9446, 0.5383, 0.4845], [1.2243, 1.1986, 0.9557, 0.5452, 0.4899], [1.2336, 1.2079, 0.9629, 0.5497, 0.4934], [1.2395, 1.2137, 0.9674, 0.5525, 0.4956], [1.2432, 1.2174, 0.9702, 0.5543, 0.4969], [1.2455, 1.2197, 0.972, 0.5554, 0.4978], [1.247, 1.2212, 0.9731, 0.5561, 0.4983], [1.2479, 1.2221, 0.9738, 0.5566, 0.4987], [1.2484, 1.2226, 0.9742, 0.5568, 0.4989], [1.2488, 1.223, 0.9745, 0.557, 0.499]], "l1_coefs": [[0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0], [0.1922, 0.1348, 0.0679, 0.0, 0.0], [0.4258, 0.3896, 0.3072, 0.0, 0.0], [0.6206, 0.5933, 0.4746, 0.1216, 0.1169], [0.7866, 0.7627, 0.6104, 0.2414, 0.2239], [0.9213, 0.8984, 0.7182, 0.3353, 0.307], [1.0252, 1.0021, 0.8, 0.4064, 0.3693], [1.1006, 1.077, 0.8592, 0.4575, 0.4137], [1.1529, 1.1287, 0.8999, 0.4927, 0.444], [1.1878, 1.163, 0.927, 0.5161, 0.4641], [1.2105, 1.1854, 0.9448, 0.5313, 0.4771], [1.225, 1.1996, 0.956, 0.541, 0.4854], [1.2342, 1.2086, 0.9631, 0.5471, 0.4906], [1.2399, 1.2142, 0.9676, 0.5509, 0.4938], [1.2435, 1.2177, 0.9703, 0.5533, 0.4959], [1.2457, 1.2199, 0.9721, 0.5548, 0.4971], [1.2471, 1.2213, 0.9731, 0.5557, 0.4979], [1.2479, 1.2221, 0.9738, 0.5563, 0.4984], [1.2484, 1.2226, 0.9742, 0.5567, 0.4987], [1.2488, 1.2229, 0.9745, 0.5569, 0.4989]]}};
+
+// ==================== 工具函式 ====================
+function sigmoid(z) {
+    if (z >= 0) { const e = Math.exp(-z); return 1 / (1 + e); }
+    const e = Math.exp(z); return e / (1 + e);
+}
+function drawPillLabel(ctx, text, x, y, bg = 'rgba(255,255,255,0.92)', border = '#cbd5e1', fg = '#0f3460', font = 'bold 12px Inter, Noto Sans TC, sans-serif') {
+    ctx.save();
+    ctx.font = font;
+    const tw = ctx.measureText(text).width;
+    const padX = 7, h = 22, w = tw + padX * 2;
+    let rx = x - w / 2, ry = y - h / 2;
+    rx = Math.max(6, Math.min(ctx.canvas.width - w - 6, rx));
+    ry = Math.max(6, Math.min(ctx.canvas.height - h - 6, ry));
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, w, h, 5);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, rx + w / 2, ry + h / 2 + 0.5);
+    ctx.restore();
+}
+
+// ==================== 全域階段切換 ====================
+let currentStage = 0;
+let allStagesVisible = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    allStagesVisible = false;
+    document.getElementById('toggleAllBtn').textContent = '📖 展開全部單元';
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === idx) {
+            sec.classList.remove('hidden');
+            btn.classList.add('step-tab-active');
+            btn.classList.remove('bg-slate-50', 'text-slate-700');
+        } else {
+            sec.classList.add('hidden');
+            btn.classList.remove('step-tab-active');
+            btn.classList.add('bg-slate-50', 'text-slate-700');
+        }
+    }
+    renderActiveStage(idx);
+}
+
+function toggleAllStages() {
+    allStagesVisible = !allStagesVisible;
+    const btn = document.getElementById('toggleAllBtn');
+    if (allStagesVisible) {
+        btn.textContent = '📑 切換單步模式';
+        for (let i = 0; i < 6; i++) {
+            document.getElementById('stage' + i).classList.remove('hidden');
+            renderActiveStage(i);
+        }
+    } else {
+        switchStage(currentStage);
+    }
+}
+
+function renderActiveStage(idx) {
+    if (idx === 0) renderStage0();
+    else if (idx === 1) renderStage1();
+    else if (idx === 2) renderStage2();
+    else if (idx === 3) { renderStage3Top(); renderStage3Cost(); }
+    else if (idx === 4) renderStage4();
+}
+
+// ==================== STAGE 0: 2D 線性邏輯迴歸即時擬合 ====================
+let s0AddMode = 1;
+let s0Points = [];
+
+function seededRand(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+function initStage0Points() {
+    const rnd = seededRand(42);
+    s0Points = [];
+    for (let i = 0; i < 48; i++) {
+        const t = 155 + rnd() * 90;   // 155..245 C
+        const p = 6 + rnd() * 23;     // 6..29 bar
+        const zTrue = 0.055 * (t - 200) + 0.19 * (p - 16) + (rnd() - 0.5) * 2.2;
+        const y = zTrue > 0 ? 1 : 0;
+        s0Points.push({ x1: t, x2: p, y });
+    }
+}
+
+function setS0AddMode(m) {
+    s0AddMode = m;
+    const b1 = document.getElementById('s0ModeSucc');
+    const b0 = document.getElementById('s0ModeFail');
+    if (m === 1) {
+        b1.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm';
+        b0.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    } else {
+        b0.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white shadow-sm';
+        b1.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    }
+}
+
+function resetStage0() {
+    initStage0Points();
+    document.getElementById('s0LogC').value = '0.0';
+    document.getElementById('s0Thr').value = '0.50';
+    renderStage0();
+}
+
+function fitLogistic2D(pts, C) {
+    const n = pts.length;
+    const mu1 = pts.reduce((a, p) => a + p.x1, 0) / n;
+    const mu2 = pts.reduce((a, p) => a + p.x2, 0) / n;
+    const sd1 = Math.sqrt(pts.reduce((a, p) => a + (p.x1 - mu1) ** 2, 0) / n) || 1;
+    const sd2 = Math.sqrt(pts.reduce((a, p) => a + (p.x2 - mu2) ** 2, 0) / n) || 1;
+    const xs = pts.map(p => [(p.x1 - mu1) / sd1, (p.x2 - mu2) / sd2]);
+    let w1 = 0, w2 = 0, b = 0;
+    const lam = 1.0 / (C * n);
+    // Newton-Raphson / IRLS with damping (fast & exact for 3 params)
+    for (let it = 0; it < 35; it++) {
+        let g1 = lam * w1, g2 = lam * w2, gb = 0;
+        let h11 = lam + 1e-6, h22 = lam + 1e-6, hbb = 1e-6;
+        let h12 = 0, h1b = 0, h2b = 0;
+        for (let i = 0; i < n; i++) {
+            const z = w1 * xs[i][0] + w2 * xs[i][1] + b;
+            const p = sigmoid(z);
+            const r = (p - pts[i].y) / n;
+            const wt = Math.max(p * (1 - p), 1e-5) / n;
+            g1 += r * xs[i][0]; g2 += r * xs[i][1]; gb += r;
+            h11 += wt * xs[i][0] * xs[i][0];
+            h22 += wt * xs[i][1] * xs[i][1];
+            hbb += wt;
+            h12 += wt * xs[i][0] * xs[i][1];
+            h1b += wt * xs[i][0];
+            h2b += wt * xs[i][1];
+        }
+        // Solve 3x3 symmetric linear system H * d = g
+        const det = h11 * (h22 * hbb - h2b * h2b) - h12 * (h12 * hbb - h2b * h1b) + h1b * (h12 * h2b - h22 * h1b);
+        if (Math.abs(det) < 1e-12) break;
+        const d1 = (g1 * (h22 * hbb - h2b * h2b) - h12 * (g2 * hbb - h2b * gb) + h1b * (g2 * h2b - h22 * gb)) / det;
+        const d2 = (h11 * (g2 * hbb - h2b * gb) - g1 * (h12 * hbb - h2b * h1b) + h1b * (h12 * gb - g2 * h1b)) / det;
+        const db = (h11 * (h22 * gb - g2 * h2b) - h12 * (h12 * gb - g2 * h1b) + g1 * (h12 * h2b - h22 * h1b)) / det;
+        w1 -= d1; w2 -= d2; b -= db;
+        if (Math.abs(d1) + Math.abs(d2) + Math.abs(db) < 1e-6) break;
+    }
+    return { w1, w2, b, mu1, mu2, sd1, sd2 };
+}
+
+function renderStage0() {
+    const canvas = document.getElementById('canvasStage0');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const pad = { l: 58, r: 22, t: 28, b: 44 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+    const logC = parseFloat(document.getElementById('s0LogC').value);
+    const C = Math.pow(10, logC);
+    const thr = parseFloat(document.getElementById('s0Thr').value);
+    const showBands = document.getElementById('s0ShowBands').checked;
+    document.getElementById('s0CVal').textContent = `C = ${C < 1 ? C.toFixed(3) : C.toFixed(1)}`;
+    document.getElementById('s0ThrVal').textContent = thr.toFixed(2);
+    document.getElementById('s0PtCount').textContent = `樣本數：${s0Points.length}`;
+
+    const m = fitLogistic2D(s0Points, C);
+    const tMin = 150, tMax = 250, pMin = 5, pMax = 30;
+    const toX = t => pad.l + ((t - tMin) / (tMax - tMin)) * pw;
+    const toY = p => pad.t + ph - ((p - pMin) / (pMax - pMin)) * ph;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Draw smooth probability heatmap
+    const cols = 76, rows = 44;
+    const cw = pw / cols, ch = ph / rows;
+    for (let r = 0; r < rows; r++) {
+        const pVal = pMax - ((r + 0.5) / rows) * (pMax - pMin);
+        for (let c = 0; c < cols; c++) {
+            const tVal = tMin + ((c + 0.5) / cols) * (tMax - tMin);
+            const z = m.w1 * (tVal - m.mu1) / m.sd1 + m.w2 * (pVal - m.mu2) / m.sd2 + m.b;
+            const prob = sigmoid(z);
+            if (prob >= thr) {
+                const a = Math.min(0.42, 0.08 + (prob - thr) / Math.max(0.05, 1 - thr) * 0.34);
+                ctx.fillStyle = `rgba(16, 185, 129, ${a.toFixed(3)})`;
+            } else {
+                const a = Math.min(0.42, 0.08 + (thr - prob) / Math.max(0.05, thr) * 0.34);
+                ctx.fillStyle = `rgba(239, 68, 68, ${a.toFixed(3)})`;
+            }
+            ctx.fillRect(pad.l + c * cw, pad.t + r * ch, cw + 0.8, ch + 0.8);
+        }
+    }
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(15, 52, 96, 0.10)';
+    ctx.lineWidth = 1;
+    for (let t = 150; t <= 250; t += 20) {
+        ctx.beginPath(); ctx.moveTo(toX(t), pad.t); ctx.lineTo(toX(t), pad.t + ph); ctx.stroke();
+    }
+    for (let p = 5; p <= 30; p += 5) {
+        ctx.beginPath(); ctx.moveTo(pad.l, toY(p)); ctx.lineTo(pad.l + pw, toY(p)); ctx.stroke();
+    }
+
+    // Helper to draw contour line w1*z1 + w2*z2 + b = zTarget
+    function drawContour(probTarget, color, width, dash) {
+        const zTarget = Math.log(probTarget / (1 - probTarget));
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pad.l, pad.t, pw, ph);
+        ctx.clip();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        if (Math.abs(m.w2) > 1e-4) {
+            const pAtMin = m.mu2 + m.sd2 * ((zTarget - m.b - m.w1 * (tMin - m.mu1) / m.sd1) / m.w2);
+            const pAtMax = m.mu2 + m.sd2 * ((zTarget - m.b - m.w1 * (tMax - m.mu1) / m.sd1) / m.w2);
+            ctx.moveTo(toX(tMin), toY(pAtMin));
+            ctx.lineTo(toX(tMax), toY(pAtMax));
+        } else if (Math.abs(m.w1) > 1e-4) {
+            const tLine = m.mu1 + m.sd1 * ((zTarget - m.b) / m.w1);
+            ctx.moveTo(toX(tLine), toY(pMin));
+            ctx.lineTo(toX(tLine), toY(pMax));
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+    if (showBands) {
+        drawContour(0.25, 'rgba(185, 28, 28, 0.65)', 1.6, [5, 5]);
+        drawContour(0.75, 'rgba(4, 120, 87, 0.65)', 1.6, [5, 5]);
+    }
+    drawContour(thr, '#0F3460', 3.0, [9, 5]);
+
+    // Draw data points & compute metrics
+    let correct = 0, tp = 0, pos = 0, lossSum = 0;
+    s0Points.forEach(pt => {
+        const z = m.w1 * (pt.x1 - m.mu1) / m.sd1 + m.w2 * (pt.x2 - m.mu2) / m.sd2 + m.b;
+        const prob = sigmoid(z);
+        const pred = prob >= thr ? 1 : 0;
+        if (pred === pt.y) correct++;
+        if (pt.y === 1) { pos++; if (pred === 1) tp++; }
+        const pClip = Math.min(1 - 1e-9, Math.max(1e-9, prob));
+        lossSum += -(pt.y * Math.log(pClip) + (1 - pt.y) * Math.log(1 - pClip));
+
+        const cx = toX(pt.x1), cy = toY(pt.x2);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = pt.y === 1 ? '#10b981' : '#ef4444';
+        ctx.fill();
+        ctx.lineWidth = pred !== pt.y ? 2.6 : 1.5;
+        ctx.strokeStyle = pred !== pt.y ? '#f59e0b' : '#ffffff';
+        ctx.stroke();
+    });
+
+    // Axes & labels
+    ctx.strokeStyle = '#0F3460';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(pad.l, pad.t, pw, ph);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 12px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    for (let t = 150; t <= 250; t += 20) ctx.fillText(t + '°C', toX(t), H - 22);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let p = 5; p <= 30; p += 5) ctx.fillText(p, pad.l - 8, toY(p));
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 13px Inter, Noto Sans TC, sans-serif';
+    ctx.fillStyle = '#0F3460';
+    ctx.fillText('Temperature (°C)', pad.l + pw / 2, H - 6);
+    ctx.save();
+    ctx.translate(16, pad.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Pressure (bar)', 0, 0);
+    ctx.restore();
+
+    drawPillLabel(ctx, `Boundary P = ${thr.toFixed(2)}  (Amber ring = Misclassified)`, pad.l + pw / 2, 15, 'rgba(255,255,255,0.95)', '#0F3460', '#0F3460', 'bold 11.5px Inter, sans-serif');
+
+    // Update KPI cards
+    const acc = correct / s0Points.length;
+    const rec = pos ? tp / pos : 0;
+    const ll = lossSum / s0Points.length;
+    document.getElementById('s0Acc').textContent = (acc * 100).toFixed(1) + '%';
+    document.getElementById('s0Recall').textContent = `Success Recall ${(rec * 100).toFixed(1)}%`;
+    document.getElementById('s0Loss').textContent = ll.toFixed(4);
+    const zThr = Math.log(thr / (1 - thr));
+    document.getElementById('s0Eq').textContent = `z = ${m.w1.toFixed(2)}·z_T + ${m.w2.toFixed(2)}·z_P + (${m.b.toFixed(2)})  ≥  ${zThr.toFixed(2)}`;
+    document.getElementById('s0Diag').textContent = C < 0.05
+        ? '目前正則化極強（小 C）：權重大幅縮小，25% 與 75% 等高線間距變寬，Log Loss 升高。'
+        : (thr < 0.4 ? '決策門檻下調：決策線往紅區平移，捕獲更多 Success 樣本（提高 Recall），但會增加部分 FP。'
+        : (thr > 0.6 ? '決策門檻提高：決策線往綠區平移，僅放行高把握批次（提高 Precision）。'
+        : '標準均衡設定：平滑機率梯度由左下 Failure 區均勻過渡至右上 Success 區。'));
+}
+
+// ==================== STAGE 1: Sigmoid, Odds Ratio & Log Loss ====================
+function setS1Preset(zVal) {
+    document.getElementById('s1Z').value = zVal;
+    renderStage1();
+}
+
+function renderStage1() {
+    const z = parseFloat(document.getElementById('s1Z').value);
+    const wj = parseFloat(document.getElementById('s1W').value);
+    const p = sigmoid(z);
+    const dp = p * (1 - p);
+    const odds = Math.exp(z);
+    const orVal = Math.exp(wj);
+    const pAfter = sigmoid(z + wj);
+    const pClip = Math.min(1 - 1e-7, Math.max(1e-7, p));
+    const ll1 = -Math.log(pClip), ll0 = -Math.log(1 - pClip);
+    const mse1 = (1 - p) ** 2, mse0 = p ** 2;
+
+    document.getElementById('s1ZVal').textContent = (z >= 0 ? '+' : '') + z.toFixed(2);
+    document.getElementById('s1WVal').textContent = (wj >= 0 ? '+' : '') + wj.toFixed(2);
+    document.getElementById('s1Prob').textContent = (p * 100).toFixed(2) + '%';
+    document.getElementById('s1Deriv').textContent = dp.toFixed(4);
+    document.getElementById('s1Odds').textContent = odds >= 100 ? odds.toFixed(1) : odds.toFixed(3);
+    document.getElementById('s1OR').textContent = orVal.toFixed(2) + '×';
+    document.getElementById('s1ShiftNote').innerHTML =
+        `若將該特徵提升 <strong>+1 SD</strong>（w<sub>j</sub> = ${wj >= 0 ? '+' : ''}${wj.toFixed(2)}），勝算乘上 <strong>${orVal.toFixed(2)}×</strong>，成功機率由 <strong>${(p * 100).toFixed(1)}%</strong> 變為 <strong>${(pAfter * 100).toFixed(1)}%</strong>（Δp = ${((pAfter - p) * 100 >= 0 ? '+' : '') + ((pAfter - p) * 100).toFixed(1)}%）。`;
+    document.getElementById('s1LossCmp').innerHTML =
+        `<div>若真實 y=1：LogLoss = <strong>${ll1.toFixed(3)}</strong> vs MSE = ${mse1.toFixed(3)}</div>` +
+        `<div>若真實 y=0：LogLoss = <strong>${ll0.toFixed(3)}</strong> vs MSE = ${mse0.toFixed(3)}</div>`;
+
+    // Top Canvas: Sigmoid & Derivative
+    const c1 = document.getElementById('canvasStage1Top');
+    const ctx1 = c1.getContext('2d');
+    const W1 = c1.width, H1 = c1.height;
+    const pad1 = { l: 50, r: 24, t: 28, b: 34 };
+    const pw1 = W1 - pad1.l - pad1.r, ph1 = H1 - pad1.t - pad1.b;
+    const zx = zv => pad1.l + ((zv + 6) / 12) * pw1;
+    const py = pv => pad1.t + ph1 - pv * ph1;
+
+    ctx1.clearRect(0, 0, W1, H1);
+    ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, W1, H1);
+    ctx1.strokeStyle = '#e2e8f0'; ctx1.lineWidth = 1;
+    [0, 0.25, 0.5, 0.75, 1.0].forEach(v => {
+        ctx1.beginPath(); ctx1.moveTo(pad1.l, py(v)); ctx1.lineTo(pad1.l + pw1, py(v)); ctx1.stroke();
+    });
+    ctx1.strokeStyle = '#94a3b8'; ctx1.setLineDash([4, 4]);
+    ctx1.beginPath(); ctx1.moveTo(zx(0), pad1.t); ctx1.lineTo(zx(0), pad1.t + ph1); ctx1.stroke();
+    ctx1.setLineDash([]);
+
+    // Sigmoid curve
+    ctx1.strokeStyle = '#0F3460'; ctx1.lineWidth = 3;
+    ctx1.beginPath();
+    for (let i = 0; i <= 120; i++) {
+        const zv = -6 + (i / 120) * 12;
+        const x = zx(zv), y = py(sigmoid(zv));
+        if (i === 0) ctx1.moveTo(x, y); else ctx1.lineTo(x, y);
+    }
+    ctx1.stroke();
+
+    // Derivative curve
+    ctx1.strokeStyle = '#f97316'; ctx1.lineWidth = 2.4; ctx1.setLineDash([6, 4]);
+    ctx1.beginPath();
+    for (let i = 0; i <= 120; i++) {
+        const zv = -6 + (i / 120) * 12;
+        const s = sigmoid(zv);
+        const x = zx(zv), y = py(s * (1 - s));
+        if (i === 0) ctx1.moveTo(x, y); else ctx1.lineTo(x, y);
+    }
+    ctx1.stroke(); ctx1.setLineDash([]);
+
+    // Current z line and dots
+    ctx1.strokeStyle = 'rgba(225, 29, 72, 0.45)'; ctx1.lineWidth = 1.6;
+    ctx1.beginPath(); ctx1.moveTo(zx(z), pad1.t); ctx1.lineTo(zx(z), pad1.t + ph1); ctx1.stroke();
+    ctx1.beginPath(); ctx1.arc(zx(z), py(p), 6.5, 0, Math.PI * 2); ctx1.fillStyle = '#0F3460'; ctx1.fill(); ctx1.strokeStyle = '#fff'; ctx1.lineWidth = 2; ctx1.stroke();
+    ctx1.beginPath(); ctx1.arc(zx(z), py(dp), 5.5, 0, Math.PI * 2); ctx1.fillStyle = '#f97316'; ctx1.fill(); ctx1.stroke();
+
+    // Axes labels
+    ctx1.strokeStyle = '#334155'; ctx1.lineWidth = 1.4;
+    ctx1.strokeRect(pad1.l, pad1.t, pw1, ph1);
+    ctx1.fillStyle = '#475569'; ctx1.font = '600 11px Inter, sans-serif';
+    ctx1.textAlign = 'right'; ctx1.textBaseline = 'middle';
+    [0, 0.25, 0.5, 0.75, 1.0].forEach(v => ctx1.fillText(v.toFixed(2), pad1.l - 6, py(v)));
+    ctx1.textAlign = 'center';
+    [-6, -4, -2, 0, 2, 4, 6].forEach(v => ctx1.fillText(v, zx(v), H1 - 17));
+    drawPillLabel(ctx1, `Sigmoid σ(z)=${(p * 100).toFixed(1)}%  |  Slope σ'(z)=${dp.toFixed(3)}`, W1 / 2, 14, 'rgba(255,255,255,0.95)', '#3686C9', '#0F3460', 'bold 11.5px Inter, sans-serif');
+
+    // Bottom Canvas: Log Loss curves
+    const c2 = document.getElementById('canvasStage1Bot');
+    const ctx2 = c2.getContext('2d');
+    const W2 = c2.width, H2 = c2.height;
+    const pad2 = { l: 50, r: 24, t: 28, b: 34 };
+    const pw2 = W2 - pad2.l - pad2.r, ph2 = H2 - pad2.t - pad2.b;
+    const px2 = pv => pad2.l + pv * pw2;
+    const ly2 = lv => pad2.t + ph2 - Math.min(5, lv) / 5 * ph2;
+
+    ctx2.clearRect(0, 0, W2, H2);
+    ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, W2, H2);
+    ctx2.strokeStyle = '#e2e8f0'; ctx2.lineWidth = 1;
+    [0, 1, 2, 3, 4, 5].forEach(v => {
+        ctx2.beginPath(); ctx2.moveTo(pad2.l, ly2(v)); ctx2.lineTo(pad2.l + pw2, ly2(v)); ctx2.stroke();
+    });
+    // -ln(p) green
+    ctx2.strokeStyle = '#059669'; ctx2.lineWidth = 2.8;
+    ctx2.beginPath();
+    for (let i = 1; i <= 99; i++) {
+        const pv = i / 100;
+        const x = px2(pv), y = ly2(-Math.log(pv));
+        if (i === 1) ctx2.moveTo(x, y); else ctx2.lineTo(x, y);
+    }
+    ctx2.stroke();
+    // -ln(1-p) red
+    ctx2.strokeStyle = '#e11d48'; ctx2.lineWidth = 2.8;
+    ctx2.beginPath();
+    for (let i = 1; i <= 99; i++) {
+        const pv = i / 100;
+        const x = px2(pv), y = ly2(-Math.log(1 - pv));
+        if (i === 1) ctx2.moveTo(x, y); else ctx2.lineTo(x, y);
+    }
+    ctx2.stroke();
+
+    // Current p line & dots
+    ctx2.strokeStyle = 'rgba(15, 52, 96, 0.45)'; ctx2.setLineDash([4, 4]); ctx2.lineWidth = 1.6;
+    ctx2.beginPath(); ctx2.moveTo(px2(p), pad2.t); ctx2.lineTo(px2(p), pad2.t + ph2); ctx2.stroke();
+    ctx2.setLineDash([]);
+    ctx2.beginPath(); ctx2.arc(px2(p), ly2(ll1), 6, 0, Math.PI * 2); ctx2.fillStyle = '#059669'; ctx2.fill(); ctx2.strokeStyle = '#fff'; ctx2.lineWidth = 2; ctx2.stroke();
+    ctx2.beginPath(); ctx2.arc(px2(p), ly2(ll0), 6, 0, Math.PI * 2); ctx2.fillStyle = '#e11d48'; ctx2.fill(); ctx2.stroke();
+
+    ctx2.strokeStyle = '#334155'; ctx2.lineWidth = 1.4;
+    ctx2.strokeRect(pad2.l, pad2.t, pw2, ph2);
+    ctx2.fillStyle = '#475569'; ctx2.font = '600 11px Inter, sans-serif';
+    ctx2.textAlign = 'right'; ctx2.textBaseline = 'middle';
+    [0, 1, 2, 3, 4, 5].forEach(v => ctx2.fillText(v.toFixed(0), pad2.l - 6, ly2(v)));
+    ctx2.textAlign = 'center';
+    [0, 0.25, 0.5, 0.75, 1.0].forEach(v => ctx2.fillText(v.toFixed(2), px2(v), H2 - 17));
+    drawPillLabel(ctx2, `Log Loss Penalty  |  Green: y=1 (−ln p̂)  |  Red: y=0 (−ln(1−p̂))`, W2 / 2, 14, 'rgba(255,255,255,0.95)', '#e11d48', '#0F3460', 'bold 11.5px Inter, sans-serif');
+}
+
+// ==================== STAGE 2: 凸優化梯度下降步進動畫 ====================
+let s2History = [];
+let s2Data = [];
+let s2StepIdx = 0;
+let s2Timer = null;
+
+function initStage2() {
+    const rnd = seededRand(101);
+    s2Data = [];
+    for (let i = 0; i < 36; i++) {
+        const t = 152 + (i / 35) * 96;
+        const z = (t - 200) / 30;
+        const y = (1.6 * z + 0.15 + (rnd() - 0.5) * 1.4) > 0 ? 1 : 0;
+        s2Data.push({ t, z, y });
+    }
+    s2History = [];
+    let w = 0.0, b = 0.0;
+    const lr = 0.85;
+    for (let step = 0; step <= 30; step++) {
+        let loss = 0, gw = 0, gb = 0, corr = 0;
+        const n = s2Data.length;
+        for (const d of s2Data) {
+            const p = sigmoid(w * d.z + b);
+            const pc = Math.min(1 - 1e-9, Math.max(1e-9, p));
+            loss += -(d.y * Math.log(pc) + (1 - d.y) * Math.log(1 - pc)) / n;
+            gw += ((p - d.y) * d.z) / n;
+            gb += (p - d.y) / n;
+            if ((p >= 0.5 ? 1 : 0) === d.y) corr++;
+        }
+        s2History.push({ step, w, b, gw, gb, loss, acc: corr / n });
+        w -= lr * gw;
+        b -= lr * gb;
+    }
+    s2StepIdx = 0;
+}
+
+function s2Reset() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2PlayBtn').textContent = '▶ 自動播放'; }
+    s2StepIdx = 0;
+    renderStage2();
+}
+function s2Step(delta) {
+    s2StepIdx = Math.max(0, Math.min(s2History.length - 1, s2StepIdx + delta));
+    renderStage2();
+}
+function s2TogglePlay() {
+    const btn = document.getElementById('s2PlayBtn');
+    if (s2Timer) {
+        clearInterval(s2Timer); s2Timer = null; btn.textContent = '▶ 自動播放';
+    } else {
+        if (s2StepIdx >= s2History.length - 1) s2StepIdx = 0;
+        btn.textContent = '⏸ 暫停播放';
+        s2Timer = setInterval(() => {
+            if (s2StepIdx >= s2History.length - 1) {
+                clearInterval(s2Timer); s2Timer = null; btn.textContent = '▶ 自動播放';
+            } else {
+                s2StepIdx++;
+                renderStage2();
+            }
+        }, 240);
+    }
+}
+
+function renderStage2() {
+    const st = s2History[s2StepIdx];
+    document.getElementById('s2IterTxt').textContent = `${st.step} / ${s2History.length - 1}`;
+    document.getElementById('s2ParamTxt').textContent = `w=${st.w.toFixed(3)}, b=${st.b.toFixed(3)}`;
+    document.getElementById('s2GradTxt').textContent = `(${st.gw.toFixed(3)}, ${st.gb.toFixed(3)})`;
+    document.getElementById('s2MetricTxt').textContent = `${st.loss.toFixed(4)} / ${(st.acc * 100).toFixed(1)}%`;
+
+    // Left: 1D Sigmoid Fit
+    const c1 = document.getElementById('canvasStage2Fit');
+    const ctx1 = c1.getContext('2d');
+    const W1 = c1.width, H1 = c1.height;
+    const pad1 = { l: 54, r: 22, t: 32, b: 42 };
+    const pw1 = W1 - pad1.l - pad1.r, ph1 = H1 - pad1.t - pad1.b;
+    const tx = t => pad1.l + ((t - 150) / 100) * pw1;
+    const py = p => pad1.t + ph1 - p * ph1;
+
+    ctx1.clearRect(0, 0, W1, H1);
+    ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, W1, H1);
+    ctx1.strokeStyle = '#e2e8f0'; ctx1.lineWidth = 1;
+    [0, 0.25, 0.5, 0.75, 1].forEach(v => { ctx1.beginPath(); ctx1.moveTo(pad1.l, py(v)); ctx1.lineTo(pad1.l + pw1, py(v)); ctx1.stroke(); });
+    ctx1.strokeStyle = '#94a3b8'; ctx1.setLineDash([5, 4]);
+    ctx1.beginPath(); ctx1.moveTo(pad1.l, py(0.5)); ctx1.lineTo(pad1.l + pw1, py(0.5)); ctx1.stroke();
+    ctx1.setLineDash([]);
+
+    // Previous faint curve & current curve
+    if (s2StepIdx > 0) {
+        const prev = s2History[Math.max(0, s2StepIdx - 1)];
+        ctx1.strokeStyle = 'rgba(148, 163, 184, 0.45)'; ctx1.lineWidth = 2;
+        ctx1.beginPath();
+        for (let i = 0; i <= 100; i++) {
+            const t = 150 + i; const p = sigmoid(prev.w * ((t - 200) / 30) + prev.b);
+            if (i === 0) ctx1.moveTo(tx(t), py(p)); else ctx1.lineTo(tx(t), py(p));
+        }
+        ctx1.stroke();
+    }
+    ctx1.strokeStyle = '#0F3460'; ctx1.lineWidth = 3.2;
+    ctx1.beginPath();
+    for (let i = 0; i <= 100; i++) {
+        const t = 150 + i; const p = sigmoid(st.w * ((t - 200) / 30) + st.b);
+        if (i === 0) ctx1.moveTo(tx(t), py(p)); else ctx1.lineTo(tx(t), py(p));
+    }
+    ctx1.stroke();
+
+    // Points
+    s2Data.forEach(d => {
+        ctx1.beginPath();
+        ctx1.arc(tx(d.t), py(d.y === 1 ? 0.96 : 0.04), 5.2, 0, Math.PI * 2);
+        ctx1.fillStyle = d.y === 1 ? '#10b981' : '#ef4444';
+        ctx1.fill();
+        ctx1.strokeStyle = '#fff'; ctx1.lineWidth = 1.4; ctx1.stroke();
+    });
+
+    ctx1.strokeStyle = '#334155'; ctx1.lineWidth = 1.4; ctx1.strokeRect(pad1.l, pad1.t, pw1, ph1);
+    ctx1.fillStyle = '#475569'; ctx1.font = '600 11px Inter, sans-serif';
+    ctx1.textAlign = 'right'; ctx1.textBaseline = 'middle';
+    [0, 0.5, 1].forEach(v => ctx1.fillText(v.toFixed(1), pad1.l - 7, py(v)));
+    ctx1.textAlign = 'center';
+    [150, 175, 200, 225, 250].forEach(v => ctx1.fillText(v + '°C', tx(v), H1 - 22));
+    ctx1.font = 'bold 12px Inter, sans-serif'; ctx1.fillStyle = '#0F3460';
+    ctx1.fillText('Temperature (°C) vs Predicted P(Success)', pad1.l + pw1 / 2, H1 - 7);
+    drawPillLabel(ctx1, `Iteration ${st.step}: Sigmoid Fit`, W1 / 2, 16, 'rgba(255,255,255,0.95)', '#0F3460', '#0F3460', 'bold 12px Inter, sans-serif');
+
+    // Right: Loss Convergence Curve
+    const c2 = document.getElementById('canvasStage2Loss');
+    const ctx2 = c2.getContext('2d');
+    const W2 = c2.width, H2 = c2.height;
+    const pad2 = { l: 56, r: 22, t: 32, b: 42 };
+    const pw2 = W2 - pad2.l - pad2.r, ph2 = H2 - pad2.t - pad2.b;
+    const sx = i => pad2.l + (i / (s2History.length - 1)) * pw2;
+    const ly = l => pad2.t + ph2 - ((l - 0.15) / 0.60) * ph2;
+
+    ctx2.clearRect(0, 0, W2, H2);
+    ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, W2, H2);
+    ctx2.strokeStyle = '#e2e8f0'; ctx2.lineWidth = 1;
+    [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].forEach(v => { ctx2.beginPath(); ctx2.moveTo(pad2.l, ly(v)); ctx2.lineTo(pad2.l + pw2, ly(v)); ctx2.stroke(); });
+
+    // Full future dashed trajectory
+    ctx2.strokeStyle = '#cbd5e1'; ctx2.lineWidth = 2; ctx2.setLineDash([5, 4]);
+    ctx2.beginPath();
+    s2History.forEach((h, i) => { if (i === 0) ctx2.moveTo(sx(i), ly(h.loss)); else ctx2.lineTo(sx(i), ly(h.loss)); });
+    ctx2.stroke(); ctx2.setLineDash([]);
+
+    // Completed trajectory
+    ctx2.strokeStyle = '#2563eb'; ctx2.lineWidth = 3.2;
+    ctx2.beginPath();
+    for (let i = 0; i <= s2StepIdx; i++) {
+        const h = s2History[i];
+        if (i === 0) ctx2.moveTo(sx(i), ly(h.loss)); else ctx2.lineTo(sx(i), ly(h.loss));
+    }
+    ctx2.stroke();
+    ctx2.beginPath(); ctx2.arc(sx(s2StepIdx), ly(st.loss), 7, 0, Math.PI * 2);
+    ctx2.fillStyle = '#ea580c'; ctx2.fill(); ctx2.strokeStyle = '#fff'; ctx2.lineWidth = 2; ctx2.stroke();
+
+    ctx2.strokeStyle = '#334155'; ctx2.lineWidth = 1.4; ctx2.strokeRect(pad2.l, pad2.t, pw2, ph2);
+    ctx2.fillStyle = '#475569'; ctx2.font = '600 11px Inter, sans-serif';
+    ctx2.textAlign = 'right'; ctx2.textBaseline = 'middle';
+    [0.2, 0.3, 0.4, 0.5, 0.6, 0.7].forEach(v => ctx2.fillText(v.toFixed(1), pad2.l - 7, ly(v)));
+    ctx2.textAlign = 'center';
+    [0, 5, 10, 15, 20, 25, 30].forEach(v => ctx2.fillText(v, sx(v), H2 - 22));
+    ctx2.font = 'bold 12px Inter, sans-serif'; ctx2.fillStyle = '#0F3460';
+    ctx2.fillText('Gradient Descent Iteration', pad2.l + pw2 / 2, H2 - 7);
+    drawPillLabel(ctx2, `Convex Log Loss = ${st.loss.toFixed(4)} (Monotonic Decay)`, W2 / 2, 16, 'rgba(255,255,255,0.95)', '#2563eb', '#0F3460', 'bold 12px Inter, sans-serif');
+}
+
+// ==================== STAGE 3: 正則化路徑 + 實測 100 筆成本閾值 ====================
+function setS3Preset(mode) {
+    ['s3BtnBase', 's3BtnBest', 's3BtnL1'].forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.remove('preset-btn-active');
+        el.classList.add('bg-white', 'text-slate-700');
+    });
+    if (mode === 'baseline') {
+        document.getElementById('s3BtnBase').classList.add('preset-btn-active');
+        document.getElementById('s3CIdx').value = 14; // C ≈ 0.825..1.33
+    } else if (mode === 'best_auc') {
+        document.getElementById('s3BtnBest').classList.add('preset-btn-active');
+        document.getElementById('s3CIdx').value = 0; // C = 0.001
+    } else {
+        document.getElementById('s3BtnL1').classList.add('preset-btn-active');
+        document.getElementById('s3CIdx').value = 5; // C ≈ 0.011
+    }
+    renderStage3Top();
+}
+
+function renderStage3Top() {
+    const idx = parseInt(document.getElementById('s3CIdx').value, 10);
+    const rp = LR_DATA.regularization_path;
+    const cVal = rp.C_values[idx];
+    const l2w = rp.l2_coefs[idx];
+    const l1w = rp.l1_coefs[idx];
+    const featNames = ['Temp', 'Press', 'Cat', 'Ratio', 'Time'];
+    const palette = ['#1F5AA6', '#2E8B57', '#E67E22', '#8E44AD', '#D9534F'];
+
+    document.getElementById('s3CVal').textContent = `C = ${cVal < 0.1 ? cVal.toFixed(4) : (cVal < 10 ? cVal.toFixed(2) : cVal.toFixed(1))}`;
+    document.getElementById('s3CoefReadout').innerHTML =
+        `<div><strong>L2 權重：</strong>${featNames.map((f, i) => `${f}=${l2w[i].toFixed(3)}`).join(' | ')}</div>` +
+        `<div class="mt-1"><strong>L1 權重：</strong>${featNames.map((f, i) => `${f}=${l1w[i].toFixed(3)}`).join(' | ')}</div>`;
+
+    document.getElementById('s3TrapNote').textContent = cVal <= 0.015
+        ? '⚠️ 強正則化區域：L1 已將全數係數壓為 0（CV AUC 掉至 0.500）；L2 雖保留相對順序（Test AUC=0.8924），但權重僅剩 0.03–0.07，所有機率被壓向 0.5 導致 Test Log Loss 惡化至 0.6576！'
+        : (cVal >= 0.5 && cVal <= 2.0
+        ? '✅ 最佳均衡區（Baseline C ≈ 1.0）：L1 與 L2 皆已收斂穩定，兼具優異排序 (ROC-AUC = 0.8876) 與精良機率校準 (Log Loss = 0.4238, Brier = 0.1362)！'
+        : 'ℹ️ 弱正則化／平台區：權重趨近無正則化最大似然估計 (MLE)，表現與 Baseline 幾乎一致。');
+
+    // Left Canvas: Regularization Path
+    const c1 = document.getElementById('canvasStage3Path');
+    const ctx1 = c1.getContext('2d');
+    const W1 = c1.width, H1 = c1.height;
+    const pad1 = { l: 52, r: 22, t: 32, b: 40 };
+    const pw1 = W1 - pad1.l - pad1.r, ph1 = H1 - pad1.t - pad1.b;
+    const cx = c => pad1.l + ((Math.log10(c) + 3) / 5) * pw1;
+    const wy = w => pad1.t + ph1 - (w / 1.35) * ph1;
+
+    ctx1.clearRect(0, 0, W1, H1);
+    ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, W1, H1);
+    ctx1.strokeStyle = '#e2e8f0'; ctx1.lineWidth = 1;
+    [0, 0.3, 0.6, 0.9, 1.2].forEach(v => { ctx1.beginPath(); ctx1.moveTo(pad1.l, wy(v)); ctx1.lineTo(pad1.l + pw1, wy(v)); ctx1.stroke(); });
+
+    for (let f = 0; f < 5; f++) {
+        // L2 solid
+        ctx1.strokeStyle = palette[f]; ctx1.lineWidth = 2.4; ctx1.setLineDash([]);
+        ctx1.beginPath();
+        rp.C_values.forEach((cv, i) => { const x = cx(cv), y = wy(rp.l2_coefs[i][f]); if (i === 0) ctx1.moveTo(x, y); else ctx1.lineTo(x, y); });
+        ctx1.stroke();
+        // L1 dashed
+        ctx1.strokeStyle = palette[f]; ctx1.lineWidth = 1.5; ctx1.setLineDash([4, 3]);
+        ctx1.beginPath();
+        rp.C_values.forEach((cv, i) => { const x = cx(cv), y = wy(rp.l1_coefs[i][f]); if (i === 0) ctx1.moveTo(x, y); else ctx1.lineTo(x, y); });
+        ctx1.stroke();
+    }
+    ctx1.setLineDash([]);
+    // Active C marker
+    ctx1.strokeStyle = '#0F3460'; ctx1.lineWidth = 2; ctx1.setLineDash([6, 4]);
+    ctx1.beginPath(); ctx1.moveTo(cx(cVal), pad1.t); ctx1.lineTo(cx(cVal), pad1.t + ph1); ctx1.stroke();
+    ctx1.setLineDash([]);
+    for (let f = 0; f < 5; f++) {
+        ctx1.beginPath(); ctx1.arc(cx(cVal), wy(l2w[f]), 4.5, 0, Math.PI * 2);
+        ctx1.fillStyle = palette[f]; ctx1.fill(); ctx1.strokeStyle = '#fff'; ctx1.lineWidth = 1.2; ctx1.stroke();
+    }
+
+    ctx1.strokeStyle = '#334155'; ctx1.lineWidth = 1.3; ctx1.strokeRect(pad1.l, pad1.t, pw1, ph1);
+    ctx1.fillStyle = '#475569'; ctx1.font = '600 11px Inter, sans-serif';
+    ctx1.textAlign = 'right'; ctx1.textBaseline = 'middle';
+    [0, 0.3, 0.6, 0.9, 1.2].forEach(v => ctx1.fillText(v.toFixed(1), pad1.l - 6, wy(v)));
+    ctx1.textAlign = 'center';
+    [0.001, 0.01, 0.1, 1, 10, 100].forEach(v => ctx1.fillText(v < 1 ? v : v.toFixed(0), cx(v), H1 - 21));
+    ctx1.font = 'bold 11.5px Inter, sans-serif'; ctx1.fillStyle = '#0F3460';
+    ctx1.fillText('C (log scale)  |  Solid = L2, Dashed = L1', pad1.l + pw1 / 2, H1 - 6);
+    drawPillLabel(ctx1, 'Real Regularization Path (Notebook Verified)', W1 / 2, 15, 'rgba(255,255,255,0.95)', '#1F5AA6', '#0F3460', 'bold 11.5px Inter, sans-serif');
+
+    // Right Canvas: 5-Fold CV ROC-AUC
+    const c2 = document.getElementById('canvasStage3CV');
+    const ctx2 = c2.getContext('2d');
+    const W2 = c2.width, H2 = c2.height;
+    const pad2 = { l: 54, r: 22, t: 32, b: 40 };
+    const pw2 = W2 - pad2.l - pad2.r, ph2 = H2 - pad2.t - pad2.b;
+    const cx2 = c => pad2.l + ((Math.log10(c) + 3) / 5) * pw2;
+    const ay = a => pad2.t + ph2 - ((a - 0.45) / 0.50) * ph2;
+
+    ctx2.clearRect(0, 0, W2, H2);
+    ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, W2, H2);
+    ctx2.strokeStyle = '#e2e8f0'; ctx2.lineWidth = 1;
+    [0.5, 0.6, 0.7, 0.8, 0.9].forEach(v => { ctx2.beginPath(); ctx2.moveTo(pad2.l, ay(v)); ctx2.lineTo(pad2.l + pw2, ay(v)); ctx2.stroke(); });
+
+    const cvTbl = LR_DATA.grid_search.cv_table;
+    ['l1', 'l2'].forEach(pen => {
+        const sub = cvTbl.filter(r => r.penalty === pen).sort((a, b) => a.C - b.C);
+        ctx2.strokeStyle = pen === 'l1' ? '#E67E22' : '#1F5AA6';
+        ctx2.lineWidth = 2.8;
+        ctx2.beginPath();
+        sub.forEach((r, i) => { const x = cx2(r.C), y = ay(r.mean_auc); if (i === 0) ctx2.moveTo(x, y); else ctx2.lineTo(x, y); });
+        ctx2.stroke();
+        sub.forEach(r => {
+            ctx2.beginPath(); ctx2.arc(cx2(r.C), ay(r.mean_auc), 5, 0, Math.PI * 2);
+            ctx2.fillStyle = pen === 'l1' ? '#E67E22' : '#1F5AA6'; ctx2.fill();
+            ctx2.strokeStyle = '#fff'; ctx2.lineWidth = 1.5; ctx2.stroke();
+        });
+    });
+
+    ctx2.strokeStyle = '#0F3460'; ctx2.lineWidth = 2; ctx2.setLineDash([6, 4]);
+    ctx2.beginPath(); ctx2.moveTo(cx2(cVal), pad2.t); ctx2.lineTo(cx2(cVal), pad2.t + ph2); ctx2.stroke();
+    ctx2.setLineDash([]);
+
+    ctx2.strokeStyle = '#334155'; ctx2.lineWidth = 1.3; ctx2.strokeRect(pad2.l, pad2.t, pw2, ph2);
+    ctx2.fillStyle = '#475569'; ctx2.font = '600 11px Inter, sans-serif';
+    ctx2.textAlign = 'right'; ctx2.textBaseline = 'middle';
+    [0.5, 0.6, 0.7, 0.8, 0.9].forEach(v => ctx2.fillText(v.toFixed(1), pad2.l - 6, ay(v)));
+    ctx2.textAlign = 'center';
+    [0.001, 0.01, 0.1, 1, 10, 100].forEach(v => ctx2.fillText(v < 1 ? v : v.toFixed(0), cx2(v), H2 - 21));
+    ctx2.font = 'bold 11.5px Inter, sans-serif'; ctx2.fillStyle = '#0F3460';
+    ctx2.fillText('C (log scale)  |  Blue = L2, Orange = L1', pad2.l + pw2 / 2, H2 - 6);
+    drawPillLabel(ctx2, '5-Fold CV ROC-AUC (Best L2 C=0.001: 0.8755)', W2 / 2, 15, 'rgba(255,255,255,0.95)', '#E67E22', '#0F3460', 'bold 11.5px Inter, sans-serif');
+}
+
+function setS3Thr(v) {
+    document.getElementById('s3Thr').value = v.toFixed(2);
+    renderStage3Cost();
+}
+
+function renderStage3Cost() {
+    const thr = parseFloat(document.getElementById('s3Thr').value);
+    const fpCost = parseInt(document.getElementById('s3FpCost').value, 10);
+    const fnCost = parseInt(document.getElementById('s3FnCost').value, 10);
+    document.getElementById('s3ThrVal').textContent = thr.toFixed(2);
+    document.getElementById('s3FpCostVal').textContent = fpCost;
+    document.getElementById('s3FnCostVal').textContent = fnCost;
+
+    const yt = LR_DATA.test_predictions.y_true;
+    const yp = LR_DATA.test_predictions.y_proba;
+
+    function evalAt(t) {
+        let tp = 0, tn = 0, fp = 0, fn = 0;
+        for (let i = 0; i < yt.length; i++) {
+            const pred = yp[i] >= t ? 1 : 0;
+            if (yt[i] === 1 && pred === 1) tp++;
+            else if (yt[i] === 0 && pred === 0) tn++;
+            else if (yt[i] === 0 && pred === 1) fp++;
+            else fn++;
+        }
+        const prec = tp + fp ? tp / (tp + fp) : 0;
+        const rec = tp + fn ? tp / (tp + fn) : 0;
+        const f1 = prec + rec ? 2 * prec * rec / (prec + rec) : 0;
+        const acc = (tp + tn) / yt.length;
+        const cost = fp * fpCost + fn * fnCost;
+        return { tp, tn, fp, fn, prec, rec, f1, acc, cost };
+    }
+
+    const cur = evalAt(thr);
+    const def = evalAt(0.50);
+    const grid = [];
+    let minCost = Infinity, minThr = 0.5, maxCost = 0;
+    for (let i = 5; i <= 95; i++) {
+        const t = i / 100;
+        const e = evalAt(t);
+        grid.push({ t, ...e });
+        if (e.cost < minCost) { minCost = e.cost; minThr = t; }
+        if (e.cost > maxCost) maxCost = e.cost;
+    }
+
+    document.getElementById('s3TP').textContent = cur.tp;
+    document.getElementById('s3TN').textContent = cur.tn;
+    document.getElementById('s3FP').textContent = cur.fp;
+    document.getElementById('s3FN').textContent = cur.fn;
+    const diffPct = def.cost ? ((cur.cost - def.cost) / def.cost * 100) : 0;
+    document.getElementById('s3CostSummary').innerHTML =
+        `<div><strong>當前 τ=${thr.toFixed(2)}：</strong>Acc <strong>${(cur.acc * 100).toFixed(1)}%</strong> · Prec <strong>${(cur.prec * 100).toFixed(1)}%</strong> · Rec <strong>${(cur.rec * 100).toFixed(1)}%</strong> · F1 <strong>${cur.f1.toFixed(4)}</strong></div>` +
+        `<div class="mt-1"><strong>總誤判成本：</strong><span class="font-mono-code text-base font-black text-[#0F3460]">${cur.cost.toLocaleString()}</span>（相對預設 0.50 之 ${def.cost.toLocaleString()} 為 <strong>${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}%</strong>；目前成本組合最佳門檻為 <strong>τ=${minThr.toFixed(2)}</strong>，最低成本 ${minCost.toLocaleString()}）</div>`;
+
+    // Draw Cost + F1 dual-axis chart
+    const c = document.getElementById('canvasStage3Cost');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    const pad = { l: 58, r: 52, t: 30, b: 38 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const tx = t => pad.l + ((t - 0.05) / 0.90) * pw;
+    const cy = v => pad.t + ph - (v / (maxCost * 1.08 || 1)) * ph;
+    const fy = v => pad.t + ph - v * ph;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    [0, 0.25, 0.5, 0.75, 1.0].forEach(r => {
+        const y = pad.t + ph * (1 - r);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+    });
+
+    // F1 curve (orange)
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.2; ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    grid.forEach((g, i) => { if (i === 0) ctx.moveTo(tx(g.t), fy(g.f1)); else ctx.lineTo(tx(g.t), fy(g.f1)); });
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // Cost curve (red)
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    grid.forEach((g, i) => { if (i === 0) ctx.moveTo(tx(g.t), cy(g.cost)); else ctx.lineTo(tx(g.t), cy(g.cost)); });
+    ctx.stroke();
+
+    // Min cost star & current threshold marker
+    ctx.beginPath(); ctx.arc(tx(minThr), cy(minCost), 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#059669'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.strokeStyle = '#0F3460'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(tx(thr), pad.t); ctx.lineTo(tx(thr), pad.t + ph); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(tx(thr), cy(cur.cost), 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#0F3460'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.3; ctx.strokeRect(pad.l, pad.t, pw, ph);
+    ctx.fillStyle = '#dc2626'; ctx.font = '600 10.5px Inter, sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    [0, 0.25, 0.5, 0.75, 1.0].forEach(r => ctx.fillText(Math.round(maxCost * 1.08 * r).toLocaleString(), pad.l - 6, pad.t + ph * (1 - r)));
+    ctx.fillStyle = '#d97706'; ctx.textAlign = 'left';
+    [0, 0.5, 1.0].forEach(v => ctx.fillText(v.toFixed(1), pad.l + pw + 6, fy(v)));
+    ctx.fillStyle = '#475569'; ctx.textAlign = 'center';
+    [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].forEach(v => ctx.fillText(v.toFixed(1), tx(v), H - 20));
+    ctx.fillStyle = '#0F3460'; ctx.font = 'bold 11.5px Inter, sans-serif';
+    ctx.fillText('Decision Threshold τ  (Red: Total Cost | Dashed Orange: F1-Score)', pad.l + pw / 2, H - 5);
+    drawPillLabel(ctx, `Min Cost @ τ=${minThr.toFixed(2)} (Cost=${minCost.toLocaleString()})`, W / 2, 14, 'rgba(255,255,255,0.95)', '#059669', '#0F3460', 'bold 11.5px Inter, sans-serif');
+}
+
+// ==================== STAGE 4: 5 維催化反應模擬器 (100% 真實參數) ====================
+function setS4Case(idx) {
+    const c = LR_DATA.demo_cases[idx];
+    document.getElementById('s4T').value = c.temperature;
+    document.getElementById('s4P').value = c.pressure;
+    document.getElementById('s4C').value = c.catalyst_concentration;
+    document.getElementById('s4R').value = c.reactant_ratio;
+    document.getElementById('s4Time').value = c.reaction_time;
+    renderStage4();
+}
+function setS4Extrap() {
+    document.getElementById('s4T').value = 272;
+    document.getElementById('s4P').value = 34.0;
+    document.getElementById('s4C').value = 0.080;
+    document.getElementById('s4R').value = 2.20;
+    document.getElementById('s4Time').value = 6.0;
+    renderStage4();
+}
+
+function predictRealModel(xArr) {
+    const mu = LR_DATA.scaler.mean;
+    const sd = LR_DATA.scaler.scale;
+    const w = LR_DATA.baseline_model.coef_std;
+    const b = LR_DATA.baseline_model.intercept_std;
+    const contribs = xArr.map((val, i) => w[i] * ((val - mu[i]) / sd[i]));
+    const z = b + contribs.reduce((a, v) => a + v, 0);
+    return { z, prob: sigmoid(z), odds: Math.exp(z), contribs, intercept: b };
+}
+
+function renderStage4() {
+    const T = parseFloat(document.getElementById('s4T').value);
+    const P = parseFloat(document.getElementById('s4P').value);
+    const Ccat = parseFloat(document.getElementById('s4C').value);
+    const R = parseFloat(document.getElementById('s4R').value);
+    const tm = parseFloat(document.getElementById('s4Time').value);
+
+    document.getElementById('s4TVal').textContent = T.toFixed(1) + ' °C';
+    document.getElementById('s4PVal').textContent = P.toFixed(1) + ' bar';
+    document.getElementById('s4CVal').textContent = Ccat.toFixed(3) + ' mol/L';
+    document.getElementById('s4RVal').textContent = R.toFixed(2);
+    document.getElementById('s4TimeVal').textContent = tm.toFixed(1) + ' h';
+
+    // Extrapolation check strictly against design operating domain
+    const ranges = LR_DATA.dataset.feature_ranges;
+    const checks = [
+        ['溫度', T, ranges.temperature, '°C'],
+        ['壓力', P, ranges.pressure, 'bar'],
+        ['催化劑濃度', Ccat, ranges.catalyst_concentration, 'mol/L'],
+        ['莫耳比', R, ranges.reactant_ratio, ''],
+        ['反應時間', tm, ranges.reaction_time, 'h'],
+    ];
+    const viols = checks.filter(([, v, r]) => v < r[0] || v > r[1])
+        .map(([n, v, r, u]) => `${n}=${v}${u} (設計域 ${r[0]}–${r[1]}${u})`);
+    const alertBox = document.getElementById('s4ExtrapAlert');
+    if (viols.length > 0) {
+        alertBox.classList.remove('hidden');
+        document.getElementById('s4ExtrapMsg').innerHTML =
+            `<strong>外推警報 (Extrapolation Warning)：</strong>以下參數超出模型訓練操作域：<strong>${viols.join('、')}</strong>。線性邏輯迴歸假設單調遞增，在超高溫／超高壓區可能忽略催化劑燒結或副反應失控，請切勿盲信外推預測！`;
+    } else {
+        alertBox.classList.add('hidden');
+    }
+
+    const res = predictRealModel([T, P, Ccat, R, tm]);
+    const isSucc = res.prob >= 0.5;
+    const isGray = res.prob >= 0.40 && res.prob <= 0.60;
+
+    document.getElementById('s4Prob').textContent = (res.prob * 100).toFixed(2) + '%';
+    document.getElementById('s4Prob').className = 'text-2xl font-black font-mono-code mt-0.5 ' + (isGray ? 'text-amber-600' : (isSucc ? 'text-emerald-700' : 'text-rose-700'));
+    document.getElementById('s4Z').textContent = (res.z >= 0 ? '+' : '') + res.z.toFixed(4);
+    document.getElementById('s4Odds').textContent = res.odds >= 100 ? res.odds.toFixed(1) : res.odds.toFixed(4);
+
+    const badge = document.getElementById('s4Badge');
+    const card = document.getElementById('s4ResultCard');
+    if (isGray) {
+        badge.textContent = '⚠️ 灰色邊界區（建議人工複檢）';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900';
+        card.className = 'rounded-xl border-2 border-amber-400 p-4 bg-amber-50/40';
+        document.getElementById('s4Advice').textContent = '預測機率落於 [40%, 60%] 不確定地帶（例如 Case 2 基準點 44.97%），建議優先調升溫度 (+10°C) 或壓力 (+3 bar) 脫離邊界，或啟動實驗室小試複核。';
+    } else if (isSucc) {
+        badge.textContent = '✅ 預測：反應成功 (Success = 1)';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-900';
+        card.className = 'rounded-xl border-2 border-emerald-400 p-4 bg-emerald-50/40';
+        document.getElementById('s4Advice').textContent = '高信心達標操作窗口！可安心排程投料，亦可微幅縮短反應時間（權重最小）以提升反應器單位產能。';
+    } else {
+        badge.textContent = '❌ 預測：反應失敗 (Failure = 0)';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-900';
+        card.className = 'rounded-xl border-2 border-rose-400 p-4 bg-rose-50/40';
+        document.getElementById('s4Advice').textContent = '達標機率偏低，不建議直接投料。依勝算比優先序，建議先提高反應溫度 (OR=3.31×) 與壓力 (OR=3.23×) 改善動力學條件。';
+    }
+
+    // 2D Heatmap: Temperature x Pressure (fixing Ccat, R, tm)
+    const cMap = document.getElementById('canvasStage4Map');
+    const ctxM = cMap.getContext('2d');
+    const WM = cMap.width, HM = cMap.height;
+    const padM = { l: 54, r: 22, t: 30, b: 40 };
+    const pwM = WM - padM.l - padM.r, phM = HM - padM.t - padM.b;
+    const tMin = 150, tMax = 250, pMin = 5, pMax = 30;
+    const mx = t => padM.l + ((t - tMin) / (tMax - tMin)) * pwM;
+    const my = p => padM.t + phM - ((p - pMin) / (pMax - pMin)) * phM;
+
+    ctxM.clearRect(0, 0, WM, HM);
+    const cols = 68, rows = 36;
+    const cw = pwM / cols, ch = phM / rows;
+    for (let r = 0; r < rows; r++) {
+        const pv = pMax - ((r + 0.5) / rows) * (pMax - pMin);
+        for (let c = 0; c < cols; c++) {
+            const tv = tMin + ((c + 0.5) / cols) * (tMax - tMin);
+            const pr = predictRealModel([tv, pv, Ccat, R, tm]).prob;
+            const red = Math.round(239 * (1 - pr) + 16 * pr);
+            const grn = Math.round(68 * (1 - pr) + 185 * pr);
+            const blu = Math.round(68 * (1 - pr) + 129 * pr);
+            ctxM.fillStyle = `rgba(${red}, ${grn}, ${blu}, 0.52)`;
+            ctxM.fillRect(padM.l + c * cw, padM.t + r * ch, cw + 0.8, ch + 0.8);
+        }
+    }
+
+    // Draw P=0.50 linear boundary in (T, P) slice
+    const mu = LR_DATA.scaler.mean, sd = LR_DATA.scaler.scale, w = LR_DATA.baseline_model.coef_std;
+    const otherZ = LR_DATA.baseline_model.intercept_std
+        + w[2] * (Ccat - mu[2]) / sd[2]
+        + w[3] * (R - mu[3]) / sd[3]
+        + w[4] * (tm - mu[4]) / sd[4];
+    ctxM.save();
+    ctxM.beginPath(); ctxM.rect(padM.l, padM.t, pwM, phM); ctxM.clip();
+    ctxM.strokeStyle = '#ffffff'; ctxM.lineWidth = 3; ctxM.setLineDash([8, 5]);
+    const pAtTmin = mu[1] + sd[1] * ((-otherZ - w[0] * (tMin - mu[0]) / sd[0]) / w[1]);
+    const pAtTmax = mu[1] + sd[1] * ((-otherZ - w[0] * (tMax - mu[0]) / sd[0]) / w[1]);
+    ctxM.beginPath(); ctxM.moveTo(mx(tMin), my(pAtTmin)); ctxM.lineTo(mx(tMax), my(pAtTmax)); ctxM.stroke();
+    ctxM.setLineDash([]);
+    ctxM.restore();
+
+    // Plot current operating point (clamped inside frame if extrapolated)
+    const cxPt = mx(Math.min(tMax, Math.max(tMin, T)));
+    const cyPt = my(Math.min(pMax, Math.max(pMin, P)));
+    ctxM.beginPath(); ctxM.arc(cxPt, cyPt, 9, 0, Math.PI * 2);
+    ctxM.fillStyle = viols.length > 0 ? '#dc2626' : '#0F3460'; ctxM.fill();
+    ctxM.strokeStyle = '#ffffff'; ctxM.lineWidth = 3; ctxM.stroke();
+    drawPillLabel(ctxM, `Current: P=${(res.prob * 100).toFixed(1)}%`, cxPt, cyPt - 22, 'rgba(255,255,255,0.95)', '#0F3460', '#0F3460', 'bold 11.5px Inter, sans-serif');
+
+    ctxM.strokeStyle = '#0F3460'; ctxM.lineWidth = 1.6; ctxM.strokeRect(padM.l, padM.t, pwM, phM);
+    ctxM.fillStyle = '#334155'; ctxM.font = '600 11px Inter, sans-serif';
+    ctxM.textAlign = 'center';
+    for (let t = 150; t <= 250; t += 20) ctxM.fillText(t + '°C', mx(t), HM - 21);
+    ctxM.textAlign = 'right'; ctxM.textBaseline = 'middle';
+    for (let p = 5; p <= 30; p += 5) ctxM.fillText(p, padM.l - 7, my(p));
+    ctxM.textAlign = 'center'; ctxM.font = 'bold 12px Inter, sans-serif'; ctxM.fillStyle = '#0F3460';
+    ctxM.fillText('Temperature (°C)  vs  Pressure (bar)  —  White Dashed Line: P = 50% Boundary', padM.l + pwM / 2, HM - 6);
+    drawPillLabel(ctxM, `2D Slice @ Cat=${Ccat.toFixed(3)}, Ratio=${R.toFixed(2)}, Time=${tm.toFixed(1)}h`, WM / 2, 14, 'rgba(255,255,255,0.95)', '#3686C9', '#0F3460', 'bold 11.5px Inter, sans-serif');
+
+    // Contribution Waterfall / Horizontal Bar Chart
+    const cBar = document.getElementById('canvasStage4Contrib');
+    const ctxB = cBar.getContext('2d');
+    const WB = cBar.width, HB = cBar.height;
+    const padB = { l: 138, r: 58, t: 28, b: 26 };
+    const pwB = WB - padB.l - padB.r, phB = HB - padB.t - padB.b;
+    const labels = ['Intercept b', 'Temperature', 'Pressure', 'Catalyst Conc.', 'Reactant Ratio', 'Reaction Time'];
+    const vals = [res.intercept, ...res.contribs];
+    const maxAbs = Math.max(2.2, ...vals.map(v => Math.abs(v))) * 1.15;
+    const bx = v => padB.l + ((v + maxAbs) / (2 * maxAbs)) * pwB;
+
+    ctxB.clearRect(0, 0, WB, HB);
+    ctxB.fillStyle = '#ffffff'; ctxB.fillRect(0, 0, WB, HB);
+    ctxB.strokeStyle = '#94a3b8'; ctxB.lineWidth = 1.4;
+    ctxB.beginPath(); ctxB.moveTo(bx(0), padB.t); ctxB.lineTo(bx(0), padB.t + phB); ctxB.stroke();
+
+    const rowH = phB / labels.length;
+    labels.forEach((lbl, i) => {
+        const v = vals[i];
+        const y = padB.t + i * rowH + 4;
+        const h = rowH - 8;
+        const x0 = bx(0), x1 = bx(v);
+        ctxB.fillStyle = i === 0 ? '#64748b' : (v >= 0 ? '#10b981' : '#ef4444');
+        ctxB.fillRect(Math.min(x0, x1), y, Math.max(2, Math.abs(x1 - x0)), h);
+        ctxB.fillStyle = '#1e293b'; ctxB.font = '600 11.5px Inter, sans-serif';
+        ctxB.textAlign = 'right'; ctxB.textBaseline = 'middle';
+        ctxB.fillText(lbl, padB.l - 8, y + h / 2);
+        ctxB.textAlign = v >= 0 ? 'left' : 'right';
+        ctxB.fillStyle = '#0F3460';
+        ctxB.fillText((v >= 0 ? '+' : '') + v.toFixed(3), v >= 0 ? x1 + 5 : x1 - 5, y + h / 2);
+    });
+    drawPillLabel(ctxB, `Log-Odds Contribution Breakdown (Total z = ${res.z >= 0 ? '+' : ''}${res.z.toFixed(3)})`, WB / 2, 13, 'rgba(255,255,255,0.95)', '#0F3460', '#0F3460', 'bold 11.5px Inter, sans-serif');
+}
+
+// ==================== STAGE 5: 互動隨堂測驗 ====================
+const QUIZ_ITEMS = [
+    {
+        q: '1. 為什麼邏輯迴歸採用對數損失 (Log Loss) 而非均方誤差 (MSE) 作為目標函數？',
+        opts: [
+            'A. MSE 無法在 Python 中計算梯度',
+            'B. 外層複合非線性 Sigmoid 會使 MSE 成為非凸函數，易陷入局部極小值；Log Loss 則嚴格凸且重罰高信心誤判',
+            'C. Log Loss 的計算速度比 MSE 慢但永遠不需要標準化',
+            'D. MSE 只能用於多分類問題'
+        ],
+        ans: 1,
+        exp: '對數損失結合 Sigmoid 具備嚴格凸性（全域唯一解）與簡潔梯度 (p̂ − y)x，且當高信心誤判時損失趨近無窮大，迫使機率良好校準。'
+    },
+    {
+        q: '2. 本案例中標準化後「溫度」權重 w = 1.1977，其對應的勝算比 (Odds Ratio) 約為 3.31×，正確解讀為何？',
+        opts: [
+            'A. 溫度每增加 1 °C，成功機率直接乘以 3.31 倍',
+            'B. 溫度每增加 1 個標準差（約 30.2 °C），在其餘條件固定下，反應成功的勝算 (Odds) 擴大為 3.31 倍',
+            'C. 溫度對反應成功的相關係數高達 3.31',
+            'D. 模型需要 3.31 次迭代才會收斂'
+        ],
+        ans: 1,
+        exp: '標準化特徵每 +1 SD 使對數勝算比增加 w_j，故勝算 Odds = p/(1−p) 乘上 e^{w_j} = 3.31 倍（注意是勝算倍率，非機率直接乘 3.31 倍）。'
+    },
+    {
+        q: '3. 在 5-Fold GridSearchCV 中，C = 0.001 (L2) 的測試集 ROC-AUC (0.8924) 略高於 Baseline C = 1.0 (0.8876)，為何實務上卻常不建議直接採用 C = 0.001？',
+        opts: [
+            'A. 因為 C = 0.001 讓測試集準確率掉到 50%',
+            'B. 因為極強正則化把所有預測機率壓向 0.50 附近，使 Test Log Loss 從 0.4238 劇烈惡化至 0.6576，破壞機率校準',
+            'C. 因為 L2 正則化會把所有特徵係數精確歸零',
+            'D. 因為 liblinear 無法輸出 predict_proba'
+        ],
+        ans: 1,
+        exp: 'ROC-AUC 只衡量排序相對順序；C=0.001 過度壓縮權重使機率喪失區分度（Brier Score 也從 0.1362 惡化至 0.2323），若需做閾值決策應選 C=1.0 或改以 neg_log_loss 調參。'
+    },
+    {
+        q: '4. 當正則化參數 C 調得極小（例如 C = 0.001）時，L1 (Lasso) 與 L2 (Ridge) 的行為差異為何？',
+        opts: [
+            'A. L1 會將所有 5 個係數精確壓為 0（CV AUC 掉至 0.50）；L2 則等比縮小所有係數但不會歸零',
+            'B. L2 會將所有係數歸零，L1 則保留全部係數',
+            'C. 兩者在 C = 0.001 時表現完全相同',
+            'D. C 越小代表正則化越弱'
+        ],
+        ans: 0,
+        exp: 'L1 的菱形約束會產生稀疏解（特徵選擇），在極小 C 下會使全部權重歸零而退化為隨機猜測；L2 則平滑縮減權重。'
+    },
+    {
+        q: '5. 在不對稱化工決策中，假陰性成本 (FN = 500) 遠高於假陽性成本 (FP = 100)，應如何調整邏輯迴歸的決策閾值 τ？',
+        opts: [
+            'A. 提高閾值至 τ = 0.85 以減少假陽性',
+            'B. 必須重新訓練整個模型才能改變閾值',
+            'C. 下調閾值（例如本案 τ = 0.20），大幅降低假陰性件數與總誤判成本（本案節省 41.4%）',
+            'D. 固定使用 τ = 0.50 永遠是總成本最低點'
+        ],
+        ans: 2,
+        exp: '邏輯迴歸輸出連續機率，免重訓即可下調閾值 τ 讓超平面平行平移，優先減少代價高昂的假陰性誤判。'
+    },
+    {
+        q: '6. 當邏輯迴歸面臨「反應溫度過低或過高皆會失敗（中間最佳峰）」的非線性關係時，最直接的改進方式為何？',
+        opts: [
+            'A. 把 max_iter 調高到 100,000',
+            'B. 透過 PolynomialFeatures 引入二次項 (T²) 與交互項，或改採 RBF-SVM / 梯度提升樹等非線性分類器',
+            'C. 移除 StandardScaler 標準化步驟',
+            'D. 將 C 調小到 0.0001'
+        ],
+        ans: 1,
+        exp: '原始邏輯迴歸只能構成線性超平面；引入二次多項式特徵即可在高維空間透過線性邊界表達非線性曲線。'
+    }
+];
+
+let quizAnswers = {};
+function renderQuiz() {
+    const box = document.getElementById('quizContainer');
+    box.innerHTML = '';
+    QUIZ_ITEMS.forEach((item, qi) => {
+        const chosen = quizAnswers[qi];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between';
+        let optsHtml = item.opts.map((opt, oi) => {
+            let cls = 'w-full text-left px-3 py-2 rounded-lg text-xs border transition ';
+            if (chosen === undefined) cls += 'bg-white hover:bg-sky-50 border-slate-200 text-slate-700';
+            else if (oi === item.ans) cls += 'bg-emerald-100 border-emerald-500 text-emerald-950 font-bold';
+            else if (oi === chosen) cls += 'bg-rose-100 border-rose-500 text-rose-950 font-bold';
+            else cls += 'bg-white border-slate-200 text-slate-400';
+            return `<button onclick="answerQuiz(${qi}, ${oi})" class="${cls}">${opt}</button>`;
+        }).join('');
+        let fb = '';
+        if (chosen !== undefined) {
+            const ok = chosen === item.ans;
+            fb = `<div class="mt-2.5 p-2.5 rounded-lg text-xs ${ok ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' : 'bg-rose-50 border border-rose-200 text-rose-900'}"><strong>${ok ? '✅ 答對！' : '❌ 再想想：'}</strong>${item.exp}</div>`;
+        }
+        card.innerHTML = `<div class="text-sm font-bold text-[#0F3460] mb-2.5">${item.q}</div><div class="space-y-1.5">${optsHtml}</div>${fb}`;
+        box.appendChild(card);
+    });
+    const score = Object.entries(quizAnswers).filter(([k, v]) => QUIZ_ITEMS[k].ans === v).length;
+    document.getElementById('quizScoreBox').textContent = `得分：${score} / ${QUIZ_ITEMS.length}`;
+}
+function answerQuiz(qi, oi) { quizAnswers[qi] = oi; renderQuiz(); }
+function resetQuiz() { quizAnswers = {}; renderQuiz(); }
+
+// ==================== 初始化與事件綁定 ====================
+document.addEventListener('DOMContentLoaded', () => {
+    initStage0Points();
+    initStage2();
+    renderQuiz();
+    renderStage0();
+    renderStage1();
+    renderStage2();
+    renderStage3Top();
+    renderStage3Cost();
+    setS4Case(1); // 預設載入 Case 2 基準中心
+
+    // Stage 0 畫布點擊新增點
+    const c0 = document.getElementById('canvasStage0');
+    c0.addEventListener('click', (e) => {
+        const rect = c0.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (c0.width / rect.width);
+        const y = (e.clientY - rect.top) * (c0.height / rect.height);
+        const pad = { l: 58, r: 22, t: 28, b: 44 };
+        const pw = c0.width - pad.l - pad.r, ph = c0.height - pad.t - pad.b;
+        if (x >= pad.l && x <= pad.l + pw && y >= pad.t && y <= pad.t + ph) {
+            const t = 150 + ((x - pad.l) / pw) * 100;
+            const p = 30 - ((y - pad.t) / ph) * 25;
+            s0Points.push({ x1: t, x2: p, y: s0AddMode });
+            renderStage0();
+        }
+    });
+
+    // KaTeX 自動渲染
+    const tryRenderMath = () => {
+        if (typeof renderMathInElement === 'function') {
+            renderMathInElement(document.body, {
+                delimiters: [
+                    { left: '$$', right: '$$', display: true },
+                    { left: '$', right: '$', display: false }
+                ],
+                throwOnError: false
+            });
+        } else {
+            setTimeout(tryRenderMath, 120);
+        }
+    };
+    tryRenderMath();
+});
+</script>
+</body>
+</html>

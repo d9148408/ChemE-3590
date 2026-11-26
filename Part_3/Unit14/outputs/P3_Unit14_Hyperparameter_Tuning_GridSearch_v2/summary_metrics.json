@@ -1,0 +1,48 @@
+{
+  "dataset": "catalyst_screening_small_noisy",
+  "n_samples": 500,
+  "split": {
+    "train": 300,
+    "val": 100,
+    "test": 100
+  },
+  "total_combinations": 192,
+  "total_fits": 960,
+  "elapsed_seconds": 20.06,
+  "best_cv_r2": 0.4862,
+  "cv_r2_min": 0.4118,
+  "cv_r2_max": 0.4862,
+  "best_params": {
+    "max_depth": 15,
+    "min_samples_leaf": 5,
+    "min_samples_split": 5,
+    "n_estimators": 100
+  },
+  "baseline": {
+    "train_r2": 0.9297,
+    "val_r2": 0.4708,
+    "test_r2": 0.4368,
+    "train_mae": 2.0833,
+    "val_mae": 5.4801,
+    "test_mae": 5.1219,
+    "test_rmse": 6.3235,
+    "overfit_gap_r2": 0.4589,
+    "overfit_gap_mae": 3.3968
+  },
+  "optimized": {
+    "train_r2": 0.7784,
+    "val_r2": 0.5257,
+    "test_r2": 0.4432,
+    "train_mae": 3.7059,
+    "val_mae": 5.2641,
+    "test_mae": 5.0472,
+    "test_rmse": 6.2877,
+    "overfit_gap_r2": 0.2527,
+    "overfit_gap_mae": 1.5582
+  },
+  "improvements": {
+    "val_r2_rel_pct": 11.66,
+    "val_mae_rel_pct": 3.94,
+    "overfit_gap_reduction_pct": 44.93
+  }
+}

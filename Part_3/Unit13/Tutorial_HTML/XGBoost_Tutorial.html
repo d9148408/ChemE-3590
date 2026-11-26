@@ -1,0 +1,2000 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：XGBoost 極致梯度提升原理與化工雙案例實戰 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #cbd5e1; border-radius: 999px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #0f3460; cursor: pointer; margin-top: -6px; border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+        }
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important; box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38); border-color: transparent !important;
+        }
+        .step-tab-active .tab-num { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+        .canvas-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05); }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-3 md:px-8">
+<div class="max-w-7xl mx-auto">
+
+    <!-- ==================== 頂部課程標題橫幅 ==================== -->
+    <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                    <span>ChemE 3590 · AI 在化工上之應用</span>
+                    <span>｜</span>
+                    <span>Unit 13 互動式原理實驗室</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                    🚀 XGBoost (極致梯度提升) 逐步互動教學
+                </h1>
+                <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                    XGBoost 以<strong>串行誤差修正</strong>、<strong>二階泰勒展開</strong>與<strong>內建 L1 / L2 / $\gamma$ 正則化</strong>打造出兼顧精度與速度的表格建模之王。透過以下 <strong>6 個循序漸進互動實驗</strong>，親手疊加梯度提升樹、計算二階分裂增益 $\text{Gain}$、觀察早停收斂，並操作與 Notebook 100% 同步的<strong>化工能耗回歸 &amp; 70：1 設備故障診斷模擬器</strong>！
+                </p>
+            </div>
+            <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[470px] shrink-0 backdrop-blur-sm">
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 XGBoost 化工建模核心權衡</div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="bg-sky-950/70 p-2.5 rounded-lg border border-sky-400/50">
+                        <div class="font-bold text-sky-300 mb-1">📉 欠擬合</div>
+                        <p class="text-sky-100/95 leading-snug">樹太少或 $\eta$ 過小，殘差尚未修正完全，偏差偏高。</p>
+                    </div>
+                    <div class="bg-emerald-950/70 p-2.5 rounded-lg border border-emerald-400/60">
+                        <div class="font-bold text-emerald-300 mb-1">⚡ 最佳平衡</div>
+                        <p class="text-emerald-100/95 leading-snug">早停 + $\lambda, \gamma$ 正則化：回歸 $R^2=\mathbf{0.9870}$ 、分類 F1-W $\mathbf{0.8471}$ ！</p>
+                    </div>
+                    <div class="bg-rose-950/70 p-2.5 rounded-lg border border-rose-400/55">
+                        <div class="font-bold text-rose-300 mb-1">⚠️ 過擬合／外推</div>
+                        <p class="text-rose-100/95 leading-snug">深度過大無正則會記住雜訊；樹模型<strong>界外鎖死無法外推</strong>。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 6 階段 Sticky 導覽列 ==================== -->
+    <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+        <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-btn step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                    <div><div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div><div class="text-xs md:text-sm font-bold leading-tight">串行殘差修正</div></div>
+                </button>
+                <button onclick="switchStage(1)" id="tabBtn1" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 1 · 數學直覺</div><div class="text-xs md:text-sm font-bold leading-tight">二階增益計算</div></div>
+                </button>
+                <button onclick="switchStage(2)" id="tabBtn2" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 2 · 機制演繹</div><div class="text-xs md:text-sm font-bold leading-tight">步進收斂動畫</div></div>
+                </button>
+                <button onclick="switchStage(3)" id="tabBtn3" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 3 · 超參對照</div><div class="text-xs md:text-sm font-bold leading-tight">正則化與基準</div></div>
+                </button>
+                <button onclick="switchStage(4)" id="tabBtn4" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div><div class="text-xs md:text-sm font-bold leading-tight">能耗與故障模擬</div></div>
+                </button>
+                <button onclick="switchStage(5)" id="tabBtn5" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念驗收</div><div class="text-xs md:text-sm font-bold leading-tight">測驗與五大守則</div></div>
+                </button>
+            </div>
+            <button onclick="toggleAllStages()" id="showAllBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0">
+                📖 展開全部單元
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== STEP 0: 直覺入門 ==================== -->
+    <section id="stage0" class="stage-section mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">Step 0 · 直覺入門</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900">串行殘差接力修正：看每棵弱回歸樹如何把誤差壓低</h2>
+                    <p class="text-sm text-slate-600 mt-1">
+                        模擬化工進料流量–能源消耗三次方曲線（訓練域 80–200 kg/h，右側 200–235 kg/h 為外推區）。調整樹數 $K$ 、學習率 $\eta$ 與 L2 懲罰 $\lambda$ ，並可<strong>直接點擊上圖畫布新增實驗點或注入異常尖峰</strong>，即時體驗 XGBoost 瀏覽器端真實 Boosting 訓練！
+                    </p>
+                </div>
+                <div class="flex flex-wrap gap-2 shrink-0">
+                    <button onclick="s0AddOutlier()" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-700 text-xs font-bold">⚡ 注入異常突波點</button>
+                    <button onclick="s0Reset()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold">🔄 重置實驗點</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-8 space-y-3">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2">
+                        <canvas id="s0CanvasMain" width="760" height="310" class="w-full h-auto rounded-lg bg-white cursor-crosshair"></canvas>
+                        <div class="text-[11px] text-slate-500 mt-1 px-1 flex flex-wrap justify-between gap-2">
+                            <span>💡 點擊白色畫布即可在該流量–能耗位置加入新樣本（瀏覽器即時重訓 Boosting 樹！）</span>
+                            <span class="font-mono-code text-rose-600 font-semibold">右側灰紅區 = 超出訓練流量外推區（水平鎖死）</span>
+                        </div>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2">
+                        <canvas id="s0CanvasRes" width="760" height="150" class="w-full h-auto rounded-lg bg-white"></canvas>
+                        <div class="text-[11px] text-slate-500 mt-1 px-1">
+                            🔍 下圖呈現第 $K$ 輪訓練前的負梯度殘差 $y_i - \hat{y}_i^{(K-1)}$ （橘點）與第 $K$ 棵新樹輸出的修正階梯 $\eta \cdot f_K(x)$ （綠線）。
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-4 flex flex-col gap-3">
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3.5">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span class="text-slate-700">🌲 累加樹數量 ($K = \text{n\_estimators}$)</span>
+                                <span id="s0KVal" class="font-mono-code text-blue-700 bg-blue-50 px-2 py-0.5 rounded">12 棵</span>
+                            </div>
+                            <input type="range" id="s0K" min="1" max="40" step="1" value="12" oninput="s0Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span class="text-slate-700">⚡ 學習率 ($\eta = \text{learning\_rate}$)</span>
+                                <span id="s0LrVal" class="font-mono-code text-orange-700 bg-orange-50 px-2 py-0.5 rounded">0.20</span>
+                            </div>
+                            <input type="range" id="s0Lr" min="0.05" max="0.80" step="0.05" value="0.20" class="slider-orange" oninput="s0Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span class="text-slate-700">🛡️ L2 正則化 ($\lambda = \text{reg\_lambda}$)</span>
+                                <span id="s0LamVal" class="font-mono-code text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">1.0</span>
+                            </div>
+                            <input type="range" id="s0Lam" min="0" max="15" step="0.5" value="1.0" class="slider-emerald" oninput="s0Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span class="text-slate-700">📏 單樹最大深度 ($\text{max\_depth}$)</span>
+                                <span id="s0DepthVal" class="font-mono-code text-purple-700 bg-purple-50 px-2 py-0.5 rounded">2</span>
+                            </div>
+                            <input type="range" id="s0Depth" min="1" max="4" step="1" value="2" class="slider-purple" oninput="s0Update()">
+                        </div>
+                        <div class="pt-2 border-t border-slate-200 flex flex-wrap gap-3 text-xs font-semibold text-slate-700">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="s0ShowTrue" checked onchange="s0Update()"> 顯示真實曲線</label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="s0ShowPrev" checked onchange="s0Update()"> 顯示前一輪 $\hat{y}^{(K-1)}$</label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-blue-700">訓練集 RMSE</div>
+                            <div id="s0TrainRmse" class="text-xl font-extrabold font-mono-code text-blue-900 mt-0.5">--</div>
+                            <div class="text-[10px] text-blue-600">隨 $K$ 增加持續下降</div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-emerald-700">真實曲線 RMSE</div>
+                            <div id="s0TrueRmse" class="text-xl font-extrabold font-mono-code text-emerald-900 mt-0.5">--</div>
+                            <div class="text-[10px] text-emerald-600">80–200 kg/h 訓練域</div>
+                        </div>
+                    </div>
+
+                    <div id="s0Insight" class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 leading-relaxed">
+                        調整上方滑桿觀察 Boosting 接力修正效果。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 1: 核心數學直覺 ==================== -->
+    <section id="stage1" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="mb-4 pb-3 border-b border-slate-200">
+                <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">Step 1 · 核心數學直覺</span>
+                <h2 class="text-xl md:text-2xl font-extrabold text-slate-900">二階泰勒展開、最優葉權重 $w_j^*$ 與分裂增益 $\text{Gain}$ 互動計算器</h2>
+                <p class="text-sm text-slate-600 mt-1">
+                    直接載入講義 <strong>Section 2.8 的 6 筆經典 MSE 樣本</strong>。親手拖動切點位置 $k$ 、正則化 $\lambda$ 與剪枝門檻 $\gamma$ ，即時觀察左右子節點的一階梯度和 $G_L, G_R$ 、最優葉輸出 $w_L^*, w_R^*$ 與分裂增益 $\text{Gain}$ 如何決定「分裂或剪枝」！
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 space-y-4">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        <canvas id="s1Canvas" width="700" height="330" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>✂️ 切點位置 (左含前 $k$ 筆)</span>
+                                <span id="s1SplitVal" class="font-mono-code text-blue-700 bg-blue-50 px-2 py-0.5 rounded">k = 3</span>
+                            </div>
+                            <input type="range" id="s1Split" min="1" max="5" step="1" value="3" oninput="s1Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>🛡️ L2 懲罰 ($\lambda$)</span>
+                                <span id="s1LamVal" class="font-mono-code text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">1.0</span>
+                            </div>
+                            <input type="range" id="s1Lam" min="0" max="10" step="0.5" value="1.0" class="slider-emerald" oninput="s1Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>🚪 剪枝門檻 ($\gamma$)</span>
+                                <span id="s1GamVal" class="font-mono-code text-orange-700 bg-orange-50 px-2 py-0.5 rounded">0.0</span>
+                            </div>
+                            <input type="range" id="s1Gam" min="0" max="2.5" step="0.1" value="0.0" class="slider-orange" oninput="s1Update()">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3">
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-4">
+                        <div class="text-xs font-bold text-sky-900 mb-1.5">📐 核心解析解公式（MSE：$g_i = \hat{y}_i - y_i$ , $h_i = 1$ ）</div>
+                        <div class="text-xs text-slate-800 space-y-1">
+                            <div>$$w_j^* = -\frac{G_j}{H_j + \lambda}$$</div>
+                            <div>$$\text{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L+\lambda} + \frac{G_R^2}{H_R+\lambda} - \frac{G_P^2}{H_P+\lambda}\right] - \gamma$$</div>
+                        </div>
+                    </div>
+
+                    <div id="s1CalcBox" class="bg-white border border-slate-200 rounded-xl p-4 text-xs space-y-2.5 font-mono-code shadow-sm">
+                    </div>
+
+                    <div id="s1Decision" class="rounded-xl p-3.5 text-sm font-bold text-center border">
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700">
+                        <div class="font-bold text-slate-900 mb-1">📋 6 筆演練樣本原始表（對應講義 Section 2.8）</div>
+                        <table class="w-full text-center border-collapse text-[11px] font-mono-code">
+                            <thead><tr class="bg-slate-200 text-slate-800"><th class="py-1">i</th><th>$y_i$</th><th>$\hat{y}_i^{(t-1)}$</th><th>$g_i$</th><th>$h_i$</th></tr></thead>
+                            <tbody id="s1TableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 2: 機制演繹 ==================== -->
+    <section id="stage2" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">Step 2 · 機制演繹</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900">Boosting 逐輪步進動畫與驗證集早停 (Early Stopping)</h2>
+                    <p class="text-sm text-slate-600 mt-1">
+                        透過播放或逐步點擊，同時觀察「左圖：累加預測曲線如何逐輪擬合非線性反應器行為」與「右圖：Train / Validation RMSE 曲線何時分岔並觸發早停」！
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold">⏮ 重設</button>
+                    <button onclick="s2Step(-1)" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold">◀ 退一步</button>
+                    <button onclick="s2Step(1)" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">▶ 下一步</button>
+                    <button onclick="s2TogglePlay()" id="s2PlayBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">⏯ 自動播放</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span>當前輪次 $t$</span>
+                        <span id="s2RoundVal" class="font-mono-code text-blue-700 bg-blue-50 px-2 py-0.5 rounded">Round 10 / 45</span>
+                    </div>
+                    <input type="range" id="s2Round" min="1" max="45" step="1" value="10" oninput="s2Jump(Number(this.value))">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span>學習率 $\eta$</span>
+                        <span id="s2LrVal" class="font-mono-code text-orange-700 bg-orange-50 px-2 py-0.5 rounded">0.18</span>
+                    </div>
+                    <input type="range" id="s2Lr" min="0.06" max="0.50" step="0.02" value="0.18" class="slider-orange" oninput="s2Rebuild()">
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span>單樹深度 (<code class="font-mono-code">max_depth</code>)</span>
+                        <span id="s2DepthVal" class="font-mono-code text-purple-700 bg-purple-50 px-2 py-0.5 rounded">3</span>
+                    </div>
+                    <input type="range" id="s2Depth" min="1" max="5" step="1" value="3" class="slider-purple" oninput="s2Rebuild()">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                    <canvas id="s2CanvasFit" width="580" height="330" class="w-full h-auto rounded-lg bg-white"></canvas>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                    <canvas id="s2CanvasCurve" width="580" height="330" class="w-full h-auto rounded-lg bg-white"></canvas>
+                </div>
+            </div>
+
+            <div id="s2Status" class="mt-4 bg-sky-50 border border-sky-200 rounded-xl p-3.5 text-xs text-sky-950 leading-relaxed"></div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 3: 超參數實驗室與實測對照 ==================== -->
+    <section id="stage3" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">Step 3 · 超參數實驗室與實測基準</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900">正則化權衡實驗 ＋ Notebook 100% 同步多模型基準對照</h2>
+                    <p class="text-sm text-slate-600 mt-1">
+                        左側切換三種經典超參配置預設（欠擬合 / 最佳正則化 / 嚴重過擬合）即時驗證學習曲線；右側檢視本單元兩份 Notebook 實測的 <strong>100K 回歸 5 模型</strong>與 <strong>150K 分類 6 模型</strong>量化成果！
+                    </p>
+                </div>
+                <div class="flex flex-wrap gap-2 shrink-0">
+                    <button onclick="s3Preset('under')" class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-800 text-xs font-bold">📉 欠擬合預設</button>
+                    <button onclick="s3Preset('opt')" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold">✅ 最佳正則預設</button>
+                    <button onclick="s3Preset('over')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-xs font-bold">⚠️ 過擬合預設</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-6 space-y-3">
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 grid grid-cols-2 gap-3.5">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1"><span>學習率 $\eta$</span><span id="s3LrVal" class="font-mono-code text-orange-700">0.12</span></div>
+                            <input type="range" id="s3Lr" min="0.02" max="0.60" step="0.02" value="0.12" class="slider-orange" oninput="s3Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1"><span>最大深度</span><span id="s3DepthVal" class="font-mono-code text-purple-700">3</span></div>
+                            <input type="range" id="s3Depth" min="1" max="6" step="1" value="3" class="slider-purple" oninput="s3Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1"><span>L2 正則 $\lambda$</span><span id="s3LamVal" class="font-mono-code text-emerald-700">2.0</span></div>
+                            <input type="range" id="s3Lam" min="0" max="20" step="0.5" value="2.0" class="slider-emerald" oninput="s3Update()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1"><span>剪枝門檻 $\gamma$</span><span id="s3GamVal" class="font-mono-code text-blue-700">10</span></div>
+                            <input type="range" id="s3Gam" min="0" max="120" step="5" value="10" oninput="s3Update()">
+                        </div>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2">
+                        <canvas id="s3Canvas" width="560" height="270" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                    <div id="s3Diag" class="rounded-xl p-3 text-xs leading-relaxed border"></div>
+                </div>
+
+                <div class="lg:col-span-6 flex flex-col gap-3">
+                    <div class="flex items-center justify-between bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                        <button onclick="s3SwitchBench('reg')" id="s3BenchReg" class="flex-1 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white">⚡ 回歸實測 (100K 能耗預測)</button>
+                        <button onclick="s3SwitchBench('cls')" id="s3BenchCls" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white">🛡️ 分類實測 (150K 故障診斷)</button>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+                        <table class="w-full text-xs border-collapse" id="s3BenchTable"></table>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2 flex-1">
+                        <canvas id="s3BenchCanvas" width="560" height="190" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 4: 化工雙實戰案例模擬器 ==================== -->
+    <section id="stage4" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">Step 4 · 化工實戰模擬器（同步 Notebook 實測數據）</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900">化工廠能源消耗回歸模擬器 ＆ 70：1 設備故障閾值實驗室</h2>
+                    <p class="text-sm text-slate-600 mt-1">
+                        切換下方雙化工案例：在「能耗預測」中操縱製程變數觀察即時能耗預測、TreeSHAP 單筆歸因與<strong>超域外推紅線防呆</strong>；在「故障診斷」中調整急停警報閾值，直擊 ROC-AUC (0.990) vs PR-AUC (0.322) 的核心反差！
+                    </p>
+                </div>
+                <div class="flex gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+                    <button onclick="s4SwitchMode('reg')" id="s4TabReg" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white">⚡ 案例一：能耗預測 (100K)</button>
+                    <button onclick="s4SwitchMode('cls')" id="s4TabCls" class="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white">🛡️ 案例二：故障診斷 (150K)</button>
+                </div>
+            </div>
+
+            <!-- 案例一：能耗預測模擬器 -->
+            <div id="s4PanelReg" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-5 space-y-3">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="s4RegPreset('low')" class="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[11px] font-bold">🟢 節能低載</button>
+                        <button onclick="s4RegPreset('nominal')" class="px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-800 text-[11px] font-bold">🔵 額定設計工況</button>
+                        <button onclick="s4RegPreset('high')" class="px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[11px] font-bold">🟠 夏季滿載老化</button>
+                        <button onclick="s4RegPreset('extrap')" class="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800 text-[11px] font-bold">🔴 超域外推警報</button>
+                    </div>
+
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3 text-xs">
+                        <div>
+                            <div class="flex justify-between font-bold mb-1"><span>進料流量 Feed_Flow（訓練域 80–200 kg/h）</span><span id="s4FlowVal" class="font-mono-code text-blue-700">172 kg/h</span></div>
+                            <input type="range" id="s4Flow" min="60" max="240" step="2" value="172" oninput="s4RegUpdate()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between font-bold mb-1"><span>累計運行時間 Operating_Hours（0–100K h）</span><span id="s4HoursVal" class="font-mono-code text-orange-700">75,000 h</span></div>
+                            <input type="range" id="s4Hours" min="0" max="100000" step="2500" value="75000" class="slider-orange" oninput="s4RegUpdate()">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <div class="flex justify-between font-bold mb-1"><span>反應壓力 (bar)</span><span id="s4PressVal" class="font-mono-code text-emerald-700">4.2</span></div>
+                                <input type="range" id="s4Press" min="1.5" max="5.5" step="0.1" value="4.2" class="slider-emerald" oninput="s4RegUpdate()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between font-bold mb-1"><span>進料組成 (mol)</span><span id="s4CompVal" class="font-mono-code text-purple-700">0.68</span></div>
+                                <input type="range" id="s4Comp" min="0.30" max="0.90" step="0.02" value="0.68" class="slider-purple" oninput="s4RegUpdate()">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <div class="flex justify-between font-bold mb-1"><span>進料溫度 (°C)</span><span id="s4TempVal" class="font-mono-code text-rose-700">68 °C</span></div>
+                                <input type="range" id="s4Temp" min="35" max="85" step="1" value="68" class="slider-rose" oninput="s4RegUpdate()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between font-bold mb-1"><span>負載率 Load</span><span id="s4LoadVal" class="font-mono-code text-slate-700">0.85</span></div>
+                                <input type="range" id="s4Load" min="0.50" max="1.00" step="0.01" value="0.85" oninput="s4RegUpdate()">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-1">
+                            <label class="block"><span class="text-[11px] font-bold text-slate-600">設備狀態</span>
+                                <select id="s4Equip" onchange="s4RegUpdate()" class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold">
+                                    <option value="0">A (+0 kWh)</option><option value="1" selected>B (+20 kWh)</option><option value="2">C (+40 kWh)</option>
+                                </select>
+                            </label>
+                            <label class="block"><span class="text-[11px] font-bold text-slate-600">操作模式</span>
+                                <select id="s4Mode" onchange="s4RegUpdate()" class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold">
+                                    <option value="0">Mode 1 (+0)</option><option value="1">Mode 2 (+15)</option><option value="2">Mode 3 (+30)</option>
+                                </select>
+                            </label>
+                            <label class="block"><span class="text-[11px] font-bold text-slate-600">季節效應</span>
+                                <select id="s4Season" onchange="s4RegUpdate()" class="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold">
+                                    <option value="1">春季 (0)</option><option value="2">夏季 (+10)</option><option value="3">秋季 (0)</option><option value="4">冬季 (−5)</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="s4ExtrapAlert" class="hidden bg-rose-50 border-2 border-rose-400 rounded-xl p-3 text-xs text-rose-900 leading-relaxed">
+                        <strong>🚨 超出訓練操作域外推警報！</strong> 進料流量已超出訓練範圍 [80, 200] kg/h。XGBoost 決策樹葉節點在邊界外呈常數鎖死，預測值將嚴重低估真實三次方輸送能耗！
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 space-y-3">
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-[#0F3460] text-white rounded-xl p-3.5 text-center">
+                            <div class="text-[11px] text-sky-200 font-bold">XGBoost 預測能耗</div>
+                            <div id="s4PredKwh" class="text-2xl font-extrabold font-mono-code mt-0.5">-- kWh</div>
+                            <div class="text-[10px] text-sky-300">實測 R² = 0.9870 · RMSE 9.69</div>
+                        </div>
+                        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-center">
+                            <div class="text-[11px] text-amber-800 font-bold">真實物理三次方能耗</div>
+                            <div id="s4TrueKwh" class="text-2xl font-extrabold font-mono-code text-amber-900 mt-0.5">-- kWh</div>
+                            <div class="text-[10px] text-amber-700">含 Flow³ 非線性項</div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-center">
+                            <div class="text-[11px] text-emerald-800 font-bold">告警燈號 (門檻 600 kWh)</div>
+                            <div id="s4AlarmStatus" class="text-lg font-extrabold mt-1">--</div>
+                            <div id="s4DeltaInfo" class="text-[10px] text-emerald-700 font-mono-code">--</div>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        <canvas id="s4ShapCanvas" width="660" height="225" class="w-full h-auto rounded-lg bg-white"></canvas>
+                        <div class="text-[11px] text-slate-500 mt-1 px-1">📊 單筆樣本 TreeSHAP 特徵歸因拆解（以額定基準能耗為零點，正值推升耗能、負值節省耗能）</div>
+                    </div>
+
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        <canvas id="s4RegFiCanvas" width="660" height="170" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 案例二：設備故障診斷模擬器 -->
+            <div id="s4PanelCls" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-5 space-y-3">
+                    <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 space-y-3">
+                        <div class="text-xs font-extrabold text-rose-900">🚨 Emergency Stop (1%) 安全決策閾值模擬器</div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold mb-1">
+                                <span>急停觸發機率門檻 ($\tau$)</span>
+                                <span id="s4ThrVal" class="font-mono-code text-rose-700 bg-white px-2 py-0.5 rounded border border-rose-200">0.30</span>
+                            </div>
+                            <input type="range" id="s4Thr" min="0.05" max="0.60" step="0.05" value="0.30" class="slider-rose" oninput="s4ClsUpdate()">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                            <div class="bg-white rounded-lg p-2 border border-rose-200"><div class="text-[10px] text-slate-500">估計 Recall</div><div id="s4ClsRec" class="text-lg font-extrabold font-mono-code text-emerald-700">--</div></div>
+                            <div class="bg-white rounded-lg p-2 border border-rose-200"><div class="text-[10px] text-slate-500">估計 Precision</div><div id="s4ClsPre" class="text-lg font-extrabold font-mono-code text-blue-700">--</div></div>
+                            <div class="bg-white rounded-lg p-2 border border-rose-200"><div class="text-[10px] text-slate-500">安全風險</div><div id="s4ClsRisk" class="text-sm font-extrabold mt-0.5">--</div></div>
+                        </div>
+                        <p id="s4ClsNote" class="text-[11px] text-rose-900 leading-relaxed"></p>
+                    </div>
+
+                    <div class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+                        <table class="w-full text-[11px] border-collapse" id="s4ClsTable"></table>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 space-y-3">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        <canvas id="s4RocPrCanvas" width="660" height="225" class="w-full h-auto rounded-lg bg-white"></canvas>
+                        <div class="text-[11px] text-slate-500 mt-1 px-1">⚠️ 實測鐵證：Emergency Stop 的 ROC-AUC 虛高達 <strong>0.990</strong>，但 PR-AUC 僅 <strong>0.322</strong>！不平衡資料切勿只看 ROC-AUC。</div>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        <canvas id="s4ClsFiCanvas" width="660" height="190" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 5: 隨堂測驗與五大黃金守則 ==================== -->
+    <section id="stage5" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 uppercase tracking-wider">Step 5 · 觀念驗收與實務心法</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900">隨堂互動測驗（6 題）＆ 化工 XGBoost 五大黃金守則</h2>
+                    <p class="text-sm text-slate-600 mt-1">檢驗您是否完整掌握二階泰勒展開、正則化剪枝、防資料洩漏與極度不平衡診斷的核心思維！</p>
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                    <div class="bg-[#0F3460] text-white px-4 py-2 rounded-xl text-xs font-bold font-mono-code">
+                        得分：<span id="quizScore">0</span> / 6
+                    </div>
+                    <button onclick="resetQuiz()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold">🔄 重新作答</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div id="quizContainer" class="lg:col-span-7 space-y-3.5"></div>
+                <div class="lg:col-span-5 space-y-3">
+                    <div class="bg-gradient-to-br from-[#0F3460] to-[#1E4E79] text-white rounded-2xl p-5 shadow-md">
+                        <h3 class="text-lg font-extrabold mb-3">🏆 化工 XGBoost 實務五大黃金守則</h3>
+                        <ol class="space-y-3 text-xs leading-relaxed text-slate-100">
+                            <li class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-amber-300 mb-0.5">守則 1｜善用原生 NaN 路由，嚴禁切分前全域填補</div>
+                                XGBoost 自動學習缺失值最佳預設分支；若比對 sklearn 基線模型，填補器與標準化器必須於切分後僅對訓練集 fit。
+                            </li>
+                            <li class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-emerald-300 mb-0.5">守則 2｜化工物理特徵工程投資報酬率最高</div>
+                                如能耗案 <code>Flow_Cubed</code> 單項貢獻 60.19% Gain、故障案 <code>Abnormal_Count</code> 與 <code>Temp_Diff_Ambient</code> 顯著拉開故障邊界。
+                            </li>
+                            <li class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-rose-300 mb-0.5">守則 3｜極度不平衡診斷必看 PR-AUC 與混淆矩陣</div>
+                                70：1 失衡下 Emergency Stop 的 ROC-AUC 達 0.990 卻掩蓋 PR-AUC 僅 0.322；安全關鍵類別須合併高危告警並調降機率閾值。
+                            </li>
+                            <li class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-sky-300 mb-0.5">守則 4｜獨立驗證集早停 ＋ 殘差與外推邊界檢核</div>
+                                60/20/20 切分搭配 <code>early_stopping_rounds</code>，並銘記樹模型在訓練域外會水平鎖死，絕不可用於超域外推！
+                            </li>
+                            <li class="bg-white/10 rounded-xl p-3 border border-white/15">
+                                <div class="font-bold text-purple-300 mb-0.5">守則 5｜善用 hist 與 GPU：量級決定硬體配置</div>
+                                100K–150K 規模 CPU <code>hist</code> 已快過 sklearn GBDT 18–40 倍，GPU 再加速 ~1.6x；資料超過 500K 筆時 GPU 加速效益最顯著。
+                            </li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 標準課程頁尾 ==================== -->
+    <footer class="text-center text-xs text-slate-500 py-5 border-t border-slate-300/80 mt-6 space-y-1">
+        <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 13 XGBoost 模型 (Extreme Gradient Boosting)</div>
+        <div>逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </footer>
+</div>
+
+<script>
+const REAL_DATA = {
+  "reg": {
+    "n_samples": 100000,
+    "n_features": 27,
+    "best_iteration_gpu": 487,
+    "best_iteration_cpu": 499,
+    "residual_mean": -0.1512,
+    "residual_std": 9.6969,
+    "residual_skew": -0.003,
+    "models": [
+      {
+        "model": "Linear Regression",
+        "time": 0.1,
+        "rmse": 11.44,
+        "mae": 9.06,
+        "r2": 0.9819,
+        "imp_pct": 0.0
+      },
+      {
+        "model": "Random Forest",
+        "time": 16.59,
+        "rmse": 16.46,
+        "mae": 13.0,
+        "r2": 0.9625,
+        "imp_pct": -43.9
+      },
+      {
+        "model": "sklearn GBDT",
+        "time": 119.03,
+        "rmse": 10.84,
+        "mae": 8.56,
+        "r2": 0.9837,
+        "imp_pct": 5.2
+      },
+      {
+        "model": "XGBoost (CPU)",
+        "time": 6.59,
+        "rmse": 9.69,
+        "mae": 7.65,
+        "r2": 0.987,
+        "imp_pct": 15.3
+      },
+      {
+        "model": "XGBoost (GPU)",
+        "time": 4.13,
+        "rmse": 9.7,
+        "mae": 7.64,
+        "r2": 0.987,
+        "imp_pct": 15.2
+      }
+    ],
+    "fi_top10": [
+      {
+        "feature": "Flow_Cubed",
+        "importance": 0.6019
+      },
+      {
+        "feature": "Operating_Hours",
+        "importance": 0.1158
+      },
+      {
+        "feature": "Pressure_Composition_Interaction",
+        "importance": 0.059
+      },
+      {
+        "feature": "Feed_Flow",
+        "importance": 0.0509
+      },
+      {
+        "feature": "Equipment_Status_Encoded",
+        "importance": 0.0482
+      },
+      {
+        "feature": "Operation_Mode_Encoded",
+        "importance": 0.0308
+      },
+      {
+        "feature": "Temp_Flow_Interaction",
+        "importance": 0.0202
+      },
+      {
+        "feature": "Steam_Flow",
+        "importance": 0.0135
+      },
+      {
+        "feature": "Season",
+        "importance": 0.0127
+      },
+      {
+        "feature": "Pressure",
+        "importance": 0.0075
+      }
+    ],
+    "scaling": [
+      {
+        "n": 1000,
+        "xgb_time": 1.09,
+        "xgb_rmse": 19.19,
+        "gbdt_time": 1.46,
+        "gbdt_rmse": 19.51
+      },
+      {
+        "n": 5000,
+        "xgb_time": 1.16,
+        "xgb_rmse": 13.21,
+        "gbdt_time": 7.54,
+        "gbdt_rmse": 13.33
+      },
+      {
+        "n": 10000,
+        "xgb_time": 1.26,
+        "xgb_rmse": 11.84,
+        "gbdt_time": 15.63,
+        "gbdt_rmse": 12.28
+      },
+      {
+        "n": 20000,
+        "xgb_time": 1.32,
+        "xgb_rmse": 11.07,
+        "gbdt_time": 33.25,
+        "gbdt_rmse": 11.6
+      },
+      {
+        "n": 40000,
+        "xgb_time": 1.46,
+        "xgb_rmse": 10.47,
+        "gbdt_time": 73.36,
+        "gbdt_rmse": 11.11
+      },
+      {
+        "n": 60000,
+        "xgb_time": 1.47,
+        "xgb_rmse": 10.26,
+        "gbdt_time": null,
+        "gbdt_rmse": null
+      }
+    ]
+  },
+  "cls": {
+    "n_samples": 150000,
+    "n_features": 30,
+    "n_classes": 7,
+    "best_iteration": 299,
+    "gpu_speedup": 1.65,
+    "gbdt_speedup": 66.3,
+    "models": [
+      {
+        "model": "XGBoost (gpu_hist)",
+        "acc": 0.8414,
+        "f1_macro": 0.7554,
+        "f1_weighted": 0.8471,
+        "time": 9.53
+      },
+      {
+        "model": "XGBoost (CPU)",
+        "acc": 0.8408,
+        "f1_macro": 0.7555,
+        "f1_weighted": 0.8466,
+        "time": 15.68
+      },
+      {
+        "model": "Random Forest",
+        "acc": 0.838,
+        "f1_macro": 0.7441,
+        "f1_weighted": 0.8427,
+        "time": 4.43
+      },
+      {
+        "model": "sklearn GBDT",
+        "acc": 0.8273,
+        "f1_macro": 0.756,
+        "f1_weighted": 0.8364,
+        "time": 631.53
+      },
+      {
+        "model": "Logistic Regression",
+        "acc": 0.8052,
+        "f1_macro": 0.7196,
+        "f1_weighted": 0.816,
+        "time": 14.87
+      },
+      {
+        "model": "SVM",
+        "acc": 0.7938,
+        "f1_macro": 0.7295,
+        "f1_weighted": 0.809,
+        "time": 159.39
+      }
+    ],
+    "fi_top10": [
+      {
+        "feature": "Noise_Level",
+        "importance": 0.2048
+      },
+      {
+        "feature": "Abnormal_Count",
+        "importance": 0.1459
+      },
+      {
+        "feature": "Temp_Inlet",
+        "importance": 0.0808
+      },
+      {
+        "feature": "Days_Since_Maintenance",
+        "importance": 0.0743
+      },
+      {
+        "feature": "Temp_Diff_Ambient",
+        "importance": 0.0619
+      },
+      {
+        "feature": "Flow_Product",
+        "importance": 0.0559
+      },
+      {
+        "feature": "Current",
+        "importance": 0.0553
+      },
+      {
+        "feature": "Vibration_Magnitude",
+        "importance": 0.042
+      },
+      {
+        "feature": "Temp_Outlet",
+        "importance": 0.0308
+      },
+      {
+        "feature": "Start_Stop_Count",
+        "importance": 0.0272
+      }
+    ],
+    "classes": [
+      {
+        "name": "Normal",
+        "zh": "正常運行",
+        "pct": 69.98,
+        "precision": 0.9286,
+        "recall": 0.8599,
+        "f1": 0.893,
+        "support": 20993,
+        "roc_auc": 0.93,
+        "pr_auc": 0.96
+      },
+      {
+        "name": "Minor Wear",
+        "zh": "輕微磨損",
+        "pct": 15.03,
+        "precision": 0.5223,
+        "recall": 0.7013,
+        "f1": 0.5987,
+        "support": 4509,
+        "roc_auc": 0.888,
+        "pr_auc": 0.691
+      },
+      {
+        "name": "Temp Abnormal",
+        "zh": "溫度異常",
+        "pct": 5.1,
+        "precision": 0.9656,
+        "recall": 0.9725,
+        "f1": 0.9691,
+        "support": 1530,
+        "roc_auc": 0.999,
+        "pr_auc": 0.995
+      },
+      {
+        "name": "Pressure Fluct",
+        "zh": "壓力波動",
+        "pct": 3.97,
+        "precision": 0.9442,
+        "recall": 0.9513,
+        "f1": 0.9477,
+        "support": 1191,
+        "roc_auc": 0.997,
+        "pr_auc": 0.982
+      },
+      {
+        "name": "Leak Warning",
+        "zh": "洩漏警告",
+        "pct": 2.96,
+        "precision": 0.9772,
+        "recall": 0.9651,
+        "f1": 0.9711,
+        "support": 889,
+        "roc_auc": 1.0,
+        "pr_auc": 0.995
+      },
+      {
+        "name": "Severe Fault",
+        "zh": "嚴重故障",
+        "pct": 1.97,
+        "precision": 0.6616,
+        "recall": 0.875,
+        "f1": 0.7535,
+        "support": 592,
+        "roc_auc": 0.995,
+        "pr_auc": 0.68
+      },
+      {
+        "name": "Emergency Stop",
+        "zh": "緊急停機",
+        "pct": 0.99,
+        "precision": 0.2952,
+        "recall": 0.1047,
+        "f1": 0.1546,
+        "support": 296,
+        "roc_auc": 0.99,
+        "pr_auc": 0.322
+      }
+    ],
+    "scaling": [
+      {
+        "n": 5000,
+        "acc": 0.8084,
+        "f1_macro": 0.7414,
+        "f1_weighted": 0.8212,
+        "time": 0.71
+      },
+      {
+        "n": 10000,
+        "acc": 0.8072,
+        "f1_macro": 0.7468,
+        "f1_weighted": 0.8208,
+        "time": 0.86
+      },
+      {
+        "n": 30000,
+        "acc": 0.8009,
+        "f1_macro": 0.7346,
+        "f1_weighted": 0.8154,
+        "time": 1.18
+      },
+      {
+        "n": 50000,
+        "acc": 0.8068,
+        "f1_macro": 0.7482,
+        "f1_weighted": 0.8204,
+        "time": 1.47
+      },
+      {
+        "n": 85000,
+        "acc": 0.8164,
+        "f1_macro": 0.7569,
+        "f1_weighted": 0.8284,
+        "time": 1.96
+      }
+    ]
+  }
+};
+
+// ==================== 全域分頁切換 (供 verify-tutorial 呼叫) ====================
+let currentStage = 0;
+let showAllMode = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    if (showAllMode) {
+        showAllMode = false;
+        document.getElementById('showAllBtn').textContent = '📖 展開全部單元';
+    }
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === idx) {
+            sec.classList.remove('hidden');
+            btn.classList.add('step-tab-active');
+            btn.classList.remove('bg-slate-50', 'hover:bg-slate-100', 'text-slate-700');
+        } else {
+            sec.classList.add('hidden');
+            btn.classList.remove('step-tab-active');
+            btn.classList.add('bg-slate-50', 'hover:bg-slate-100', 'text-slate-700');
+        }
+    }
+    if (idx === 0) s0Update();
+    if (idx === 1) s1Update();
+    if (idx === 2) s2Draw();
+    if (idx === 3) { s3Update(); s3RenderBench(); }
+    if (idx === 4) { s4RegUpdate(); s4ClsUpdate(); }
+}
+
+function toggleAllStages() {
+    showAllMode = !showAllMode;
+    document.getElementById('showAllBtn').textContent = showAllMode ? '📑 切換單步模式' : '📖 展開全部單元';
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        if (showAllMode) sec.classList.remove('hidden');
+        else if (i !== currentStage) sec.classList.add('hidden');
+    }
+    if (showAllMode) {
+        s0Update(); s1Update(); s2Draw(); s3Update(); s3RenderBench(); s4RegUpdate(); s4ClsUpdate();
+    }
+}
+
+// ==================== 共用工具：真實 1D XGBoost 回歸樹引擎 ====================
+function mulberry32(a) {
+    return function () {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+}
+function randNorm(rng) {
+    const u1 = Math.max(1e-9, rng());
+    const u2 = rng();
+    return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+}
+
+// 1D XGBoost Regression Tree (exact greedy with L2 lambda & gamma pruning)
+function fitXgbTree1D(xs, gs, hs, maxDepth, lambda, gamma) {
+    function build(indices, depth) {
+        let G = 0, H = 0;
+        for (const i of indices) { G += gs[i]; H += hs[i]; }
+        const weight = -G / (H + lambda);
+        if (depth >= maxDepth || indices.length < 2) {
+            return { leaf: true, w: weight };
+        }
+        const sorted = indices.slice().sort((a, b) => xs[a] - xs[b]);
+        const parentScore = (G * G) / (H + lambda);
+        let bestGain = 0, bestThr = null, bestIdx = -1;
+        let GL = 0, HL = 0;
+        for (let k = 0; k < sorted.length - 1; k++) {
+            const idx = sorted[k];
+            GL += gs[idx];
+            HL += hs[idx];
+            const xCur = xs[idx], xNext = xs[sorted[k + 1]];
+            if (Math.abs(xNext - xCur) < 1e-9) continue;
+            const GR = G - GL, HR = H - HL;
+            const gain = 0.5 * ((GL * GL) / (HL + lambda) + (GR * GR) / (HR + lambda) - parentScore) - gamma;
+            if (gain > bestGain) {
+                bestGain = gain;
+                bestThr = 0.5 * (xCur + xNext);
+                bestIdx = k;
+            }
+        }
+        if (bestIdx < 0) return { leaf: true, w: weight };
+        const leftIdx = sorted.slice(0, bestIdx + 1);
+        const rightIdx = sorted.slice(bestIdx + 1);
+        return {
+            leaf: false,
+            thr: bestThr,
+            left: build(leftIdx, depth + 1),
+            right: build(rightIdx, depth + 1)
+        };
+    }
+    const allIdx = xs.map((_, i) => i);
+    return build(allIdx, 0);
+}
+
+function predTree1D(node, x) {
+    let cur = node;
+    while (!cur.leaf) {
+        cur = x <= cur.thr ? cur.left : cur.right;
+    }
+    return cur.w;
+}
+
+function trainXgb1D(xs, ys, nTrees, lr, maxDepth, lambda, gamma) {
+    const n = xs.length;
+    const base = ys.reduce((a, b) => a + b, 0) / Math.max(1, n);
+    const preds = new Array(n).fill(base);
+    const hs = new Array(n).fill(1.0);
+    const trees = [];
+    const history = [];
+    for (let t = 0; t < nTrees; t++) {
+        const gs = preds.map((p, i) => p - ys[i]); // MSE gradient g_i = y_hat - y
+        const prevPreds = preds.slice();
+        const tree = fitXgbTree1D(xs, gs, hs, maxDepth, lambda, gamma);
+        trees.push(tree);
+        let sse = 0;
+        for (let i = 0; i < n; i++) {
+            preds[i] += lr * predTree1D(tree, xs[i]);
+            const d = preds[i] - ys[i];
+            sse += d * d;
+        }
+        history.push({ tree, prevPreds, preds: preds.slice(), trainRmse: Math.sqrt(sse / n) });
+    }
+    return { base, trees, history, lr };
+}
+
+function predictXgb1D(model, x, upTo = null) {
+    let val = model.base;
+    const lim = upTo === null ? model.trees.length : Math.min(upTo, model.trees.length);
+    for (let t = 0; t < lim; t++) {
+        val += model.lr * predTree1D(model.trees[t], x);
+    }
+    return val;
+}
+
+function drawBadge(ctx, text, x, y, bg = 'rgba(255,255,255,0.92)', fg = '#0f3460', border = '#cbd5e1') {
+    ctx.save();
+    ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + 14;
+    const h = 21;
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.fillText(text, x + 7, y + h / 2 + 0.5);
+    ctx.restore();
+}
+
+// ==================== STEP 0: 串行殘差修正 ====================
+function trueEnergyCurve(flow) {
+    // Physical cubic energy curve aligned with Unit 13 Regression scale (Flow 80-200 -> ~340-590 kWh)
+    return 255 + 0.85 * flow + 0.000018 * Math.pow(flow, 3) + 18 * Math.sin((flow - 80) * 0.045);
+}
+
+let s0Points = [];
+function s0InitData() {
+    const rng = mulberry32(42);
+    s0Points = [];
+    for (let i = 0; i < 34; i++) {
+        const x = 82 + (116 * i) / 33 + (rng() - 0.5) * 2.2;
+        const y = trueEnergyCurve(x) + randNorm(rng) * 14;
+        s0Points.push({ x, y, outlier: false });
+    }
+}
+
+function s0Reset() { s0InitData(); s0Update(); }
+function s0AddOutlier() {
+    const x = 115 + Math.random() * 65;
+    const y = trueEnergyCurve(x) + (Math.random() > 0.5 ? 1 : -1) * (85 + Math.random() * 25);
+    s0Points.push({ x, y: Math.max(290, Math.min(730, y)), outlier: true });
+    s0Update();
+}
+
+function s0Update() {
+    const K = Number(document.getElementById('s0K').value);
+    const lr = Number(document.getElementById('s0Lr').value);
+    const lam = Number(document.getElementById('s0Lam').value);
+    const depth = Number(document.getElementById('s0Depth').value);
+    const showTrue = document.getElementById('s0ShowTrue').checked;
+    const showPrev = document.getElementById('s0ShowPrev').checked;
+
+    document.getElementById('s0KVal').textContent = `${K} 棵`;
+    document.getElementById('s0LrVal').textContent = lr.toFixed(2);
+    document.getElementById('s0LamVal').textContent = lam.toFixed(1);
+    document.getElementById('s0DepthVal').textContent = String(depth);
+
+    const xs = s0Points.map(p => p.x);
+    const ys = s0Points.map(p => p.y);
+    const model = trainXgb1D(xs, ys, K, lr, depth, lam, 0);
+    const last = model.history[K - 1];
+
+    // True curve RMSE on [80, 200]
+    let sseTrue = 0, cnt = 0;
+    for (let x = 80; x <= 200; x += 2) {
+        const d = predictXgb1D(model, x, K) - trueEnergyCurve(x);
+        sseTrue += d * d;
+        cnt++;
+    }
+    const trueRmse = Math.sqrt(sseTrue / cnt);
+    document.getElementById('s0TrainRmse').textContent = `${last.trainRmse.toFixed(1)} kWh`;
+    document.getElementById('s0TrueRmse').textContent = `${trueRmse.toFixed(1)} kWh`;
+
+    const insightEl = document.getElementById('s0Insight');
+    if (K <= 3) {
+        insightEl.innerHTML = `<strong>📉 欠擬合階段 (K=${K})：</strong>樹數量仍少，模型只做了粗略階梯估計，下圖可見橘色殘差仍非常顯著。試著調高 $K$ 或 $\\eta$ 觀察殘差迅速收斂！`;
+    } else if (depth >= 4 && lr >= 0.45 && lam <= 1.5) {
+        insightEl.innerHTML = `<strong>⚠️ 過擬合風險 (depth=${depth}, η=${lr.toFixed(2)}, λ=${lam.toFixed(1)})：</strong>訓練 RMSE 極低 (${last.trainRmse.toFixed(1)})，但階梯開始劇烈追逐雜訊與異常點！試著調高 L2 懲罰 λ 或降低 η。`;
+    } else {
+        insightEl.innerHTML = `<strong>✅ 穩健接力收斂：</strong>經過 ${K} 棵弱樹以學習率 ${lr.toFixed(2)} 串行修正，真實曲線 RMSE 降至 <strong>${trueRmse.toFixed(1)} kWh</strong>；留意右側 200–235 kg/h 外推區呈水平鎖死！`;
+    }
+
+    // Draw Main Canvas
+    const c1 = document.getElementById('s0CanvasMain');
+    const ctx = c1.getContext('2d');
+    const W = c1.width, H = c1.height;
+    const pad = { l: 58, r: 20, t: 24, b: 36 };
+    const xMin = 75, xMax = 235, yMin = 280, yMax = 740;
+    const mx = x => pad.l + ((x - xMin) / (xMax - xMin)) * (W - pad.l - pad.r);
+    const my = y => H - pad.b - ((y - yMin) / (yMax - yMin)) * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    // Extrapolation shaded zone x > 200
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.08)';
+    ctx.fillRect(mx(200), pad.t, mx(xMax) - mx(200), H - pad.t - pad.b);
+    ctx.strokeStyle = '#e11d48';
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(mx(200), pad.t); ctx.lineTo(mx(200), H - pad.b); ctx.stroke();
+    ctx.setLineDash([]);
+    drawBadge(ctx, '外推紅區 (>200 kg/h)', mx(201.5), pad.t + 8, 'rgba(255,241,242,0.95)', '#be123c', '#fda4af');
+
+    // Grid
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let y = 300; y <= 700; y += 100) {
+        ctx.beginPath(); ctx.moveTo(pad.l, my(y)); ctx.lineTo(W - pad.r, my(y)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(String(y), pad.l - 7, my(y) + 4);
+    }
+    for (let x = 80; x <= 220; x += 20) {
+        ctx.beginPath(); ctx.moveTo(mx(x), pad.t); ctx.lineTo(mx(x), H - pad.b); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '11px JetBrains Mono'; ctx.textAlign = 'center';
+        ctx.fillText(String(x), mx(x), H - pad.b + 16);
+    }
+    ctx.fillStyle = '#334155'; ctx.font = 'bold 11px "Noto Sans TC"'; ctx.textAlign = 'center';
+    ctx.fillText('進料流量 Feed_Flow (kg/h)', (pad.l + W - pad.r) / 2, H - 6);
+    ctx.save(); ctx.translate(15, (pad.t + H - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('能耗 (kWh)', 0, 0); ctx.restore();
+
+    // True curve
+    if (showTrue) {
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let x = 78; x <= 234; x += 1.5) {
+            const px = mx(x), py = my(trueEnergyCurve(x));
+            if (x === 78) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+    }
+    // Previous round prediction
+    if (showPrev && K > 1) {
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)'; ctx.lineWidth = 1.8; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        for (let x = 78; x <= 234; x += 1) {
+            const px = mx(x), py = my(predictXgb1D(model, x, K - 1));
+            if (x === 78) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+    }
+    // Current XGBoost prediction
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = 78; x <= 234; x += 0.8) {
+        const px = mx(x), py = my(predictXgb1D(model, x, K));
+        if (x === 78) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Data points
+    for (const p of s0Points) {
+        ctx.beginPath();
+        ctx.arc(mx(p.x), my(p.y), p.outlier ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = p.outlier ? '#e11d48' : '#2563eb';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    drawBadge(ctx, `XGBoost 預測 ŷ^(${K})`, pad.l + 10, pad.t + 8, 'rgba(15,52,96,0.92)', '#ffffff', '#0f3460');
+
+    // Draw Residual Canvas (bottom)
+    const c2 = document.getElementById('s0CanvasRes');
+    const rtx = c2.getContext('2d');
+    const W2 = c2.width, H2 = c2.height;
+    const p2 = { l: 58, r: 20, t: 18, b: 26 };
+    const rMax = 120;
+    const ry = r => H2 - p2.b - ((r + rMax) / (2 * rMax)) * (H2 - p2.t - p2.b);
+    rtx.clearRect(0, 0, W2, H2);
+    // Zero line
+    rtx.strokeStyle = '#94a3b8'; rtx.lineWidth = 1.2; rtx.setLineDash([4, 4]);
+    rtx.beginPath(); rtx.moveTo(p2.l, ry(0)); rtx.lineTo(W2 - p2.r, ry(0)); rtx.stroke(); rtx.setLineDash([]);
+    rtx.fillStyle = '#64748b'; rtx.font = '10px JetBrains Mono'; rtx.textAlign = 'right';
+    rtx.fillText('+100', p2.l - 6, ry(100) + 3); rtx.fillText('0', p2.l - 6, ry(0) + 3); rtx.fillText('-100', p2.l - 6, ry(-100) + 3);
+
+    // Residuals before tree K (y - y_hat^(K-1))
+    for (let i = 0; i < s0Points.length; i++) {
+        const res = ys[i] - last.prevPreds[i];
+        const clamped = Math.max(-rMax + 6, Math.min(rMax - 6, res));
+        rtx.strokeStyle = 'rgba(234, 88, 12, 0.45)'; rtx.lineWidth = 1.5;
+        rtx.beginPath(); rtx.moveTo(mx(xs[i]), ry(0)); rtx.lineTo(mx(xs[i]), ry(clamped)); rtx.stroke();
+        rtx.beginPath(); rtx.arc(mx(xs[i]), ry(clamped), 3.5, 0, Math.PI * 2);
+        rtx.fillStyle = '#ea580c'; rtx.fill();
+    }
+    // New tree contribution eta * f_K(x)
+    rtx.strokeStyle = '#059669'; rtx.lineWidth = 2.6;
+    rtx.beginPath();
+    for (let x = 78; x <= 234; x += 0.8) {
+        const stepVal = lr * predTree1D(last.tree, x);
+        const py = ry(Math.max(-rMax + 4, Math.min(rMax - 4, stepVal)));
+        if (x === 78) rtx.moveTo(mx(x), py); else rtx.lineTo(mx(x), py);
+    }
+    rtx.stroke();
+    drawBadge(rtx, `第 ${K} 棵樹增量 η·f_${K}(x) (綠線) vs 殘差 (橘點)`, p2.l + 10, p2.t + 2, 'rgba(236,253,245,0.95)', '#065f46', '#6ee7b7');
+}
+
+// Click to add experimental point on Step 0 main canvas
+document.addEventListener('DOMContentLoaded', () => {
+    const c1 = document.getElementById('s0CanvasMain');
+    c1.addEventListener('click', (e) => {
+        const rect = c1.getBoundingClientRect();
+        const px = (e.clientX - rect.left) * (c1.width / rect.width);
+        const py = (e.clientY - rect.top) * (c1.height / rect.height);
+        const pad = { l: 58, r: 20, t: 24, b: 36 };
+        const x = 75 + ((px - pad.l) / (c1.width - pad.l - pad.r)) * (235 - 75);
+        const y = 740 - ((py - pad.t) / (c1.height - pad.t - pad.b)) * (740 - 280);
+        if (x >= 78 && x <= 200 && y >= 290 && y <= 730) {
+            s0Points.push({ x, y, outlier: false });
+            s0Update();
+        }
+    });
+});
+
+// ==================== STEP 1: 二階泰勒與 Gain 分裂增益計算器 ====================
+const S1_SAMPLES = [
+    { i: 1, y: 5.0, yhat: 3.0, g: -2.0, h: 1 },
+    { i: 2, y: 4.0, yhat: 3.5, g: -0.5, h: 1 },
+    { i: 3, y: 6.0, yhat: 4.0, g: -2.0, h: 1 },
+    { i: 4, y: 8.0, yhat: 7.5, g: -0.5, h: 1 },
+    { i: 5, y: 9.0, yhat: 8.5, g: -0.5, h: 1 },
+    { i: 6, y: 7.0, yhat: 7.8, g: +0.8, h: 1 },
+];
+
+function calcSplitGain(k, lam, gam) {
+    let GL = 0, HL = 0, GR = 0, HR = 0;
+    for (let idx = 0; idx < S1_SAMPLES.length; idx++) {
+        if (idx < k) { GL += S1_SAMPLES[idx].g; HL += S1_SAMPLES[idx].h; }
+        else { GR += S1_SAMPLES[idx].g; HR += S1_SAMPLES[idx].h; }
+    }
+    const GP = GL + GR, HP = HL + HR;
+    const wL = -GL / (HL + lam);
+    const wR = -GR / (HR + lam);
+    const scoreL = (GL * GL) / (HL + lam);
+    const scoreR = (GR * GR) / (HR + lam);
+    const scoreP = (GP * GP) / (HP + lam);
+    const gain = 0.5 * (scoreL + scoreR - scoreP) - gam;
+    return { GL, HL, GR, HR, GP, HP, wL, wR, scoreL, scoreR, scoreP, gain };
+}
+
+function s1Update() {
+    const k = Number(document.getElementById('s1Split').value);
+    const lam = Number(document.getElementById('s1Lam').value);
+    const gam = Number(document.getElementById('s1Gam').value);
+    document.getElementById('s1SplitVal').textContent = `k = ${k}`;
+    document.getElementById('s1LamVal').textContent = lam.toFixed(1);
+    document.getElementById('s1GamVal').textContent = gam.toFixed(1);
+
+    const res = calcSplitGain(k, lam, gam);
+    const allGains = [1, 2, 3, 4, 5].map(kk => ({ k: kk, g: calcSplitGain(kk, lam, gam).gain }));
+    const bestK = allGains.reduce((a, b) => (b.g > a.g ? b : a)).k;
+
+    // Populate table
+    const tbody = document.getElementById('s1TableBody');
+    tbody.innerHTML = S1_SAMPLES.map((s, idx) => `
+        <tr class="${idx < k ? 'bg-blue-50/70' : 'bg-emerald-50/70'} border-t border-slate-200">
+            <td class="py-1 font-bold">${s.i} ${idx < k ? '(L)' : '(R)'}</td>
+            <td>${s.y.toFixed(1)}</td><td>${s.yhat.toFixed(1)}</td>
+            <td class="${s.g < 0 ? 'text-blue-700 font-bold' : 'text-rose-700 font-bold'}">${s.g > 0 ? '+' : ''}${s.g.toFixed(1)}</td>
+            <td>${s.h}</td>
+        </tr>
+    `).join('');
+
+    // Populate live numeric breakdown
+    document.getElementById('s1CalcBox').innerHTML = `
+        <div class="flex justify-between"><span>左子節點 (樣本 1–${k})：</span><span class="text-blue-700 font-bold">G_L = ${res.GL.toFixed(2)}, H_L = ${res.HL}</span></div>
+        <div class="flex justify-between"><span>右子節點 (樣本 ${k + 1}–6)：</span><span class="text-emerald-700 font-bold">G_R = ${res.GR.toFixed(2)}, H_R = ${res.HR}</span></div>
+        <div class="border-t border-slate-200 pt-2 flex justify-between"><span>最優左葉輸出 w_L* = −G_L/(H_L+λ)：</span><span class="text-blue-800 font-bold">${res.wL >= 0 ? '+' : ''}${res.wL.toFixed(3)}</span></div>
+        <div class="flex justify-between"><span>最優右葉輸出 w_R* = −G_R/(H_R+λ)：</span><span class="text-emerald-800 font-bold">${res.wR >= 0 ? '+' : ''}${res.wR.toFixed(3)}</span></div>
+        <div class="border-t border-slate-200 pt-2 text-[11px] text-slate-600">
+            Gain = ½ [ ${res.scoreL.toFixed(3)} + ${res.scoreR.toFixed(3)} − ${res.scoreP.toFixed(3)} ] − ${gam.toFixed(1)} = <strong class="text-sm text-slate-900">${res.gain.toFixed(3)}</strong>
+        </div>
+    `;
+
+    const dec = document.getElementById('s1Decision');
+    if (res.gain > 0) {
+        dec.className = 'rounded-xl p-3.5 text-sm font-bold text-center border bg-emerald-50 border-emerald-300 text-emerald-900';
+        dec.innerHTML = `✅ Gain = ${res.gain.toFixed(3)} &gt; 0 → <strong>執行分裂！</strong>（此設定下最大增益切點為 k = ${bestK}）`;
+    } else {
+        dec.className = 'rounded-xl p-3.5 text-sm font-bold text-center border bg-rose-50 border-rose-300 text-rose-900';
+        dec.innerHTML = `❌ Gain = ${res.gain.toFixed(3)} ≤ 0 → <strong>剪枝停止分裂！</strong>（γ = ${gam.toFixed(1)} 門檻高於分裂收益）`;
+    }
+
+    // Draw Canvas: top half gradient bars, bottom half Gain across k=1..5
+    const cv = document.getElementById('s1Canvas');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Top panel: 6 sample gradients g_i
+    const padL = 55, padR = 25, topY = 26, midY = 172;
+    const barW = (W - padL - padR) / 6;
+    const zeroY = topY + 62;
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(W - padR, zeroY); ctx.stroke();
+
+    S1_SAMPLES.forEach((s, idx) => {
+        const cx = padL + idx * barW + barW / 2;
+        const hPx = s.g * 23; // negative goes down
+        ctx.fillStyle = idx < k ? '#2563eb' : '#059669';
+        if (hPx < 0) ctx.fillRect(cx - 22, zeroY, 44, -hPx);
+        else ctx.fillRect(cx - 22, zeroY - hPx, 44, hPx);
+        ctx.fillStyle = '#1e293b'; ctx.font = 'bold 11px JetBrains Mono'; ctx.textAlign = 'center';
+        ctx.fillText(`i=${s.i}`, cx, topY + 138);
+        ctx.fillText(`${s.g > 0 ? '+' : ''}${s.g.toFixed(1)}`, cx, hPx < 0 ? zeroY - hPx + 14 : zeroY - hPx - 7);
+    });
+
+    // Split line
+    const splitX = padL + k * barW;
+    ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 2.6; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(splitX, topY); ctx.lineTo(splitX, midY - 6); ctx.stroke();
+    ctx.setLineDash([]);
+    drawBadge(ctx, `切點 k=${k}`, splitX - 30, topY + 2, 'rgba(255,247,237,0.95)', '#c2410c', '#fdba74');
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText('上圖：各樣本一階梯度 gᵢ（藍=左葉、綠=右葉）', padL, 16);
+
+    // Bottom panel: Gain(k) curve
+    const bTop = 198, bBot = H - 30;
+    const maxG = Math.max(1.2, ...allGains.map(a => Math.abs(a.g) + 0.3));
+    const gy = g => bBot - ((g + 0.6) / (maxG + 0.8)) * (bBot - bTop);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, bTop); ctx.lineTo(padL, bBot); ctx.lineTo(W - padR, bBot); ctx.stroke();
+    // Gain = 0 threshold line
+    ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(padL, gy(0)); ctx.lineTo(W - padR, gy(0)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#e11d48'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'right';
+    ctx.fillText('Gain=0', padL - 5, gy(0) + 3);
+
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    allGains.forEach((pt, idx) => {
+        const px = padL + pt.k * barW;
+        const py = Math.max(bTop + 6, Math.min(bBot - 6, gy(pt.g)));
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    allGains.forEach(pt => {
+        const px = padL + pt.k * barW;
+        const py = Math.max(bTop + 6, Math.min(bBot - 6, gy(pt.g)));
+        const isSel = pt.k === k;
+        ctx.beginPath(); ctx.arc(px, py, isSel ? 7 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = isSel ? '#ea580c' : (pt.g > 0 ? '#059669' : '#e11d48');
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#0f3460'; ctx.font = isSel ? 'bold 11px JetBrains Mono' : '10px JetBrains Mono'; ctx.textAlign = 'center';
+        ctx.fillText(pt.g.toFixed(2), px, py - 11);
+        ctx.fillStyle = '#475569'; ctx.fillText(`k=${pt.k}`, px, bBot + 15);
+    });
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText('下圖：所有候選切點 (k=1..5) 之分裂增益 Gain 掃描', padL, bTop - 8);
+}
+
+// ==================== STEP 2: 步進動畫與早停收斂 ====================
+let s2Train = [], s2Val = [], s2Model = null, s2ValCurve = [], s2BestRound = 1, s2CurRound = 10, s2Timer = null;
+
+function s2InitDataset() {
+    const rng = mulberry32(123);
+    s2Train = []; s2Val = [];
+    for (let i = 0; i < 40; i++) {
+        const x = 82 + (116 * i) / 39;
+        s2Train.push({ x, y: trueEnergyCurve(x) + randNorm(rng) * 18 });
+    }
+    for (let i = 0; i < 30; i++) {
+        const x = 84 + (112 * i) / 29 + (rng() - 0.5) * 1.5;
+        s2Val.push({ x, y: trueEnergyCurve(x) + randNorm(rng) * 18 });
+    }
+}
+
+function s2Rebuild() {
+    const lr = Number(document.getElementById('s2Lr').value);
+    const depth = Number(document.getElementById('s2Depth').value);
+    document.getElementById('s2LrVal').textContent = lr.toFixed(2);
+    document.getElementById('s2DepthVal').textContent = String(depth);
+    s2Model = trainXgb1D(s2Train.map(p => p.x), s2Train.map(p => p.y), 45, lr, depth, 1.0, 0);
+    s2ValCurve = [];
+    let bestRmse = Infinity; s2BestRound = 1;
+    for (let t = 1; t <= 45; t++) {
+        let sse = 0;
+        for (const v of s2Val) {
+            const d = predictXgb1D(s2Model, v.x, t) - v.y;
+            sse += d * d;
+        }
+        const vr = Math.sqrt(sse / s2Val.length);
+        s2ValCurve.push(vr);
+        if (vr < bestRmse) { bestRmse = vr; s2BestRound = t; }
+    }
+    s2Draw();
+}
+
+function s2Jump(r) {
+    s2CurRound = Math.max(1, Math.min(45, r));
+    document.getElementById('s2Round').value = s2CurRound;
+    s2Draw();
+}
+function s2Step(delta) { s2Jump(s2CurRound + delta); }
+function s2Reset() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2PlayBtn').textContent = '⏯ 自動播放'; }
+    s2Jump(1);
+}
+function s2TogglePlay() {
+    if (s2Timer) {
+        clearInterval(s2Timer); s2Timer = null;
+        document.getElementById('s2PlayBtn').textContent = '⏯ 自動播放';
+    } else {
+        document.getElementById('s2PlayBtn').textContent = '⏸ 暫停播放';
+        s2Timer = setInterval(() => {
+            if (s2CurRound >= 45) s2Jump(1); else s2Jump(s2CurRound + 1);
+        }, 280);
+    }
+}
+
+function s2Draw() {
+    if (!s2Model) return;
+    const t = s2CurRound;
+    document.getElementById('s2RoundVal').textContent = `Round ${t} / 45`;
+    const trRmse = s2Model.history[t - 1].trainRmse;
+    const vaRmse = s2ValCurve[t - 1];
+
+    // Left Canvas: Fit
+    const c1 = document.getElementById('s2CanvasFit');
+    const ctx = c1.getContext('2d');
+    const W = c1.width, H = c1.height, pad = { l: 50, r: 16, t: 28, b: 32 };
+    const mx = x => pad.l + ((x - 78) / (204 - 78)) * (W - pad.l - pad.r);
+    const my = y => H - pad.b - ((y - 300) / (680 - 300)) * (H - pad.t - pad.b);
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let y = 350; y <= 650; y += 100) {
+        ctx.beginPath(); ctx.moveTo(pad.l, my(y)); ctx.lineTo(W - pad.r, my(y)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(String(y), pad.l - 6, my(y) + 3);
+    }
+    // True curve
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    for (let x = 80; x <= 200; x += 2) { if (x === 80) ctx.moveTo(mx(x), my(trueEnergyCurve(x))); else ctx.lineTo(mx(x), my(trueEnergyCurve(x))); }
+    ctx.stroke(); ctx.setLineDash([]);
+    // Train & Val points
+    for (const p of s2Train) { ctx.beginPath(); ctx.arc(mx(p.x), my(p.y), 3.3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(37,99,235,0.65)'; ctx.fill(); }
+    for (const p of s2Val) { ctx.beginPath(); ctx.arc(mx(p.x), my(p.y), 3.3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(234,88,12,0.75)'; ctx.fill(); }
+    // Model curve at round t
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    for (let x = 80; x <= 200; x += 1) {
+        const py = my(predictXgb1D(s2Model, x, t));
+        if (x === 80) ctx.moveTo(mx(x), py); else ctx.lineTo(mx(x), py);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText(`第 ${t} 輪累加模型擬合 (藍點=訓練、橘點=驗證)`, pad.l, 18);
+
+    // Right Canvas: Learning Curve
+    const c2 = document.getElementById('s2CanvasCurve');
+    const rtx = c2.getContext('2d');
+    const W2 = c2.width, H2 = c2.height;
+    const maxY = Math.max(80, s2Model.history[0].trainRmse * 1.08);
+    const lx = r => pad.l + ((r - 1) / 44) * (W2 - pad.l - pad.r);
+    const ly = v => H2 - pad.b - (v / maxY) * (H2 - pad.t - pad.b);
+    rtx.clearRect(0, 0, W2, H2);
+    rtx.strokeStyle = '#e2e8f0'; rtx.lineWidth = 1;
+    for (let v = 0; v <= maxY; v += Math.ceil(maxY / 4 / 10) * 10) {
+        rtx.beginPath(); rtx.moveTo(pad.l, ly(v)); rtx.lineTo(W2 - pad.r, ly(v)); rtx.stroke();
+        rtx.fillStyle = '#64748b'; rtx.font = '10px JetBrains Mono'; rtx.textAlign = 'right';
+        rtx.fillText(String(v), pad.l - 6, ly(v) + 3);
+    }
+    // Best iteration vertical line
+    rtx.strokeStyle = '#059669'; rtx.lineWidth = 1.6; rtx.setLineDash([5, 4]);
+    rtx.beginPath(); rtx.moveTo(lx(s2BestRound), pad.t); rtx.lineTo(lx(s2BestRound), H2 - pad.b); rtx.stroke(); rtx.setLineDash([]);
+    drawBadge(rtx, `Best Round = ${s2BestRound}`, Math.min(W2 - 135, lx(s2BestRound) + 5), pad.t + 6, 'rgba(236,253,245,0.95)', '#065f46', '#6ee7b7');
+
+    // Train curve
+    rtx.strokeStyle = '#2563eb'; rtx.lineWidth = 2.4; rtx.beginPath();
+    for (let i = 1; i <= 45; i++) { const px = lx(i), py = ly(s2Model.history[i - 1].trainRmse); if (i === 1) rtx.moveTo(px, py); else rtx.lineTo(px, py); }
+    rtx.stroke();
+    // Val curve
+    rtx.strokeStyle = '#ea580c'; rtx.lineWidth = 2.4; rtx.beginPath();
+    for (let i = 1; i <= 45; i++) { const px = lx(i), py = ly(s2ValCurve[i - 1]); if (i === 1) rtx.moveTo(px, py); else rtx.lineTo(px, py); }
+    rtx.stroke();
+    // Current marker
+    rtx.beginPath(); rtx.arc(lx(t), ly(trRmse), 5, 0, Math.PI * 2); rtx.fillStyle = '#2563eb'; rtx.fill();
+    rtx.beginPath(); rtx.arc(lx(t), ly(vaRmse), 5, 0, Math.PI * 2); rtx.fillStyle = '#ea580c'; rtx.fill();
+    rtx.fillStyle = '#0f3460'; rtx.font = 'bold 12px "Noto Sans TC"'; rtx.textAlign = 'left';
+    rtx.fillText('學習曲線：Train RMSE (藍) vs Validation RMSE (橘)', pad.l, 18);
+
+    const status = document.getElementById('s2Status');
+    const gap = vaRmse - trRmse;
+    if (t < s2BestRound) {
+        status.innerHTML = `<strong>📈 持續學習中 (Round ${t})：</strong>Train RMSE = <strong>${trRmse.toFixed(1)}</strong>、Val RMSE = <strong>${vaRmse.toFixed(1)}</strong>（最佳早停輪次為第 <strong>${s2BestRound}</strong> 輪，Val RMSE = ${s2ValCurve[s2BestRound - 1].toFixed(1)}）。`;
+    } else if (t === s2BestRound) {
+        status.innerHTML = `<strong>🏆 抵達最佳早停點 (Round ${t})！</strong>Validation RMSE 達最低值 <strong>${vaRmse.toFixed(1)} kWh</strong>，泛化能力最佳。`;
+    } else {
+        status.innerHTML = `<strong>⚠️ 已越過早停最佳點 (Round ${t} &gt; ${s2BestRound})：</strong>Train RMSE 持續降至 ${trRmse.toFixed(1)}，但 Val RMSE 反彈至 ${vaRmse.toFixed(1)}（落差 +${gap.toFixed(1)} kWh），正是 <code>early_stopping_rounds</code> 應截停之處！`;
+    }
+}
+
+// ==================== STEP 3: 正則化實驗室與實測 5/6 模型基準 ====================
+let s3BenchMode = 'reg';
+function s3Preset(type) {
+    if (type === 'under') { document.getElementById('s3Lr').value = 0.04; document.getElementById('s3Depth').value = 1; document.getElementById('s3Lam').value = 12; document.getElementById('s3Gam').value = 80; }
+    else if (type === 'opt') { document.getElementById('s3Lr').value = 0.12; document.getElementById('s3Depth').value = 3; document.getElementById('s3Lam').value = 2.0; document.getElementById('s3Gam').value = 10; }
+    else { document.getElementById('s3Lr').value = 0.50; document.getElementById('s3Depth').value = 6; document.getElementById('s3Lam').value = 0; document.getElementById('s3Gam').value = 0; }
+    s3Update();
+}
+
+function s3Update() {
+    const lr = Number(document.getElementById('s3Lr').value);
+    const depth = Number(document.getElementById('s3Depth').value);
+    const lam = Number(document.getElementById('s3Lam').value);
+    const gam = Number(document.getElementById('s3Gam').value);
+    document.getElementById('s3LrVal').textContent = lr.toFixed(2);
+    document.getElementById('s3DepthVal').textContent = String(depth);
+    document.getElementById('s3LamVal').textContent = lam.toFixed(1);
+    document.getElementById('s3GamVal').textContent = String(gam);
+
+    const model = trainXgb1D(s2Train.map(p => p.x), s2Train.map(p => p.y), 35, lr, depth, lam, gam);
+    const valRmses = [];
+    for (let t = 1; t <= 35; t++) {
+        let sse = 0;
+        for (const v of s2Val) { const d = predictXgb1D(model, v.x, t) - v.y; sse += d * d; }
+        valRmses.push(Math.sqrt(sse / s2Val.length));
+    }
+    const finalTr = model.history[34].trainRmse;
+    const finalVa = valRmses[34];
+    const minVa = Math.min(...valRmses);
+
+    const cv = document.getElementById('s3Canvas');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height, pad = { l: 48, r: 16, t: 26, b: 28 };
+    const maxY = Math.max(70, model.history[0].trainRmse * 1.05);
+    const lx = r => pad.l + ((r - 1) / 34) * (W - pad.l - pad.r);
+    const ly = v => H - pad.b - (v / maxY) * (H - pad.t - pad.b);
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let v = 0; v <= maxY; v += Math.ceil(maxY / 4 / 10) * 10) {
+        ctx.beginPath(); ctx.moveTo(pad.l, ly(v)); ctx.lineTo(W - pad.r, ly(v)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(String(v), pad.l - 6, ly(v) + 3);
+    }
+    ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.4; ctx.beginPath();
+    for (let i = 1; i <= 35; i++) { if (i === 1) ctx.moveTo(lx(i), ly(model.history[i - 1].trainRmse)); else ctx.lineTo(lx(i), ly(model.history[i - 1].trainRmse)); }
+    ctx.stroke();
+    ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4; ctx.beginPath();
+    for (let i = 1; i <= 35; i++) { if (i === 1) ctx.moveTo(lx(i), ly(valRmses[i - 1])); else ctx.lineTo(lx(i), ly(valRmses[i - 1])); }
+    ctx.stroke();
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText(`即時正則化學習曲線 (35 輪) — Train: ${finalTr.toFixed(1)} | Val: ${finalVa.toFixed(1)}`, pad.l, 16);
+
+    const diag = document.getElementById('s3Diag');
+    const gap = finalVa - finalTr;
+    if (finalVa > 30 && gap < 6) {
+        diag.className = 'rounded-xl p-3 text-xs leading-relaxed border bg-sky-50 border-sky-300 text-sky-900';
+        diag.innerHTML = `<strong>📉 診斷：欠擬合 (Underfitting)</strong> — 訓練與驗證誤差雙高 (Train ${finalTr.toFixed(1)}, Val ${finalVa.toFixed(1)})。學習率偏低或樹過淺 / γ 過嚴。`;
+    } else if (gap > 11 || finalVa > minVa + 3.5) {
+        diag.className = 'rounded-xl p-3 text-xs leading-relaxed border bg-rose-50 border-rose-300 text-rose-900';
+        diag.innerHTML = `<strong>⚠️ 診斷：過擬合 (Overfitting)</strong> — Train 壓至 ${finalTr.toFixed(1)}，但 Val 裂口達 +${gap.toFixed(1)} kWh！建議調降深度與 η、提高 λ 與 γ。`;
+    } else {
+        diag.className = 'rounded-xl p-3 text-xs leading-relaxed border bg-emerald-50 border-emerald-300 text-emerald-900';
+        diag.innerHTML = `<strong>✅ 診斷：良好正則化平衡</strong> — Val RMSE 穩在 <strong>${finalVa.toFixed(1)} kWh</strong> 且與 Train 貼合 (裂口 ${gap.toFixed(1)})。`;
+    }
+}
+
+function s3SwitchBench(mode) {
+    s3BenchMode = mode;
+    document.getElementById('s3BenchReg').className = mode === 'reg' ? 'flex-1 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white' : 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white';
+    document.getElementById('s3BenchCls').className = mode === 'cls' ? 'flex-1 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white' : 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white';
+    s3RenderBench();
+}
+
+function s3RenderBench() {
+    const tbl = document.getElementById('s3BenchTable');
+    const cv = document.getElementById('s3BenchCanvas');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    if (s3BenchMode === 'reg') {
+        const rows = REAL_DATA.reg.models;
+        tbl.innerHTML = `
+            <thead><tr class="bg-[#0F3460] text-white"><th class="p-2 text-left">回歸模型 (100K)</th><th class="p-2 text-right">時間</th><th class="p-2 text-right">RMSE</th><th class="p-2 text-right">R²</th><th class="p-2 text-right">vs LR</th></tr></thead>
+            <tbody>${rows.map(r => `<tr class="border-t border-slate-200 ${r.model.includes('XGBoost') ? 'bg-emerald-50 font-bold text-emerald-950' : ''}">
+                <td class="p-2">${r.model}</td><td class="p-2 text-right font-mono-code">${r.time.toFixed(2)}s</td>
+                <td class="p-2 text-right font-mono-code">${r.rmse.toFixed(2)}</td><td class="p-2 text-right font-mono-code">${r.r2.toFixed(4)}</td>
+                <td class="p-2 text-right font-mono-code">${r.imp_pct >= 0 ? '+' : ''}${r.imp_pct.toFixed(1)}%</td></tr>`).join('')}</tbody>`;
+        drawHBarChart(ctx, W, H, rows.map(r => r.model), rows.map(r => r.rmse), 'Test RMSE (kWh, 越低越優) — XGBoost 較 sklearn GBDT 快 28.8x', v => v.toFixed(2), '#059669', '#2563eb', true);
+    } else {
+        const rows = REAL_DATA.cls.models;
+        tbl.innerHTML = `
+            <thead><tr class="bg-[#0F3460] text-white"><th class="p-2 text-left">分類模型 (150K)</th><th class="p-2 text-right">時間</th><th class="p-2 text-right">Acc</th><th class="p-2 text-right">F1-M</th><th class="p-2 text-right">F1-W</th></tr></thead>
+            <tbody>${rows.map(r => `<tr class="border-t border-slate-200 ${r.model.includes('XGBoost') ? 'bg-emerald-50 font-bold text-emerald-950' : ''}">
+                <td class="p-2">${r.model}</td><td class="p-2 text-right font-mono-code">${r.time.toFixed(2)}s</td>
+                <td class="p-2 text-right font-mono-code">${r.acc.toFixed(4)}</td><td class="p-2 text-right font-mono-code">${r.f1_macro.toFixed(4)}</td>
+                <td class="p-2 text-right font-mono-code">${r.f1_weighted.toFixed(4)}</td></tr>`).join('')}</tbody>`;
+        drawHBarChart(ctx, W, H, rows.map(r => r.model), rows.map(r => r.f1_weighted), 'Test F1 (Weighted, 越高越優) — XGBoost GPU 較 GBDT 快 66.3x', v => v.toFixed(4), '#059669', '#2563eb', false);
+    }
+}
+
+function drawHBarChart(ctx, W, H, labels, values, title, fmt, hlColor, baseColor, lowerBetter) {
+    ctx.clearRect(0, 0, W, H);
+    const shortLabels = labels.map(l => l.length > 26 ? l.slice(0, 24) + '..' : l);
+    const maxLblLen = Math.max(...shortLabels.map(l => l.length));
+    const pad = { l: Math.min(205, Math.max(138, maxLblLen * 7.4 + 16)), r: 62, t: 28, b: 12 };
+    const maxV = Math.max(...values) * 1.12;
+    const minV = lowerBetter ? 0 : Math.min(...values) * 0.94;
+    const rowH = (H - pad.t - pad.b) / labels.length;
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 11.5px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText(title, 10, 16);
+    labels.forEach((lbl, i) => {
+        const y = pad.t + i * rowH + 3;
+        const bh = Math.max(12, rowH - 7);
+        const bw = Math.max(8, ((values[i] - minV) / (maxV - minV)) * (W - pad.l - pad.r));
+        ctx.fillStyle = lbl.includes('XGBoost') || i === 0 ? hlColor : baseColor;
+        ctx.beginPath(); ctx.roundRect(pad.l, y, bw, bh, 4); ctx.fill();
+        ctx.fillStyle = '#334155'; ctx.font = '10.5px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(shortLabels[i], pad.l - 8, y + bh / 2 + 3.5);
+        ctx.fillStyle = '#0f3460'; ctx.font = 'bold 10.5px JetBrains Mono'; ctx.textAlign = 'left';
+        ctx.fillText(fmt(values[i]), pad.l + bw + 6, y + bh / 2 + 3.5);
+    });
+}
+
+// ==================== STEP 4: 化工雙實戰案例模擬器 ====================
+function s4SwitchMode(mode) {
+    document.getElementById('s4PanelReg').classList.toggle('hidden', mode !== 'reg');
+    document.getElementById('s4PanelCls').classList.toggle('hidden', mode !== 'cls');
+    document.getElementById('s4TabReg').className = mode === 'reg' ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white' : 'px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white';
+    document.getElementById('s4TabCls').className = mode === 'cls' ? 'px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0F3460] text-white' : 'px-3.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-white';
+    if (mode === 'reg') s4RegUpdate(); else s4ClsUpdate();
+}
+
+function s4RegPreset(p) {
+    if (p === 'low') { s4SetReg(95, 15000, 2.2, 0.45, 50, 0.90, 0, 0, 4); }
+    else if (p === 'nominal') { s4SetReg(140, 50000, 3.5, 0.60, 60, 0.75, 0, 0, 1); }
+    else if (p === 'high') { s4SetReg(196, 95000, 5.2, 0.85, 78, 0.55, 2, 2, 2); }
+    else { s4SetReg(232, 80000, 4.8, 0.75, 72, 0.65, 1, 1, 2); }
+}
+function s4SetReg(f, h, p, c, t, l, eq, md, sn) {
+    document.getElementById('s4Flow').value = f;
+    document.getElementById('s4Hours').value = h;
+    document.getElementById('s4Press').value = p;
+    document.getElementById('s4Comp').value = c;
+    document.getElementById('s4Temp').value = t;
+    document.getElementById('s4Load').value = l;
+    document.getElementById('s4Equip').value = eq;
+    document.getElementById('s4Mode').value = md;
+    document.getElementById('s4Season').value = sn;
+    s4RegUpdate();
+}
+
+// Exact physical formula from Unit13_XGBoost_Regression.ipynb Cell 6 (with fixed nominal steam=1000, cw=30, amb=20, hum=60)
+function evalEnergyPhysics(flow, hours, press, comp, temp, load, eq, md, sn) {
+    const baseConst = 50 + 0.05 * 1000 + 0.3 * 30 + 0.5 * 20 + 0.1 * 60; // 125
+    return baseConst
+        + 0.8 * flow + 1.2 * temp + 15 * press + 80 * comp
+        + 0.01 * (temp * flow) + 5 * (press * comp)
+        - 0.02 * (temp * temp) + 0.00001 * (flow * flow * flow)
+        + (eq === 1 ? 20 : eq === 2 ? 40 : 0)
+        + (md === 1 ? 15 : md === 2 ? 30 : 0)
+        + (sn === 2 ? 10 : sn === 4 ? -5 : 0)
+        + 0.001 * hours - 50 * load;
+}
+
+function s4RegUpdate() {
+    const flow = Number(document.getElementById('s4Flow').value);
+    const hours = Number(document.getElementById('s4Hours').value);
+    const press = Number(document.getElementById('s4Press').value);
+    const comp = Number(document.getElementById('s4Comp').value);
+    const temp = Number(document.getElementById('s4Temp').value);
+    const load = Number(document.getElementById('s4Load').value);
+    const eq = Number(document.getElementById('s4Equip').value);
+    const md = Number(document.getElementById('s4Mode').value);
+    const sn = Number(document.getElementById('s4Season').value);
+
+    document.getElementById('s4FlowVal').textContent = `${flow} kg/h`;
+    document.getElementById('s4HoursVal').textContent = `${hours.toLocaleString()} h`;
+    document.getElementById('s4PressVal').textContent = `${press.toFixed(1)}`;
+    document.getElementById('s4CompVal').textContent = `${comp.toFixed(2)}`;
+    document.getElementById('s4TempVal').textContent = `${temp} °C`;
+    document.getElementById('s4LoadVal').textContent = `${load.toFixed(2)}`;
+
+    const isExtrap = (flow < 80 || flow > 200);
+    document.getElementById('s4ExtrapAlert').classList.toggle('hidden', !isExtrap);
+
+    // Tree model clamps out-of-domain flow to [80, 200] training boundary!
+    const clampedFlow = Math.max(80, Math.min(200, flow));
+    const trueKwh = evalEnergyPhysics(flow, hours, press, comp, temp, load, eq, md, sn);
+    const xgbPredKwh = evalEnergyPhysics(clampedFlow, hours, press, comp, temp, load, eq, md, sn);
+
+    document.getElementById('s4PredKwh').textContent = `${xgbPredKwh.toFixed(1)} kWh`;
+    document.getElementById('s4TrueKwh').textContent = `${trueKwh.toFixed(1)} kWh`;
+
+    const alarmEl = document.getElementById('s4AlarmStatus');
+    const deltaEl = document.getElementById('s4DeltaInfo');
+    if (isExtrap) {
+        alarmEl.textContent = '🚨 外推鎖死失效';
+        alarmEl.className = 'text-lg font-extrabold mt-1 text-rose-700';
+        deltaEl.textContent = `低估/偏差 ${(xgbPredKwh - trueKwh).toFixed(1)} kWh`;
+    } else if (xgbPredKwh > 600) {
+        alarmEl.textContent = '⚠️ 高能耗超標';
+        alarmEl.className = 'text-lg font-extrabold mt-1 text-amber-700';
+        deltaEl.textContent = `超出 600 kWh +${(xgbPredKwh - 600).toFixed(1)}`;
+    } else {
+        alarmEl.textContent = '✅ 正常安全操作';
+        alarmEl.className = 'text-lg font-extrabold mt-1 text-emerald-700';
+        deltaEl.textContent = `距警戒尚有 ${(600 - xgbPredKwh).toFixed(1)} kWh`;
+    }
+
+    // Single-sample TreeSHAP decomposition relative to nominal reference (flow=140, hours=50000, press=3.5, comp=0.6, temp=60, load=0.75, A, Mode1, Spring)
+    const refKwh = evalEnergyPhysics(140, 50000, 3.5, 0.60, 60, 0.75, 0, 0, 1);
+    const contribs = [
+        { name: 'Flow_Cubed + Flow', val: (0.8 * (clampedFlow - 140) + 0.00001 * (Math.pow(clampedFlow, 3) - Math.pow(140, 3)) + 0.01 * (temp * clampedFlow - 60 * 140)) },
+        { name: 'Operating_Hours', val: 0.001 * (hours - 50000) },
+        { name: 'Pressure + P×C', val: 15 * (press - 3.5) + 5 * (press * comp - 3.5 * 0.6) + 80 * (comp - 0.6) },
+        { name: 'Equip & Mode', val: (eq === 1 ? 20 : eq === 2 ? 40 : 0) + (md === 1 ? 15 : md === 2 ? 30 : 0) },
+        { name: 'Load_Factor', val: -50 * (load - 0.75) },
+        { name: 'Temp & Season', val: 1.2 * (temp - 60) - 0.02 * (temp * temp - 3600) + (sn === 2 ? 10 : sn === 4 ? -5 : 0) },
+    ];
+    drawShapWaterfall(document.getElementById('s4ShapCanvas'), contribs, refKwh, xgbPredKwh);
+
+    // Real Top 6 Gain Feature Importance from CSV
+    const fi = REAL_DATA.reg.fi_top10.slice(0, 6);
+    const fc = document.getElementById('s4RegFiCanvas');
+    drawHBarChart(fc.getContext('2d'), fc.width, fc.height, fi.map(d => d.feature), fi.map(d => d.importance),
+        'Notebook 實測 Top 6 Gain 特徵重要性（Flow_Cubed 獨佔 60.19%）', v => (v * 100).toFixed(2) + '%', '#ea580c', '#0f3460', true);
+}
+
+function drawShapWaterfall(cv, contribs, refVal, predVal) {
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const pad = { l: 145, r: 72, t: 28, b: 14 };
+    const maxAbs = Math.max(45, ...contribs.map(c => Math.abs(c.val))) * 1.15;
+    const midX = pad.l + (W - pad.l - pad.r) / 2;
+    const halfW = (W - pad.l - pad.r) / 2;
+    const rowH = (H - pad.t - pad.b) / contribs.length;
+
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 11.5px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText(`即時 TreeSHAP 歸因（額定基準 ${refVal.toFixed(1)} kWh → 預測 ${predVal.toFixed(1)} kWh）`, 10, 16);
+
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(midX, pad.t); ctx.lineTo(midX, H - pad.b); ctx.stroke();
+
+    contribs.forEach((c, i) => {
+        const y = pad.t + i * rowH + 4;
+        const bh = Math.max(14, rowH - 8);
+        const bw = (Math.abs(c.val) / maxAbs) * halfW;
+        ctx.fillStyle = c.val >= 0 ? '#e11d48' : '#059669';
+        if (c.val >= 0) ctx.fillRect(midX, y, bw, bh);
+        else ctx.fillRect(midX - bw, y, bw, bh);
+
+        ctx.fillStyle = '#334155'; ctx.font = '10.5px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(c.name, pad.l - 8, y + bh / 2 + 3.5);
+        ctx.fillStyle = c.val >= 0 ? '#be123c' : '#065f46'; ctx.font = 'bold 10.5px JetBrains Mono';
+        if (c.val >= 0) { ctx.textAlign = 'left'; ctx.fillText(`+${c.val.toFixed(1)}`, midX + bw + 5, y + bh / 2 + 3.5); }
+        else { ctx.textAlign = 'right'; ctx.fillText(`${c.val.toFixed(1)}`, midX - bw - 5, y + bh / 2 + 3.5); }
+    });
+}
+
+function s4ClsUpdate() {
+    const thr = Number(document.getElementById('s4Thr').value);
+    document.getElementById('s4ThrVal').textContent = thr.toFixed(2);
+    // Calibrated monotone Recall/Precision tradeoff curve anchored to Notebook Class 6 (default argmax ~0.48 -> Recall 10.5%, Precision 29.5%, PR-AUC 0.322)
+    const rec = Math.min(0.97, Math.max(0.06, 0.96 / (1 + Math.exp(8.2 * (thr - 0.25)))));
+    const pre = Math.min(0.45, Math.max(0.11, 0.34 - 0.20 * Math.pow(Math.max(0, 0.35 - thr) / 0.30, 1.4)));
+    document.getElementById('s4ClsRec').textContent = `${(rec * 100).toFixed(1)}%`;
+    document.getElementById('s4ClsPre').textContent = `${(pre * 100).toFixed(1)}%`;
+    const riskEl = document.getElementById('s4ClsRisk');
+    const noteEl = document.getElementById('s4ClsNote');
+    if (thr <= 0.15) {
+        riskEl.textContent = '🛡️ 極低漏報'; riskEl.className = 'text-sm font-extrabold mt-0.5 text-emerald-700';
+        noteEl.textContent = '低門檻可攔截 >75% 緊急停機樣本，但會將更多 Severe Fault 升級為急停警報（符合化工安全寧可誤報、不可漏報原則）。';
+    } else if (thr <= 0.30) {
+        riskEl.textContent = '⚖️ 平衡告警'; riskEl.className = 'text-sm font-extrabold mt-0.5 text-amber-700';
+        noteEl.textContent = '配合「Class 5 + Class 6 合併紅色聯鎖」（實測總攔截率 100%），在誤報率與緊急反應時間之間取得最佳平衡。';
+    } else {
+        riskEl.textContent = '🚨 漏報過高'; riskEl.className = 'text-sm font-extrabold mt-0.5 text-rose-700';
+        noteEl.textContent = '門檻過高會重現 Notebook 預設 argmax 現象（Recall 僅 10.5%），多數急停樣本被歸為 Class 5，不適合直接作為單一急停觸發條件。';
+    }
+
+    // 7-class report table
+    const tbl = document.getElementById('s4ClsTable');
+    tbl.innerHTML = `
+        <thead><tr class="bg-[#0F3460] text-white"><th class="p-1.5 text-left">類別 (佔比)</th><th class="p-1.5 text-right">Prec</th><th class="p-1.5 text-right">Rec</th><th class="p-1.5 text-right">F1</th><th class="p-1.5 text-right">PR-AUC</th></tr></thead>
+        <tbody>${REAL_DATA.cls.classes.map(c => `<tr class="border-t border-slate-200 ${c.name === 'Emergency Stop' ? 'bg-rose-50 font-bold text-rose-900' : ''}">
+            <td class="p-1.5">${c.zh} (${c.pct}%)</td><td class="p-1.5 text-right font-mono-code">${c.precision.toFixed(2)}</td>
+            <td class="p-1.5 text-right font-mono-code">${c.recall.toFixed(2)}</td><td class="p-1.5 text-right font-mono-code">${c.f1.toFixed(2)}</td>
+            <td class="p-1.5 text-right font-mono-code">${c.pr_auc.toFixed(3)}</td></tr>`).join('')}</tbody>`;
+
+    // Grouped bar chart: ROC-AUC vs PR-AUC
+    const cv = document.getElementById('s4RocPrCanvas');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const pad = { l: 42, r: 16, t: 32, b: 44 };
+    const cls = REAL_DATA.cls.classes;
+    const grpW = (W - pad.l - pad.r) / cls.length;
+    const cy = v => H - pad.b - v * (H - pad.t - pad.b);
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 11.5px "Noto Sans TC"'; ctx.textAlign = 'left';
+    ctx.fillText('7 類別實測 ROC-AUC (深藍) vs PR-AUC (安全橘) 劇烈反差對比', pad.l, 16);
+    for (let v = 0; v <= 1; v += 0.25) {
+        ctx.strokeStyle = '#e2e8f0'; ctx.beginPath(); ctx.moveTo(pad.l, cy(v)); ctx.lineTo(W - pad.r, cy(v)); ctx.stroke();
+        ctx.fillStyle = '#64748b'; ctx.font = '10px JetBrains Mono'; ctx.textAlign = 'right';
+        ctx.fillText(v.toFixed(2), pad.l - 5, cy(v) + 3);
+    }
+    cls.forEach((c, i) => {
+        const gx = pad.l + i * grpW + grpW * 0.16;
+        const bw = grpW * 0.30;
+        ctx.fillStyle = '#1e40af';
+        ctx.fillRect(gx, cy(c.roc_auc), bw, H - pad.b - cy(c.roc_auc));
+        ctx.fillStyle = c.name === 'Emergency Stop' ? '#e11d48' : '#ea580c';
+        ctx.fillRect(gx + bw + 3, cy(c.pr_auc), bw, H - pad.b - cy(c.pr_auc));
+        ctx.fillStyle = '#0f3460'; ctx.font = 'bold 9.5px JetBrains Mono'; ctx.textAlign = 'center';
+        ctx.fillText(c.pr_auc.toFixed(2), gx + bw * 1.5 + 3, cy(c.pr_auc) - 4);
+        ctx.fillStyle = '#334155'; ctx.font = '10px "Noto Sans TC"';
+        ctx.fillText(c.zh, gx + bw, H - pad.b + 15);
+        ctx.fillStyle = '#64748b'; ctx.font = '9px JetBrains Mono';
+        ctx.fillText(`${c.pct}%`, gx + bw, H - pad.b + 28);
+    });
+
+    // Real Top 7 Classification Feature Importance
+    const fi = REAL_DATA.cls.fi_top10.slice(0, 7);
+    const fc = document.getElementById('s4ClsFiCanvas');
+    drawHBarChart(fc.getContext('2d'), fc.width, fc.height, fi.map(d => d.feature), fi.map(d => d.importance),
+        'Notebook 實測 Top 7 Gain 特徵重要性（Noise_Level 20.48% 居冠）', v => (v * 100).toFixed(2) + '%', '#e11d48', '#0f3460', true);
+}
+
+// ==================== STEP 5: 隨堂互動測驗 (6 題) ====================
+const QUIZ_ITEMS = [
+    {
+        q: '1. XGBoost 相較傳統一階 GBDT 最核心的數學創新為何？',
+        opts: ['只使用葉節點樣本平均值而不計算梯度', '對目標函數進行二階泰勒展開（同時利用梯度 gᵢ 與 Hessian hᵢ）並內建正則化', '所有決策樹彼此獨立平行訓練，最後取平均', '強制將所有特徵做標準化後才能分裂節點'],
+        ans: 1,
+        exp: 'XGBoost 以二階泰勒展開同時利用一階梯度與二階曲率，直接導出最優葉權重解析解 w* = −G/(H+λ) 與分裂增益 Gain 公式。'
+    },
+    {
+        q: '2. 在分裂增益公式 Gain = ½[G_L²/(H_L+λ) + G_R²/(H_R+λ) − G_P²/(H_P+λ)] − γ 中，調高參數 γ (gamma) 會產生何種效果？',
+        opts: ['讓樹分裂得更深、更複雜', '提高分裂門檻，僅保留帶來顯著損失改善的分裂（剪枝防過擬合）', '加速學習率 η', '關閉缺失值自動路由'],
+        ans: 1,
+        exp: 'γ 是每新增一個葉節點的懲罰成本；只有當分裂淨收益大於 γ（即 Gain > 0）時才執行分裂，因此 γ 越大剪枝越保守。'
+    },
+    {
+        q: '3. 針對含 5% 感測器缺失值 (NaN) 的化工資料，何種前處理與建模流程最正確且無資料洩漏？',
+        opts: ['在 train_test_split 之前先對整份資料用中位數填補', 'XGBoost 直接接收含 NaN 原生特徵；基線模型於分割後僅對訓練集 fit 填補器', '將所有含 NaN 的樣本直接刪除', '將所有 NaN 一律替換成 0 再同時餵給所有模型'],
+        ans: 1,
+        exp: 'XGBoost 具備 Sparsity-Aware Split Finding 可自動學習 NaN 預設方向；若比對 sklearn 模型，填補器必於切分後僅對訓練集擬合，杜絕資料洩漏。'
+    },
+    {
+        q: '4. 在本單元 70：1 設備故障診斷實測中，為何 Emergency Stop 的 ROC-AUC 高達 0.990，但 PR-AUC 卻僅為 0.322？',
+        opts: ['程式碼計算 ROC 時出現錯誤', '因負樣本極多 (29,704 筆)，大量誤報仍使 FPR 極低而撐高 ROC-AUC；PR-AUC 才誠實反映正類純度', '因為 XGBoost 不支援多分類', '因為樣本數不夠大於 100 萬'],
+        ans: 1,
+        exp: '極度不平衡問題下 ROC 曲線對誤報極不敏感，容易過度樂觀；化工安全診斷務必同時檢視 PR-AUC、F1 (Macro) 與混淆矩陣。'
+    },
+    {
+        q: '5. 當化工廠進料流量超出訓練域上限（例如 > 200 kg/h），XGBoost 回歸模型會出現何種行為？',
+        opts: ['沿著三次方公式自動精準外推至更高能耗', '葉節點輸出在邊界外呈現水平常數鎖死，無法外推真實非線性增長', '自動報錯停止推論', '自動轉為線性回歸模型'],
+        ans: 1,
+        exp: '所有決策樹集成模型（包含 RF 與 XGBoost）均由軸對齊常數葉構成，超出訓練極值域後會落入最外側葉節點呈水平鎖死，絕不可用於超域外推。'
+    },
+    {
+        q: '6. 在本單元雙實戰（100K 回歸與 150K 分類）中，XGBoost 相較 sklearn GBDT 與 GPU 加速的實測結論為何？',
+        opts: ['XGBoost 較 sklearn GBDT 慢，但準確率較高', 'XGBoost 較 sklearn GBDT 快 28.8–66.3 倍且精度更高；100K–150K 規模下 GPU 較 CPU 加速約 1.6x', '任何小於 1,000 筆的資料都必須使用 GPU 才能加速', 'Random Forest 在回歸案中表現遠優於 XGBoost'],
+        ans: 1,
+        exp: '實測中 XGBoost GPU 分別較 sklearn GBDT 加速 28.8x（回歸）與 66.3x（分類），GPU 較 CPU 加速 1.59–1.65x（超過 500K 筆時 GPU 效益更顯著）。'
+    }
+];
+
+let quizAnswers = new Array(QUIZ_ITEMS.length).fill(null);
+
+function renderQuiz() {
+    const box = document.getElementById('quizContainer');
+    let score = 0;
+    box.innerHTML = QUIZ_ITEMS.map((item, qi) => {
+        const picked = quizAnswers[qi];
+        if (picked === item.ans) score++;
+        return `
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <div class="font-bold text-sm text-slate-900 mb-2.5">${item.q}</div>
+                <div class="grid grid-cols-1 gap-1.5">
+                    ${item.opts.map((opt, oi) => {
+                        let cls = 'bg-white hover:bg-sky-50 border-slate-200 text-slate-700';
+                        if (picked !== null) {
+                            if (oi === item.ans) cls = 'bg-emerald-50 border-emerald-400 text-emerald-900 font-bold';
+                            else if (oi === picked) cls = 'bg-rose-50 border-rose-400 text-rose-900 font-bold';
+                        }
+                        return `<button onclick="pickQuiz(${qi}, ${oi})" class="text-left text-xs px-3 py-2 rounded-lg border ${cls}">${String.fromCharCode(65 + oi)}. ${opt}</button>`;
+                    }).join('')}
+                </div>
+                ${picked !== null ? `<div class="mt-2.5 text-xs p-2.5 rounded-lg ${picked === item.ans ? 'bg-emerald-100/70 text-emerald-900' : 'bg-rose-100/70 text-rose-900'}">${picked === item.ans ? '✅ 答對！' : '❌ 再想想！'}${item.exp}</div>` : ''}
+            </div>
+        `;
+    }).join('');
+    document.getElementById('quizScore').textContent = String(score);
+}
+
+function pickQuiz(qi, oi) { quizAnswers[qi] = oi; renderQuiz(); }
+function resetQuiz() { quizAnswers = new Array(QUIZ_ITEMS.length).fill(null); renderQuiz(); }
+
+// ==================== 初始化 ====================
+window.addEventListener('DOMContentLoaded', () => {
+    s0InitData();
+    s2InitDataset();
+    s2Rebuild();
+    s0Update();
+    s1Update();
+    s3Update();
+    s3RenderBench();
+    s4RegUpdate();
+    s4ClsUpdate();
+    renderQuiz();
+    if (window.renderMathInElement) {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+});
+</script>
+</body>
+</html>

@@ -1,8 +1,7 @@
 # Unit14 超參數調整 | Hyperparameter Tuning
 
 **逢甲大學 化學工程學系**  
-**課程名稱**: AI在化工上之應用  
-**課程代碼**: CHE-AI-114  
+**課程名稱**: AI在化工上之應用 (ChemE 3590)  
 **授課教師**: 莊曜禎 助理教授
 
 ---
@@ -17,7 +16,9 @@
 6. [進階搜索技巧](#6-進階搜索技巧)
 7. [搜索空間設計](#7-搜索空間設計)
 8. [化工應用案例](#8-化工應用案例)
-9. [總結與最佳實踐](#9-總結與最佳實踐)
+9. [程式實作一：Grid Search 場景對照實驗（大樣本 vs 小樣本高噪聲）](#9-程式實作一grid-search-場景對照實驗大樣本-vs-小樣本高噪聲)
+10. [程式實作二：Optuna 貝氏最佳化蒸餾塔純度建模](#10-程式實作二optuna-貝氏最佳化蒸餾塔純度建模)
+11. [總結與最佳實踐](#11-總結與最佳實踐)
 
 ---
 
@@ -40,7 +41,7 @@
 
 | 超參數配置 | Test R² | 訓練時間 | 說明 |
 |----------|---------|---------|------|
-| 默認參數 | 0.78 | 2.3 秒 | `RandomForestRegressor()` |
+| 預設參數 | 0.78 | 2.3 秒 | `RandomForestRegressor()` |
 | 手動調整 | 0.83 | 5.1 秒 | 憑經驗設定 n_estimators=200 |
 | Grid Search | 0.87 | 45 秒 | 搜索 36 種組合 |
 | Bayesian Opt | 0.88 | 18 秒 | 智能搜索 50 次 |
@@ -93,10 +94,10 @@ Unit14 超參數調整
 
 | 比較維度 | 模型參數 (Parameters) | 超參數 (Hyperparameters) |
 |---------|---------------------|------------------------|
-| **定義** | 模型從數據中學習的變量 | 訓練前人為設定的配置 |
+| **定義** | 模型從數據中學習的變數 | 訓練前人為設定的配置 |
 | **學習方式** | 自動優化（梯度下降等） | 需要手動調整或搜索 |
 | **數量** | 通常很多（百萬級） | 通常較少（個位數到十幾個） |
-| **保存** | 保存在模型文件中 | 訓練腳本或配置文件 |
+| **保存** | 儲存在模型檔案中 | 訓練腳本或設定檔 |
 | **例子** | 線性回歸的係數 $w$ 和截距 $b$ | 學習率、正則化強度 $\alpha$ |
 
 ### 2.2 常見模型的超參數
@@ -148,7 +149,7 @@ model = SVR(
 )
 
 # 訓練後的模型參數
-# model.support_vectors_  → 📊 模型參數：支持向量
+# model.support_vectors_  → 📊 模型參數：支援向量
 # model.dual_coef_  → 📊 模型參數：對偶係數
 ```
 
@@ -201,7 +202,7 @@ model = SVR(
 |------|--------|------|
 | SVM | `kernel`, `gamma` | 核函數選擇與參數 |
 | XGBoost | `subsample`, `colsample_bytree` | 採樣比例 |
-| K-Means | `n_clusters` | 聚類數 |
+| K-Means | `n_clusters` | 分群數 |
 
 ### 2.4 化工案例：催化劑性能預測
 
@@ -212,7 +213,7 @@ model = SVR(
 **超參數與其影響**：
 
 ```python
-# 超參數組合 1: 默認
+# 超參數組合 1: 預設
 model_1 = RandomForestRegressor()
 # 結果: Train R²=0.99, Val R²=0.72 → 過擬合
 
@@ -559,13 +560,13 @@ param_grid_fine = {
 ```python
 import numpy as np
 
-# ❌ 線性刻度（不推薦）
-param_grid = {
-    'alpha': [0.001, 0.01, 0.1, 1, 10, 100]
+# ❌ 線性刻度（不推薦：大部分點擠在高值區，錯過小值區間）
+param_grid_linear = {
+    'alpha': np.linspace(0.001, 100, 6)  # [0.001, 20.001, 40.001, 60.001, 80.001, 100.0]
 }
 
-# ✅ 對數刻度（推薦）
-param_grid = {
+# ✅ 對數刻度（推薦：跨越每個數量級均勻覆蓋）
+param_grid_log = {
     'alpha': np.logspace(-3, 2, 6)  # [0.001, 0.01, 0.1, 1, 10, 100]
 }
 ```
@@ -616,14 +617,14 @@ print(results_df.loc[best_idx, ['params', 'mean_test_score', 'overfit_gap']])
 Random Search（隨機搜索）從超參數空間中**隨機抽樣**，而非窮舉所有組合。
 
 **核心概念**：
-1. 定義每個超參數的**分布**（而非離散值列表）
-2. 從分布中隨機抽樣 $N$ 次
+1. 定義每個超參數的**分佈**（而非離散值列表）
+2. 從分佈中隨機抽樣 $N$ 次
 3. 訓練並評估每個隨機組合
 4. 選擇性能最優的組合
 
 **數學表示**：
 
-給定超參數分布：
+給定超參數分佈：
 
 $$
 \theta_i \sim p_i(\theta_i)
@@ -637,7 +638,7 @@ $$
 
 **與 Grid Search 的關鍵區別**：
 - Grid Search: 離散化 + 窮舉
-- Random Search: 連續分布 + 隨機抽樣
+- Random Search: 連續分佈 + 隨機抽樣
 
 ### 4.2 為什麼 Random Search 更高效？
 
@@ -689,13 +690,13 @@ import numpy as np
 # 1. 定義模型
 model = RandomForestRegressor(random_state=42)
 
-# 2. 定義超參數分布
+# 2. 定義超參數分佈
 param_distributions = {
-    'n_estimators': randint(50, 500),           # 整數均勻分布 [50, 500)
+    'n_estimators': randint(50, 500),           # 整數均勻分佈 [50, 500)
     'max_depth': [5, 10, 15, 20, None],         # 離散選擇
-    'min_samples_split': randint(2, 20),        # 整數均勻分布 [2, 20)
-    'min_samples_leaf': randint(1, 10),         # 整數均勻分布 [1, 10)
-    'max_features': uniform(0.1, 0.9)           # 連續均勻分布 [0.1, 1.0)
+    'min_samples_split': randint(2, 20),        # 整數均勻分佈 [2, 20)
+    'min_samples_leaf': randint(1, 10),         # 整數均勻分佈 [1, 10)
+    'max_features': uniform(0.1, 0.9)           # 連續均勻分佈 [0.1, 1.0)
 }
 
 # 3. 設定 RandomizedSearchCV
@@ -729,41 +730,41 @@ Best parameters: {'max_depth': 15, 'max_features': 0.6234,
 Best CV score: 0.8612
 ```
 
-### 4.4 分布類型
+### 4.4 分佈類型
 
-#### 常用分布 (scipy.stats)
+#### 常用分佈 (scipy.stats)
 
 ```python
 from scipy.stats import randint, uniform, loguniform
 
 param_distributions = {
-    # 1. 整數均勻分布
+    # 1. 整數均勻分佈
     'n_estimators': randint(50, 500),          # [50, 499]
     
-    # 2. 連續均勻分布
+    # 2. 連續均勻分佈
     'max_features': uniform(0.1, 0.9),         # [0.1, 1.0)
     
-    # 3. 對數均勻分布
+    # 3. 對數均勻分佈
     'learning_rate': loguniform(1e-4, 1e-1),   # [0.0001, 0.1]
     
     # 4. 離散選擇
     'criterion': ['gini', 'entropy'],
     
-    # 5. 對數整數分布（自定義）
+    # 5. 對數整數分佈（自定義）
     'max_depth': [2**i for i in range(1, 8)]  # [2, 4, 8, 16, 32, 64, 128]
 }
 ```
 
-#### 對數分布的重要性
+#### 對數分佈的重要性
 
-對於學習率、正則化強度等跨度大的超參數，**必須使用對數分布**：
+對於學習率、正則化強度等跨度大的超參數，**必須使用對數分佈**：
 
 ```python
-# ❌ 錯誤：線性分布
+# ❌ 錯誤：線性分佈
 'alpha': uniform(0.0001, 100)
 # 90% 的採樣點集中在 [10, 100]，小值區域探索不足
 
-# ✅ 正確：對數分布
+# ✅ 正確：對數分佈
 'alpha': loguniform(1e-4, 1e2)
 # 均勻探索 [0.0001, 0.001, 0.01, 0.1, 1, 10, 100]
 ```
@@ -825,7 +826,7 @@ param_distributions = {
 
 **挑戰**：
 - XGBoost 有 10+ 個重要超參數
-- Grid Search 不現實（$5^{10} = 9,765,625$ 組合）
+- Grid Search 不現實（ $5^{10} = 9,765,625$ 組合）
 
 **Random Search 方案**：
 
@@ -833,7 +834,7 @@ param_distributions = {
 import xgboost as xgb
 from scipy.stats import uniform, randint, loguniform
 
-# 定義超參數分布
+# 定義超參數分佈
 param_distributions = {
     # 樹結構
     'n_estimators': randint(100, 1000),
@@ -1010,7 +1011,7 @@ $$
 | 場景 | 推薦度 | 原因 |
 |------|-------|------|
 | 超參數 ≥ 4 個 | ⭐⭐⭐⭐⭐ | 效率遠超 Grid Search |
-| 連續超參數為主 | ⭐⭐⭐⭐⭐ | 充分利用分布採樣 |
+| 連續超參數為主 | ⭐⭐⭐⭐⭐ | 充分利用分佈採樣 |
 | 計算預算有限 | ⭐⭐⭐⭐⭐ | 可控制 n_iter |
 | 不確定最優區域 | ⭐⭐⭐⭐ | 廣泛探索 |
 | 需要完整掃描 | ⭐⭐ | Grid Search 更適合 |
@@ -1019,7 +1020,7 @@ $$
 
 **Random Search 的核心優勢**：
 1. ✅ 高維空間下效率遠超 Grid Search
-2. ✅ 支持連續分布，不需離散化
+2. ✅ 支援連續分佈，不需離散化
 3. ✅ 可控制計算預算（`n_iter`）
 4. ✅ 更好地探索重要超參數
 
@@ -1051,7 +1052,7 @@ Bayesian Optimization（貝氏最佳化）是一種**智能搜索**方法，利�
 |------|---------|---------|---------|
 | Grid Search | 窮舉所有組合 | 無智能 | 低維 + 充足資源 |
 | Random Search | 隨機採樣 | 低智能 | 中維 + 有限資源 |
-| Bayesian Opt | 利用歷史信息 | 高智能 | 高維 + 昂貴評估 |
+| Bayesian Opt | 利用歷史資訊 | 高智能 | 高維 + 昂貴評估 |
 
 ### 5.2 數學框架
 
@@ -1073,7 +1074,7 @@ $$
 f(\boldsymbol{\theta}) \sim \mathcal{GP}(\mu(\boldsymbol{\theta}), k(\boldsymbol{\theta}, \boldsymbol{\theta}'))
 $$
 
-給定歷史觀測 $\mathcal{D} = \{(\boldsymbol{\theta}_i, f_i)\}_{i=1}^{t}$，可預測新點的均值和不確定度：
+給定歷史觀測 $\mathcal{D} = \{(\boldsymbol{\theta}_i, f_i)\}_{i=1}^{t}$ ，可預測新點的均值和不確定度：
 
 $$
 \mu_t(\boldsymbol{\theta}) = \mathbb{E}[f(\boldsymbol{\theta}) \mid \mathcal{D}]
@@ -1158,7 +1159,7 @@ def objective(trial):
     
     return scores.mean()
 
-# 2. 創建研究對象
+# 2. 創建研究物件
 study = optuna.create_study(
     direction='maximize',         # 最大化 R²
     sampler=optuna.samplers.TPESampler(seed=42),  # TPE 採樣器
@@ -1204,7 +1205,7 @@ fig.show()
 fig = vis.plot_param_importances(study)
 fig.show()
 
-# 3. 平行坐標圖
+# 3. 平行座標圖
 fig = vis.plot_parallel_coordinate(study)
 fig.show()
 
@@ -1219,7 +1220,7 @@ fig.show()
 
 #### 剪枝 (Pruning)
 
-提前終止不promising的trial，節省時間：
+提前終止無希望的試驗 (trial)，節省時間：
 
 ```python
 def objective_with_pruning(trial):
@@ -1230,23 +1231,23 @@ def objective_with_pruning(trial):
     
     model = RandomForestRegressor(**params, random_state=42)
     
-    # 逐個 fold 評估，允許剪枝
-    for fold in range(5):
-        train_idx, val_idx = kfold_splits[fold]
+    # 逐折評估並回報累積平均分數，允許剪枝
+    scores = []
+    for fold, (train_idx, val_idx) in enumerate(kfold_splits):
         X_tr, X_val = X_train[train_idx], X_train[val_idx]
         y_tr, y_val = y_train[train_idx], y_train[val_idx]
         
         model.fit(X_tr, y_tr)
-        score = model.score(X_val, y_val)
+        scores.append(model.score(X_val, y_val))
         
-        # 報告中間結果
-        trial.report(score, fold)
+        # 報告目前累積平均分數
+        trial.report(float(np.mean(scores)), fold)
         
-        # 如果表現不佳，提前終止
+        # 如果表現明顯落後於中位數，提前終止
         if trial.should_prune():
             raise optuna.TrialPruned()
     
-    return score
+    return float(np.mean(scores))
 
 study = optuna.create_study(
     direction='maximize',
@@ -1384,7 +1385,7 @@ def objective(trial):
     
     return predicted_conversion
 
-# 創建研究對象
+# 創建研究物件
 study = optuna.create_study(
     direction='maximize',
     sampler=optuna.samplers.TPESampler(
@@ -1520,14 +1521,14 @@ return np.mean(scores)  # 更穩定的估計
 # 大部分區域無意義
 
 # ✅ 合理範圍
-'learning_rate': trial.suggest_loguniform('learning_rate', 1e-4, 1e-1)
+'learning_rate': trial.suggest_float('learning_rate', 1e-4, 1e-1, log=True)
 ```
 
 ### 5.10 小結
 
 **Bayesian Optimization 的核心優勢**：
 1. ✅ 樣本效率極高（相比 Random Search 節省 50-70%）
-2. ✅ 利用歷史信息，智能選擇下一個試驗點
+2. ✅ 利用歷史資訊，智能選擇下一個試驗點
 3. ✅ 適合昂貴的評估（訓練時間長、實驗成本高）
 4. ✅ 提供豐富的診斷工具（重要性分析、收斂曲線）
 
@@ -1563,17 +1564,16 @@ return np.mean(scores)  # 更穩定的估計
 最終: 1 個候選者，用 100% 數據評估
 ```
 
-**計算效率**：
+**計算效率**（以「1 組超參數用 100% 數據完整評估 1 次」為 1 單位計算量）：
 
-傳統方法：64 個候選者 × 100% 數據 = **6400 單位**
-
-Halving 方法：
+- **傳統方法**： $64 \times 1.0 = 64.0$ 單位
+- **Halving 方法**（4 輪淘汰 + 最終 1 次完整評估）：
 
 $$
-64 \times 10\% + 32 \times 20\% + 16 \times 40\% + 8 \times 80\% = 25.6 \text{ 單位}
+64 \times 0.1 + 32 \times 0.2 + 16 \times 0.4 + 8 \times 0.8 + 1 \times 1.0 = 6.4 + 6.4 + 6.4 + 6.4 + 1.0 = 26.6 \text{ 單位}
 $$
 
-**加速比**：6400 / 25.6 ≈ **250 倍** ✅
+- **實質加速比**： $64.0 / 26.6 \approx 2.4\text{ 倍}$ （節省約 **58.4%** 計算量）；若改採更積極的 `factor=3` 與初始資源 $1/27$ （ $81 \to 27 \to 9 \to 3 \to 1$ ），總計算量僅需 $13.0$ 單位對比傳統 $81.0$ 單位，加速比可達 **6.2 倍**（節省 **84.0%** 計算量）✅
 
 #### Sklearn 實作
 
@@ -1641,7 +1641,7 @@ halving_random.fit(X_train, y_train)
 
 ### 6.2 早停 (Early Stopping)
 
-對於支持增量訓練的模型（如 XGBoost），可以提前終止無希望的試驗。
+對於支援增量訓練的模型（如 XGBoost），可以提前終止無希望的試驗。
 
 #### XGBoost 範例
 
@@ -1652,9 +1652,9 @@ def objective_with_early_stopping(trial):
     params = {
         'n_estimators': 1000,  # 設定大值
         'max_depth': trial.suggest_int('max_depth', 3, 10),
-        'learning_rate': trial.suggest_loguniform('learning_rate', 1e-3, 1e-1),
-        'subsample': trial.suggest_uniform('subsample', 0.5, 1.0),
-        'colsample_bytree': trial.suggest_uniform('colsample_bytree', 0.5, 1.0),
+        'learning_rate': trial.suggest_float('learning_rate', 1e-3, 1e-1, log=True),
+        'subsample': trial.suggest_float('subsample', 0.5, 1.0),
+        'colsample_bytree': trial.suggest_float('colsample_bytree', 0.5, 1.0),
         'early_stopping_rounds': 50  # 50 輪無改善則停止
     }
     
@@ -1729,7 +1729,7 @@ study.optimize(multi_fidelity_objective, n_trials=100)
 study = optuna.create_study(direction='maximize', study_name='rf_tuning')
 study.optimize(objective, n_trials=50)
 
-# 保存結果
+# 儲存結果
 import joblib
 joblib.dump(study, 'study_checkpoint.pkl')
 
@@ -1740,12 +1740,12 @@ study_loaded.optimize(objective, n_trials=50)  # 再優化 50 次
 print(f"Total trials: {len(study_loaded.trials)}")  # 100 次
 ```
 
-### 6.5 平行分佈式優化
+### 6.5 平行分散式優化
 
 ```python
 import optuna
 
-# 創建共享研究對象（使用資料庫）
+# 創建共享研究物件（使用資料庫）
 study = optuna.create_study(
     study_name='distributed_optimization',
     storage='sqlite:///optuna_study.db',  # 共享資料庫
@@ -1753,11 +1753,11 @@ study = optuna.create_study(
     load_if_exists=True  # 如果已存在則載入
 )
 
-# 在多台機器或多個進程上同時運行
+# 在多台機器或多個行程上同時運行
 study.optimize(objective, n_trials=100)
 ```
 
-**多進程範例**：
+**多行程範例**：
 
 ```python
 from multiprocessing import Pool
@@ -1770,7 +1770,7 @@ def run_optimization(worker_id):
     study.optimize(objective, n_trials=25)
 
 if __name__ == '__main__':
-    with Pool(4) as pool:  # 4 個工作進程
+    with Pool(4) as pool:  # 4 個工作行程
         pool.map(run_optimization, range(4))
 ```
 
@@ -1803,25 +1803,29 @@ param_distributions = {
     'Kd': uniform(0.001, 0.1)
 }
 
-# 初始用短時間模擬，逐步增加
+# 概念架構示範（實務中需為 CustomController 實作 sklearn BaseEstimator 介面，並透過 make_scorer 定義負標準差指標）
+from sklearn.metrics import make_scorer
+neg_std_scorer = make_scorer(lambda y_true, y_pred: -np.std(y_true - y_pred))
+
+# 初始用短時間模擬，逐步增加模擬時長
 halving_search = HalvingRandomSearchCV(
     CustomController(),
     param_distributions,
     resource='simulation_time',  # 逐步增加模擬時長
-    min_resources=10,            # 最小 10 秒
-    max_resources=300,           # 最大 5 分鐘
-    factor=3,
+    min_resources=10,            # 最小 10 秒（約 1/30 完整時長）
+    max_resources=300,           # 最大 5 分鐘（300 秒）
+    factor=3,                    # 每輪淘汰 2/3，保留前 1/3
     cv=3,
-    scoring='neg_std',           # 最小化標準差
+    scoring=neg_std_scorer,      # 最小化溫度波動標準差
     random_state=42
 )
 
 halving_search.fit(X_dummy, y_dummy)
 ```
 
-**效果**：
-- 傳統方法：100 個組合 × 5 分鐘 = **8.3 小時**
-- Halving Search：加速 **50 倍** → **10 分鐘**
+**效果**（以 81 個初始候選組合、`factor=3`、4 輪增量模擬估算）：
+- 傳統窮舉：81 個組合 × 5 分鐘 = **6.75 小時**（若 100 組為 8.3 小時）
+- Halving Search：每輪總模擬時長僅約 15–20 分鐘，合計約 **1.1 小時**（加速 **6 倍以上**，節省超過 **83%** 模擬成本）
 
 ---
 
@@ -1851,8 +1855,8 @@ halving_search.fit(X_dummy, y_dummy)
 
 | 超參數類型 | 搜索空間設計 | 範例 |
 |-----------|------------|------|
-| 連續型 | 使用分布（uniform, loguniform） | learning_rate, alpha |
-| 整數型 | 使用 randint 或整數分布 | n_estimators, max_depth |
+| 連續型 | 使用分佈（uniform, loguniform） | learning_rate, alpha |
+| 整數型 | 使用 randint 或整數分佈 | n_estimators, max_depth |
 | 類別型 | 列舉所有選項 | kernel, criterion |
 
 **Optuna 範例**：
@@ -1860,7 +1864,7 @@ halving_search.fit(X_dummy, y_dummy)
 ```python
 def objective(trial):
     # 連續型
-    learning_rate = trial.suggest_loguniform('learning_rate', 1e-4, 1e-1)
+    learning_rate = trial.suggest_float('learning_rate', 1e-4, 1e-1, log=True)
     
     # 整數型
     n_estimators = trial.suggest_int('n_estimators', 50, 500)
@@ -1895,7 +1899,7 @@ def objective(trial):
 
 ```python
 # Optuna
-'learning_rate': trial.suggest_loguniform('learning_rate', 1e-4, 1e-1)
+'learning_rate': trial.suggest_float('learning_rate', 1e-4, 1e-1, log=True)
 
 # Sklearn (Random Search)
 from scipy.stats import loguniform
@@ -1994,7 +1998,7 @@ param_dist_gb = {
 ```python
 def objective_with_constraints(trial):
     # 基於化學動力學，縮小學習率範圍
-    learning_rate = trial.suggest_loguniform('learning_rate', 1e-3, 1e-1)
+    learning_rate = trial.suggest_float('learning_rate', 1e-3, 1e-1, log=True)
     # （經驗：太小的學習率在此問題無效）
     
     # 已知樹深度超過 15 沒有幫助（反應機制不那麼複雜）
@@ -2031,7 +2035,7 @@ def objective_conditional(trial):
     
     elif model_type == 'xgb':
         n_estimators = trial.suggest_int('xgb_n_estimators', 50, 500)
-        learning_rate = trial.suggest_loguniform('xgb_learning_rate', 1e-3, 1e-1)
+        learning_rate = trial.suggest_float('xgb_learning_rate', 1e-3, 1e-1, log=True)
         model = xgb.XGBRegressor(
             n_estimators=n_estimators,
             learning_rate=learning_rate,
@@ -2039,8 +2043,8 @@ def objective_conditional(trial):
         )
     
     else:  # svm
-        C = trial.suggest_loguniform('svm_C', 1e-2, 1e2)
-        gamma = trial.suggest_loguniform('svm_gamma', 1e-4, 1)
+        C = trial.suggest_float('svm_C', 1e-2, 1e2, log=True)
+        gamma = trial.suggest_float('svm_gamma', 1e-4, 1, log=True)
         model = SVR(C=C, gamma=gamma)
     
     return cross_val_score(model, X_train, y_train, cv=5).mean()
@@ -2087,7 +2091,7 @@ def objective_conditional(trial):
 
 **背景**：
 - 目標：預測精餾塔第 15 層溫度
-- 輸入：進料流量、回流比、再沸器熱負荷等 12 個變量
+- 輸入：進料流量、回流比、再沸器熱負荷等 12 個變數
 - 數據：1200 筆歷史數據
 - 要求：MAE < 1°C，推理時間 < 100ms
 
@@ -2103,12 +2107,12 @@ def objective(trial):
     params = {
         'n_estimators': trial.suggest_int('n_estimators', 100, 500),
         'max_depth': trial.suggest_int('max_depth', 3, 8),  # 限制深度防過擬合
-        'learning_rate': trial.suggest_loguniform('learning_rate', 5e-3, 5e-1),
-        'subsample': trial.suggest_uniform('subsample', 0.6, 1.0),
-        'colsample_bytree': trial.suggest_uniform('colsample_bytree', 0.6, 1.0),
-        'reg_alpha': trial.suggest_loguniform('reg_alpha', 1e-3, 10),
-        'reg_lambda': trial.suggest_loguniform('reg_lambda', 1e-3, 10),
-        'gamma': trial.suggest_uniform('gamma', 0, 5)
+        'learning_rate': trial.suggest_float('learning_rate', 5e-3, 5e-1, log=True),
+        'subsample': trial.suggest_float('subsample', 0.6, 1.0),
+        'colsample_bytree': trial.suggest_float('colsample_bytree', 0.6, 1.0),
+        'reg_alpha': trial.suggest_float('reg_alpha', 1e-3, 10, log=True),
+        'reg_lambda': trial.suggest_float('reg_lambda', 1e-3, 10, log=True),
+        'gamma': trial.suggest_float('gamma', 0, 5)
     }
     
     model = xgb.XGBRegressor(
@@ -2153,7 +2157,8 @@ print(f"Test MAE: {test_mae:.3f} °C")
 import time
 start = time.time()
 _ = final_model.predict(X_test[:1000])
-inference_time = (time.time() - start) / 1000 * 1000  # ms per sample
+n_eval = len(X_test[:1000])
+inference_time = (time.time() - start) / n_eval * 1000  # ms per sample
 print(f"Inference time: {inference_time:.2f} ms")
 ```
 
@@ -2247,7 +2252,7 @@ print(f"Predicted Yield: {predicted_yield[0]:.1f}% ± {uncertainty[0]:.1f}%")
 - 目標：從 500 種催化劑配方中找出最優組合
 - 評估方法：高通量實驗（HTE）
 - 限制：只能測試 50 種配方
-- 優化目標：轉化率、選擇性、穩定性（多目標）
+- 最佳化目標：轉化率、選擇性、穩定性（多目標）
 
 **多目標 Bayesian Optimization**：
 
@@ -2306,9 +2311,142 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 
 ---
 
-## 9. 總結與最佳實踐
+## 9. 程式實作一：Grid Search 場景對照實驗（大樣本 vs 小樣本高噪聲）
 
-### 9.1 方法選擇指南
+超參數調整並非在每個建模任務上都能帶來戲劇性收益。為建立正確的工程決策觀，本單元設計了兩份互補的 Grid Search 實作 Notebook，分別在**大樣本反應器產率（ $N = 5000$ ）**與**小樣本高噪聲催化劑篩選（ $N = 500$ ）**兩個典型化工場景下進行系統性對照。
+
+### 9.1 實驗一：大樣本反應器產率建模（`Unit14_Hyperparameter_Tuning_GridSearch.ipynb`）
+
+- **數據與切分**：生成 $N = 5000$ 筆高複雜度模擬化學反應器操作數據（5 項特徵：`Temperature`, `Pressure`, `Catalyst_Loading`, `Residence_Time`, `Feed_Concentration`；目標產率均值 $51.84\%$ 、標準差 $16.12\%$ 、範圍 $1.62\text{--}96.52\%$ ），含非線性反應動力學項、三元交互作用、異質性雜訊與 $2\%$ 極端異常值。按 **70% / 15% / 15%** 切分為訓練集 3,502 筆、驗證集 748 筆與獨立測試集 750 筆。
+- **搜索空間設計**：涵蓋預設值鄰域共 $4 \times 3 \times 3 \times 3 = 108$ 種組合，配合 5-Fold 交叉驗證共執行 **540 次模型擬合**，總耗時 **62.75 秒**：
+  - `n_estimators`: `[100, 150, 200, 250]`
+  - `max_depth`: `[20, 30, None]`
+  - `min_samples_split`: `[2, 3, 5]`
+  - `min_samples_leaf`: `[1, 2, 3]`
+
+| 評估指標 | 基準模型 (預設參數) | Grid Search 最佳模型 (`n=250, depth=30, split=2, leaf=2`) | 變化量 ( $\Delta$ ) |
+|---------|:------------------:|:-------------------------------------------------------:|:-------------------:|
+| **5-Fold CV $R^2$** | — | **0.8731**（全網格範圍 `[0.8710, 0.8731]`） | 全距僅 `0.0021` |
+| **Train $R^2$** | 0.9824 | 0.9726 | -0.0098 |
+| **Validation $R^2$** | 0.8714 | **0.8722** | +0.0008 ( `+0.09%` ) |
+| **Test $R^2$ (無偏評估)** | **0.8785** | 0.8781 | -0.0004 |
+| **Validation MAE (%)** | 4.5066 | **4.4752** | -0.0314 |
+| **Test MAE / RMSE (%)** | 4.32 / 5.51 | 4.34 / 5.52 | $+0.01$ / $+0.01$ |
+| **過擬合差距 (Train − Val $R^2$ )** | 0.1110 | **0.1005** | -0.0105 ( `-9.5%` ) |
+
+![大樣本反應器 Grid Search 超參數性能熱力圖](outputs/P3_Unit14_Hyperparameter_Tuning_GridSearch/figs/01_hyperparameter_heatmaps.png)
+
+![大樣本反應器 Grid Search 最佳模型測試集殘差分析](outputs/P3_Unit14_Hyperparameter_Tuning_GridSearch/figs/02_residuals_analysis.png)
+
+**深度工程解讀**：
+1. **演算法等價性現象**：左圖中 `max_depth=30` 與 `max_depth=None` 在所有 `n_estimators` 下數值完全一致（`0.8720` 至 `0.8731`），因在 `min_samples_leaf=2` 下樹高本就不超過 30 層；右圖中當 `min_samples_leaf=2` 時，任何可分裂節點至少需 $2 \times 2 = 4$ 筆樣本，因此 `min_samples_split=2` 與 `3` 在數學上完全等價，使 Top 4 組合以 `0.873117` 並列第一。
+2. **大樣本下的投資報酬率 (ROI) 反思**：整張 108 組網格的 CV $R^2$ 跨度僅 `0.0021`，將樹數擴大 2.5 倍（100 → 250 棵）並耗費 `62.75` 秒，在獨立測試集上與預設參數幾乎打平（ $R^2$ `0.8781` vs `0.8785`，殘差標準差 `5.52%` 已緊貼理論不可約雜訊下限 `4.95%`）。這證明在大樣本與穩健 Bagging 模型下，**Grid Search 的核心價值在於驗證預設參數已接近極限，而非盲目堆砌計算資源**。
+
+### 9.2 實驗二：小樣本高噪聲催化劑篩選（`Unit14_Hyperparameter_Tuning_GridSearch_v2.ipynb`）
+
+- **數據與切分**：模擬昂貴的新型催化劑合成篩選實驗，僅有 $N = 500$ 筆數據（5 項特徵：`Catalyst_A`, `Catalyst_B`, `Support_Area`, `Temperature`, `Pressure`；目標產率均值 $77.74\%$ 、標準差 $9.52\%$ 、範圍 $41.74\text{--}100.00\%$ ，僅 $0.4\%$ 觸及 $100\%$ 上限），疊加高測量噪聲（ $\sigma = 6.0$ ）與 $3\%$ 異常值。採 **60% / 20% / 20%** 切分為訓練集 300 筆、驗證集 100 筆與測試集 100 筆。
+- **基準問題與正則化網格**：未經正則化的小樣本基準配置（`n_estimators=50, max_depth=None, min_samples_split=2, min_samples_leaf=1`）呈現嚴重過擬合（Train $R^2 = 0.9297$ vs Val $R^2 = 0.4708$ ，差距達 `0.4589`）。設計 $3 \times 4 \times 4 \times 4 = 192$ 組偏向正則化的網格（**960 次擬合**），因小樣本單次訓練極快，總耗時僅 **20.06 秒**。
+
+| 評估指標 | 基準模型 (未正則化) | Grid Search 最佳模型 (`n=100, depth=15, split=5, leaf=5`) | 改善幅度 |
+|---------|:------------------:|:-------------------------------------------------------:|:--------:|
+| **5-Fold CV $R^2$** | — | **0.4862**（全網格範圍 `[0.4118, 0.4862]`） | 網格落差 **`+18.1%`** |
+| **Train $R^2$** | 0.9297 | 0.7784 | `-0.1513`（有效抑制記憶雜訊） |
+| **Validation $R^2$** | 0.4708 | **0.5257** | **`+11.66%`** 相對提升 |
+| **Test $R^2$ (無偏評估)** | 0.4368 | **0.4432** | `+0.0064` |
+| **Validation MAE (%)** | 5.4801 | **5.2641** | **`-3.94%`** |
+| **Test MAE / RMSE (%)** | 5.12 / 6.32 | **5.05 / 6.29** | 雙雙改善（極端負殘差 `-19.3% → -16.7%`） |
+| **過擬合差距 (Train − Val $R^2$ )** | 0.4589 | **0.2527** | **`-44.9%`** 大幅削減 |
+
+![小樣本催化劑篩選 Grid Search 超參數性能熱力圖](outputs/P3_Unit14_Hyperparameter_Tuning_GridSearch_v2/figs/01_hyperparameter_heatmaps_v2.png)
+
+![小樣本催化劑篩選基準模型與最佳化模型測試集殘差對比](outputs/P3_Unit14_Hyperparameter_Tuning_GridSearch_v2/figs/02_residuals_comparison_v2.png)
+
+### 9.3 大樣本 vs 小樣本調參成效跨場景對照
+
+| 比較維度 | 實驗一：大樣本反應器 (v1) | 實驗二：小樣本高噪聲催化劑 (v2) | 化工調參決策啟示 |
+|---------|:-----------------------:|:-----------------------------:|-----------------|
+| **樣本規模 (總 / 訓練)** | 5,000 / 3,502 | 500 / 300 | 小樣本對正則化極度敏感 |
+| **網格組數 / 總耗時** | 108 組 (540 fits) / `62.8` s | 192 組 (960 fits) / `20.1` s | 小樣本網格窮舉速度極快 |
+| **CV $R^2$ 網格全距** | `0.0021`（極平坦） | **`0.0744`**（高敏感） | 熱力圖色差大代表調參收益高 |
+| **驗證集 $R^2$ 相對提升** | `+0.09%` | **`+11.66%`** | **超過 120 倍的改善倍率差異** |
+| **過擬合差距削減率** | `-9.5%` | **`-44.9%`** | 葉節點約束 `min_samples_leaf=5` 居首功 |
+| **過擬合與欠擬合邊界** | `leaf=2` 最優、`leaf=3` 略降 | `leaf=5` 最優、`leaf=15` 暴跌至 `0.4145` | 過強正則化會使模型滑入欠擬合 |
+
+---
+
+## 10. 程式實作二：Optuna 貝氏最佳化蒸餾塔純度建模
+
+當搜索空間擴張至 **7 個混合型超參數（離散整數 + 類別 + 連續浮點數）** 時，Grid Search 將遭遇嚴重的維度詛咒。本節完整同步 `Unit14_Hyperparameter_Tuning_Bayesian.ipynb` 的實作成果，展示 **Optuna (TPE Sampler)** 如何在僅執行 **100 次試驗** 的嚴格預算內，大幅超越傳統網格搜索效率並顯著抑制過擬合。
+
+### 10.1 蒸餾塔操作數據設計與邊界截斷品質診斷
+
+- **案例數據**：模擬 $N = 600$ 筆蒸餾塔操作實驗數據，包含 5 項核心操作變數（`Reflux_Ratio` $1.5\text{--}5.0$ 、`Top_Temperature` $60\text{--}90\ ^\circ\mathrm{C}$ 、`Bottom_Temperature` $100\text{--}140\ ^\circ\mathrm{C}$ 、`Feed_Flow` $50\text{--}150\text{ kg/h}$ 、`Feed_Composition` $0.3\text{--}0.7\text{ mol frac}$ ）與目標變數產品純度 `Purity`（均值 $85.54\%$ 、標準差 $7.32\%$ ），內含 8 種非線性物理與多重交互效應、常態雜訊 $\mathcal{N}(0, 4.2^2)$ 與 $2\%$ 異常值。採 **60% / 20% / 20%** 切分為訓練 360 / 驗證 120 / 測試 120 筆。
+- **物理邊界截斷診斷**：共有 **13 筆**（`2.17%`）觸及 $70.0\%$ 下限、**18 筆**（`3.00%`）觸及 $99.0\%$ 物理純度上限，總邊界截斷比例為 **`5.17%`**。此現象反映真實精餾塔高純度共沸／塔板極限與不合格料截斷，但後續判讀 Parity Plot 時須留意 $x = 70\%$ 與 $x = 99\%$ 處的垂直點列。
+
+![蒸餾塔產品純度與五項操作變數分佈品質檢視圖](outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/figs/data_distribution.png)
+
+### 10.2 7 維混合搜索空間、TPE 收斂歷程與 fANOVA 參數診斷
+
+目標函數使用 5-Fold 交叉驗證評估 7 個超參數：
+- **離散與類別參數（5 項，精細離散組合已達 $151 \times 18 \times 11 \times 7 \times 3 = 626{,}346$ 種）**：`n_estimators` $\in [100, 250]$ 、`max_depth` $\in [8, 25]$ 、`min_samples_split` $\in [5, 15]$ 、`min_samples_leaf` $\in [2, 8]$ 、`max_features` $\in \{\text{'sqrt'}, \text{'log2'}, \text{None}\}$ 。
+- **連續正則化參數（2 項）**：`min_impurity_decrease` $\in [0.0, 0.01]$ 、`max_samples` $\in [0.6, 1.0]$ （Bootstrap 子抽樣比例）。
+
+執行 `optuna.samplers.TPESampler(seed=42)` 共 **100 次試驗**，總耗時僅 **`48.58` 秒**（平均每次 5-Fold 試驗 `0.486` 秒），於 **Trial `#82`** 達到最高 5-Fold CV $R^2 = 0.5822$ ，最佳配置為：
+`n_estimators=183`, `max_depth=16`, `min_samples_split=6`, `min_samples_leaf=2`, `max_features=None`, `min_impurity_decrease=0.000023`, `max_samples=0.6473`。
+
+![Optuna 貝氏最佳化 100 次試驗收斂歷程圖](outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/figs/optuna_optimization_history.png)
+
+![Optuna fANOVA 超參數重要性排序圖](outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/figs/optuna_param_importances.png)
+
+| 重要性排名 | 超參數名稱 | fANOVA 重要性分數 (`seed=42`) | 變異貢獻比例 |
+|:---------:|-----------|:---------------------------:|:-----------:|
+| 1 | `min_samples_leaf` | **0.5244** | **52.4%** |
+| 2 | `max_samples` | **0.2062** | **20.6%** |
+| 3 | `max_features` | **0.1704** | **17.0%** |
+| 4 | `min_samples_split` | **0.0359** | **3.6%** |
+| 5 | `n_estimators` | **0.0299** | **3.0%** |
+| 6 | `max_depth` | **0.0220** | **2.2%** |
+| 7 | `min_impurity_decrease` | **0.0112** | **1.1%** |
+
+![前兩大關鍵數值超參數等高線圖：min_samples_leaf vs max_samples](outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/figs/optuna_contour.png)
+
+![7 維超參數與目標分數之平行座標圖](outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/figs/optuna_parallel_coordinate.png)
+
+**視覺化診斷關鍵洞見**：
+1. **極速收斂能力**：優化歷程圖顯示 TPE 在前 15 次試驗即由 `0.5596` 迅速爬升至 `0.5795`，隨後持續針對高潛力區域進行精細開發（Exploitation），並於 Trial `#82` 鎖定全域高峰 `0.5822`。
+2. **「少數關鍵參數主導」定律實證**：fANOVA 分析揭露前三大正則化與抽樣參數——`min_samples_leaf`（`52.4%`）、`max_samples`（`20.6%`）與 `max_features`（`17.0%`）——合計解釋超過 **90.1%** 的 CV 性能變異，而 `max_depth`（`2.2%`）與 `min_impurity_decrease`（`1.1%`）影響極微。這印證了第 4.2 節 Bergstra & Bengio 的高維低有效維度理論！
+3. **探索與利用 (Exploration vs. Exploitation) 的直觀證據**：在 `min_samples_leaf` vs `max_samples` 等高線圖中，超過八成的黑色採樣點自動密集匯聚於左下角深藍高分區（`min_samples_leaf` $\in [2, 4]$ 、`max_samples` $\in [0.60, 0.70]$ ），而在右上角低效區僅以稀疏點位探索確認即果斷放棄，大幅避免 Grid Search 的無效算力浪費；平行座標圖亦同步指向高分軌跡一致通過 `max_features=None`（因本案例僅 5 項物理特徵，分裂時考慮全特徵可精準捕捉多重交互效應）與 `max_samples` $\approx 0.65$ （適度 Bootstrap 子抽樣降低樹間相關性與方差）。
+
+### 10.3 性能改善、高維搜索加速比與測試集殘差驗證
+
+| 評估指標 | 基準模型 (預設參數) | Optuna 最佳化模型 (Trial `#82`) | 改善幅度 |
+|---------|:------------------:|:-----------------------------------------------------:|:--------:|
+| **Train $R^2$** | 0.9435 | 0.8454 | `-0.0981` |
+| **Validation $R^2$** | 0.6388 | **0.6467** | **`+1.24%`** |
+| **Test $R^2$ (獨立無偏)** | 0.6000 | **0.6080** | **`+1.33%`** |
+| **Validation MAE / RMSE (%)** | 3.90 / 4.95 | **3.89 / 4.90** | 同步改善 |
+| **Test MAE / RMSE (%)** | 3.53 / 4.30 | **3.47 / 4.26** | MAE `-1.60%` / RMSE `-1.00%` |
+| **過擬合差距 (Train − Val $R^2$ )** | 0.3047 | **0.1987** | **`-34.79%`** 顯著收斂 |
+
+**高維搜索效率量化對照**：若僅對前 5 項離散參數採中等粒度網格（ $8 \times 8 \times 6 \times 7 \times 3 = 8,064$ 種組合、5-Fold 共 `40,320` 次擬合，且**尚未包含** 2 項連續正則化參數），依本機實測平均單次 5-Fold 耗時 `0.486` 秒換算，Grid Search 需耗時 **`65.3` 分鐘（約 `1.09` 小時）**；Optuna 僅以 **`100` 次試驗（僅佔離散網格 `1.24%`）** 與 **`48.58` 秒**即完成 7 維連續混合空間最佳化，實現 **`80.6×` 速度倍率**並節省 **`98.76%`** 計算時間！
+
+![蒸餾塔純度 Optuna 最佳化模型獨立測試集預測與殘差診斷圖](outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/figs/residual_analysis.png)
+
+- **測試集殘差檢驗**：殘差均值 `+0.148%` 緊貼零線無系統性偏移；殘差標準差 **`4.27%`** 幾乎完全等於本數據集生成時所注入之系統不可約隨機雜訊（ $\sigma = 4.2\%$ ），證實 Optuna 調整後之模型已充分捕捉 8 項非線性蒸餾物理機制並達到泛化極限；左圖於 `Actual Purity = 70%` 與 `99%` 處可見預期之邊界點垂直聚集現象。
+
+### 10.4 三份超參數調整實作 Notebook 成果與產物總覽
+
+| 實作 Notebook | 化工場景與規模 | 調參方法與預算 | 核心實測戰績 | 輸出目錄 (`outputs/`) |
+|--------------|---------------|---------------|-------------|----------------------|
+| `Unit14_Hyperparameter_Tuning_GridSearch.ipynb` | 大樣本反應器產率（ $N = 5000$ ） | GridSearchCV（108 組 / `62.8` s） | Val $R^2$ `0.8714 → 0.8722`（`+0.09%`），Test $R^2 = 0.8781$ ；驗證預設值已近極限 | `P3_Unit14_Hyperparameter_Tuning_GridSearch/`（2 圖 + CSV + `.pkl` + JSON） |
+| `Unit14_Hyperparameter_Tuning_GridSearch_v2.ipynb` | 小樣本高噪聲催化劑（ $N = 500$ ） | GridSearchCV（192 組 / `20.1` s） | Val $R^2$ `0.4708 → 0.5257`（**`+11.66%`**），過擬合差距 **`-44.9%`** | `P3_Unit14_Hyperparameter_Tuning_GridSearch_v2/`（2 圖 + CSV + `.pkl` + JSON） |
+| `Unit14_Hyperparameter_Tuning_Bayesian.ipynb` | 蒸餾塔純度預測（ $N = 600$ ，7 維空間） | Optuna TPE（100 trials / `48.6` s） | 過擬合差距 **`-34.8%`**，Test $R^2$ `0.6000 → 0.6080` ，較 Grid 快 **`80.6×`** | `P3_Unit14_Hyperparameter_Tuning_Bayesian/`（6 圖 + CSV + `.pkl` + JSON） |
+
+---
+
+## 11. 總結與最佳實踐
+
+### 11.1 方法選擇指南
 
 ```
 開始
@@ -2333,7 +2471,7 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
       └─ Yes → Bayesian Optimization with GP
 ```
 
-### 9.2 最佳實踐清單
+### 11.2 最佳實踐清單
 
 #### ✅ 搜索空間設計
 
@@ -2358,7 +2496,7 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 
 #### ✅ 結果分析
 
-- [ ] 可視化搜索過程（收斂曲線、參數重要性）
+- [ ] 視覺化搜索過程（收斂曲線、參數重要性）
 - [ ] 分析最優解的穩定性（多次運行）
 - [ ] 檢查是否觸及搜索邊界（需擴大範圍）
 - [ ] 記錄所有嘗試（便於後續分析）
@@ -2370,7 +2508,7 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 - [ ] 模型大小限制（嵌入式系統）
 - [ ] 多目標優化（產率、能耗、安全）
 
-### 9.3 常見錯誤
+### 11.3 常見錯誤
 
 | 錯誤 | 後果 | 正確做法 |
 |------|------|---------|
@@ -2378,9 +2516,9 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 | 忽略隨機性 | 結果不穩定 | 多次運行取平均 |
 | 過度調參 | 過擬合驗證集 | 保留測試集最終評估 |
 | 搜索空間過大 | 浪費資源 | 利用先驗知識縮小 |
-| 只看單一指標 | 忽略其他重要因素 | 多目標平衡 |
+| 僅看單一指標 | 忽略其他重要因素 | 多目標平衡 |
 
-### 9.4 工具對比
+### 11.4 工具對比
 
 | 工具 | 優點 | 缺點 | 推薦場景 |
 |------|------|------|---------|
@@ -2388,9 +2526,9 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 | RandomizedSearchCV | 高效、靈活 | 無智能 | 4-6 個超參數 |
 | Optuna | 智能、視覺化豐富 | 需額外安裝 | 複雜優化 |
 | Hyperopt | 成熟、文獻多 | 語法複雜 | 學術研究 |
-| Ray Tune | 分佈式、可擴展 | 學習曲線陡 | 大規模訓練 |
+| Ray Tune | 分散式、可擴展 | 學習曲線陡 | 大規模訓練 |
 
-### 9.5 進階學習資源
+### 11.5 進階學習資源
 
 #### 📚 推薦論文
 
@@ -2403,7 +2541,7 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 3. **Li et al. (2017)**: "Hyperband: A Novel Bandit-Based Approach to Hyperparameter Optimization"
    - Halving Search 的理論基礎
 
-#### 🔗 工具文檔
+#### 🔗 工具文件
 
 - Optuna: https://optuna.org/
 - Hyperopt: http://hyperopt.github.io/hyperopt/
@@ -2415,7 +2553,7 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 2. **進階**：學習 Optuna，理解 Bayesian Optimization 原理
 3. **專家**：實作自定義獲取函數，多保真度優化
 
-### 9.6 課後練習
+### 11.6 課後練習
 
 #### 練習 1：比較三種方法
 
@@ -2455,7 +2593,7 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 
 2. **三大搜索方法**：
    - Grid Search: 窮舉，適合低維
-   - Random Search: 隨機，適合中維
+   - Random Search: 隨機抽樣，適用於中維空間
    - Bayesian Optimization: 智能，適合高維/昂貴評估
 
 3. **搜索空間設計**：
@@ -2474,5 +2612,30 @@ for i, trial in enumerate(study.best_trials[:5]):  # 顯示前 5 個
 
 ---
 
-**下一單元預告**：Unit15 將整合所有學過的技術，進行完整的化工案例實戰！
+### 配套檔案與實作輸出總覽
+
+| 檔案類型 | 檔案名稱 | 核心涵蓋內容與產物路徑 |
+|---------|---------|----------------------|
+| **教學講義** | `Unit14_Hyperparameter_Tuning.md` | 超參數理論、Grid / Random / Bayesian (Optuna) / Halving、空間設計與三份實作完整解讀 |
+| **實作 Notebook 1** | `Unit14_Hyperparameter_Tuning_GridSearch.ipynb` | 大樣本反應器 Grid Search（108 組）、熱力圖與 ROI 評估（輸出：`outputs/P3_Unit14_Hyperparameter_Tuning_GridSearch/`） |
+| **實作 Notebook 2** | `Unit14_Hyperparameter_Tuning_GridSearch_v2.ipynb` | 小樣本高噪聲催化劑篩選 Grid Search（192 組）與過擬合控制（輸出：`outputs/P3_Unit14_Hyperparameter_Tuning_GridSearch_v2/`） |
+| **實作 Notebook 3** | `Unit14_Hyperparameter_Tuning_Bayesian.ipynb` | Optuna TPE 7 維混合空間蒸餾塔純度建模與 fANOVA 診斷（輸出：`outputs/P3_Unit14_Hyperparameter_Tuning_Bayesian/`） |
+| **藍圖詳解投影片** | `Unit14_Hyperparameter_Tuning_detail.pdf` | 16:9 工業藍圖風格完整理論與三實作圖文詳解簡報 |
+| **互動式學習網頁** | `Tutorial_HTML/Hyperparameter_Tuning_Tutorial.html` | 6 步驟瀏覽器端超參數搜索、TPE 演繹與三實作同步互動模擬器 |
+
+---
+
+**課程資訊**
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
+- 課程單元：Unit14 超參數調整 (Hyperparameter Tuning)
+- 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
+- 授課教師：莊曜禎 助理教授
+- 更新日期：2026-11-26
+
+**課程授權 [CC BY-NC-SA 4.0]**
+ - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。
+
+---
+
+**下一單元**：Part 4 深度學習 - Unit15 DNN(MLP) 模型
 

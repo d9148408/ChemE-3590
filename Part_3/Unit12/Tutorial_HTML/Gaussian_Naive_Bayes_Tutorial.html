@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：高斯樸素貝氏分類器 (Gaussian Naive Bayes) 原理與化工實戰 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; }
+        input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #cbd5e1; border-radius: 999px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #0f3460; cursor: pointer; margin-top: -6px; border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3); transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); background: #2563eb; }
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important; box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38); border-color: transparent !important;
+        }
+        .step-tab-active .tab-num { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+        .canvas-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05); }
+        .preset-btn-active { background: #0f3460 !important; color: #ffffff !important; border-color: #0f3460 !important; }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-3 md:px-8">
+<div class="max-w-7xl mx-auto">
+
+    <!-- ==================== 頂部課程標題橫幅 ==================== -->
+    <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                    <span>ChemE 3590 · AI 在化工上之應用</span>
+                    <span>｜</span>
+                    <span>Unit 12 互動式原理實驗室</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                    🔔 高斯樸素貝氏分類器 (Gaussian Naive Bayes) 逐步互動教學
+                </h1>
+                <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                    高斯樸素貝氏分類器（GNB）以<strong>貝氏機率視角</strong>建立各類別的高斯分佈模型，僅需單次掃描資料即可在<strong>亞毫秒內（0.87 ms）</strong>完成訓練並支援 <code>partial_fit()</code> 增量學習！透過以下 <strong>6 個循序漸進互動實驗</strong>，親手點擊畫布觀察二次曲面邊界、一步步驗算貝氏公式、觀看串流收斂動畫、拉動閾值將準確率由 <strong>83.00% 推升至 90.00%</strong>，最後實測<strong>同步 Notebook 參數的 5 維化工反應模擬器</strong>！
+                </p>
+            </div>
+            <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[475px] shrink-0 backdrop-blur-sm">
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">💡 本單元 GNB 關鍵實證表現對照</div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="bg-amber-950/60 p-2.5 rounded-lg border border-amber-400/50">
+                        <div class="font-bold text-amber-300 mb-1">🛡️ 預設 τ=0.50</div>
+                        <p class="text-amber-100/90 leading-snug">Acc <strong>83.00%</strong>，Precision <strong>97.8%</strong>（僅 1 FP），Recall 47.4%。</p>
+                    </div>
+                    <div class="bg-emerald-950/65 p-2.5 rounded-lg border border-emerald-400/60">
+                        <div class="font-bold text-emerald-300 mb-1">🎯 閾值 τ=0.35</div>
+                        <p class="text-emerald-100/95 leading-snug">零成本躍升 Acc <strong>90.00%</strong>、F1 <strong>0.844</strong>，AUC <strong>0.9566</strong>！</p>
+                    </div>
+                    <div class="bg-sky-950/65 p-2.5 rounded-lg border border-sky-400/55">
+                        <div class="font-bold text-sky-300 mb-1">⚡ 極速串流</div>
+                        <p class="text-sky-100/95 leading-snug">訓練 <strong>0.87 ms</strong>（快 GB 316&times;），<code>partial_fit</code> 0 誤差收斂！</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 6 階段互動導覽列 ==================== -->
+    <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+        <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                    <div><div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div><div class="text-xs md:text-sm font-bold leading-tight">高斯等高線邊界</div></div>
+                </button>
+                <button onclick="switchStage(1)" id="tabBtn1" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 1 · 數學推演</div><div class="text-xs md:text-sm font-bold leading-tight">貝氏機率拆解</div></div>
+                </button>
+                <button onclick="switchStage(2)" id="tabBtn2" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 2 · 線上機制</div><div class="text-xs md:text-sm font-bold leading-tight">增量學習收斂</div></div>
+                </button>
+                <button onclick="switchStage(3)" id="tabBtn3" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 3 · 優化實驗</div><div class="text-xs md:text-sm font-bold leading-tight">閾值與校準曲線</div></div>
+                </button>
+                <button onclick="switchStage(4)" id="tabBtn4" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 4 · 化工實戰</div><div class="text-xs md:text-sm font-bold leading-tight">5 維反應模擬器</div></div>
+                </button>
+                <button onclick="switchStage(5)" id="tabBtn5" class="bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念檢測</div><div class="text-xs md:text-sm font-bold leading-tight">隨堂測驗與守則</div></div>
+                </button>
+            </div>
+            <button onclick="toggleAllStages()" id="toggleAllBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shrink-0 transition">
+                📖 展開全部單元
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== STAGE 0: 直覺入門 ==================== -->
+    <section id="stage0" class="stage-section mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-1 rounded-full">Step 0 · 直覺入門</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">2D 高斯等高線與二次曲面決策邊界實驗</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">調整類別先驗、平滑項或切換「等變異數／異變異數」模式，並<strong>直接點擊左側畫布新增實驗點</strong>，即時觀察 GNB 如何在溫壓平面畫出封閉橢圓或線性邊界！</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="setS0AddMode(1)" id="s0ModeSucc" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm">＋ 點擊新增 Success (綠)</button>
+                    <button onclick="setS0AddMode(0)" id="s0ModeFail" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">＋ 點擊新增 Failed (紅)</button>
+                    <button onclick="resetStage0()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">↺ 重設樣本</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-8">
+                    <div class="relative bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage0" width="760" height="460" class="w-full h-auto rounded-lg cursor-crosshair block"></canvas>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 mt-2 px-1">
+                        <span>💡 提示：在低溫或高溫區多點幾個綠色 Success 點，觀察成功類別標準差 $\sigma_T$ 變寬後，橢圓決策邊界如何隨之膨脹！</span>
+                        <span id="s0PtCount" class="font-mono-code font-semibold text-slate-700">樣本數：90</span>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-4 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-4">
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>手動成功先驗 $P(\mathrm{Success})$</span>
+                                <span id="s0PriorVal" class="font-mono-code text-sky-700">自動 (經驗)</span>
+                            </div>
+                            <input type="range" id="s0Prior" min="0.10" max="0.85" step="0.05" value="0.32" oninput="onS0PriorSlide()">
+                            <div class="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                                <span>0.10 (極嚴格)</span>
+                                <label class="inline-flex items-center gap-1 cursor-pointer font-semibold text-slate-700">
+                                    <input type="checkbox" id="s0AutoPrior" checked onchange="renderStage0()"> 自動依樣本估計
+                                </label>
+                                <span>0.85 (寬鬆)</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>變異數平滑 $\log_{10}(\mathrm{var\_smoothing})$</span>
+                                <span id="s0SmoothVal" class="font-mono-code text-orange-700">1e-9</span>
+                            </div>
+                            <input type="range" id="s0Smooth" class="slider-orange" min="-9" max="0" step="0.5" value="-9" oninput="renderStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>1e-9 (標準)</span><span>1e-3</span><span>1.0 (過度平滑)</span></div>
+                        </div>
+
+                        <div class="space-y-2 pt-1 border-t border-slate-200 text-xs font-semibold text-slate-700">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="s0EqualVar" onchange="renderStage0()">
+                                強制兩類共變異數相等（退化為<strong>線性邊界</strong> LDA）
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="s0ShowEllipses" checked onchange="renderStage0()">
+                                顯示 1$\sigma$ 與 2$\sigma$ 高斯等機率橢圓
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">2D 平面準確率</div>
+                            <div id="s0KpiAcc" class="text-2xl font-extrabold text-[#0F3460] font-mono-code mt-0.5">--</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">溫度變異數比 (0/1)</div>
+                            <div id="s0KpiRatio" class="text-2xl font-extrabold text-emerald-700 font-mono-code mt-0.5">--</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center col-span-2">
+                            <div class="text-[11px] font-bold text-slate-500">目前決策邊界幾何類型</div>
+                            <div id="s0KpiGeo" class="text-sm font-extrabold text-sky-800 mt-0.5">--</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5 text-xs text-slate-700 leading-relaxed">
+                        <strong class="text-[#0F3460]">🧪 實驗觀察：</strong>在預設異變異數模式下，因失敗批次遍佈低溫與高溫兩側（$\sigma_T$ 極大），而成功批次集中在黃金溫區，GNB 自動畫出<strong>封閉橢圓決策邊界</strong>；勾選「等變異數」後二次項抵銷，邊界瞬間拉直！
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 1: 數學推演 ==================== -->
+    <section id="stage1" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="pb-4 mb-5 border-b border-slate-200">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-full">Step 1 · 核心數學直覺</span>
+                <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">貝氏定理與一維高斯似然度逐步驗算板</h2>
+                <p class="text-sm text-slate-600 mt-0.5">使用本案實測的<strong>溫度參數</strong>（Failed: $342.4 \pm 67.6^\circ\text{C}$ vs Success: $364.3 \pm 26.9^\circ\text{C}$ ），拉動觀測溫度 $T$ 與先驗機率，親眼看懂窄峰高斯如何在黃金區間擊敗高先驗！</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage1" width="680" height="440" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>觀測反應溫度 $T$</span>
+                                <span id="s1TempVal" class="font-mono-code text-orange-700">365.0 °C</span>
+                            </div>
+                            <input type="range" id="s1Temp" class="slider-orange" min="250" max="450" step="1" value="365" oninput="renderStage1()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>250°C (過冷)</span><span>364°C (峰值)</span><span>450°C (過熱)</span></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>成功先驗機率 $P(C_1)$</span>
+                                <span id="s1PriorVal" class="font-mono-code text-sky-700">0.316</span>
+                            </div>
+                            <input type="range" id="s1Prior" min="0.10" max="0.80" step="0.01" value="0.32" oninput="renderStage1()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>0.10 (嚴格)</span><span>0.316 (本案實測)</span><span>0.80</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3">
+                    <div class="bg-slate-900 text-slate-100 rounded-xl p-4 font-mono-code text-xs space-y-2.5 shadow-inner">
+                        <div class="text-sky-300 font-bold text-sm border-b border-slate-700 pb-2">📐 即時貝氏四步驟數字代入</div>
+                        <div class="bg-slate-800/80 p-2.5 rounded-lg">
+                            <div class="text-slate-400 mb-1">Step A｜計算高斯條件密度 p(T | C_k)</div>
+                            <div id="s1StepA" class="text-emerald-300 leading-relaxed">--</div>
+                        </div>
+                        <div class="bg-slate-800/80 p-2.5 rounded-lg">
+                            <div class="text-slate-400 mb-1">Step B｜乘上先驗得聯合分子 p(T|C_k)·P(C_k)</div>
+                            <div id="s1StepB" class="text-amber-300 leading-relaxed">--</div>
+                        </div>
+                        <div class="bg-slate-800/80 p-2.5 rounded-lg">
+                            <div class="text-slate-400 mb-1">Step C｜對數後驗 (防下溢) log P(C_k) + log p(T|C_k)</div>
+                            <div id="s1StepC" class="text-sky-300 leading-relaxed">--</div>
+                        </div>
+                        <div class="bg-slate-800/80 p-2.5 rounded-lg border border-sky-500/40">
+                            <div class="text-slate-400 mb-1">Step D｜正規化後驗機率 P(Success | T)</div>
+                            <div id="s1StepD" class="text-white font-bold text-sm leading-relaxed">--</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 text-xs text-slate-700 leading-relaxed">
+                        <div class="font-bold text-indigo-900 mb-1">核心公式對照</div>
+                        $$P(C_1 | T) = \frac{p(T | C_1) P(C_1)}{p(T | C_1) P(C_1) + p(T | C_0) P(C_0)}$$
+                        <p class="mt-1">當 $T = 364^\circ\text{C}$ 時，因成功分佈標準差僅 $26.9^\circ\text{C}$ （失敗的 $1/2.51$ ），其峰值機率密度高達失敗類別的 <strong>2.51 倍</strong>，成功跨越 2.16 倍先驗門檻！</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 2: 增量學習動畫 ==================== -->
+    <section id="stage2" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">Step 2 · 演算法機制演繹</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5"><code>partial_fit()</code> 串流增量學習步進收斂演繹</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">逐步餵入 Notebook 實測的 5 批訓練樣本（每批 140 筆，共 700 筆），觀察小批次成功比例波動如何造成初期準確率震盪，並最終<strong>零誤差收斂</strong>至完整批次訓練！</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300">↺ 重設</button>
+                    <button onclick="s2Step(-1)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300">◀ 上一批</button>
+                    <button onclick="s2Step(1)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] hover:bg-blue-900 text-white">下一批 ▶</button>
+                    <button onclick="s2TogglePlay()" id="s2PlayBtn" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">▶ 自動播放</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage2" width="680" height="440" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3">
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">目前批次</div>
+                            <div id="s2KpiBatch" class="text-xl font-extrabold text-[#0F3460] font-mono-code">Batch 1 / 5</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">累積樣本數</div>
+                            <div id="s2KpiN" class="text-xl font-extrabold text-sky-700 font-mono-code">140</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">測試準確率</div>
+                            <div id="s2KpiAcc" class="text-xl font-extrabold text-emerald-700 font-mono-code">89.00%</div>
+                        </div>
+                    </div>
+
+                    <div id="s2BatchExplain" class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs text-slate-700 leading-relaxed">
+                        --
+                    </div>
+
+                    <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-[#0F3460] text-white">
+                                <tr><th class="px-3 py-2">Batch</th><th class="px-3 py-2">累積 n</th><th class="px-3 py-2">累積成功率</th><th class="px-3 py-2">Test Acc</th><th class="px-3 py-2">Test F1</th></tr>
+                            </thead>
+                            <tbody id="s2TableBody" class="divide-y divide-slate-200 font-mono-code"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600">
+                        <strong>遞推更新原理（Chan 演算法）：</strong>每次 <code>partial_fit()</code> 只需維護 $(N_k, \mu_{ik}, \sigma_{ik}^2)$ 即可精確合併新批次，無須保留歷史樣本，記憶體開銷恆為 $O(n \times k)$ 。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 3: 閾值與校準實驗室 ==================== -->
+    <section id="stage3" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-purple-700 bg-purple-100 px-2.5 py-1 rounded-full">Step 3 · 優化實驗室</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">決策閾值掃描、ROC 曲線與機率校準實驗室（實測 n = 300）</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">以下所有計算皆即時作用於 <strong>Notebook 真實 300 筆測試集機率輸出</strong>！拖曳決策閾值 $\tau$ 觀察混淆矩陣與 F1 劇烈變化，並切換檢視 ROC 與 Isotonic 校準前後對比。</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="setS3View('threshold')" id="s3BtnThr" class="preset-btn-active px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">📊 閾值敏感度</button>
+                    <button onclick="setS3View('roc')" id="s3BtnRoc" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">📈 ROC 曲線 (0.9566)</button>
+                    <button onclick="setS3View('cal')" id="s3BtnCal" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300">🎯 校準曲線對比</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 flex flex-col gap-3">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage3" width="680" height="430" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
+                        <div>
+                            <div class="flex justify-between text-sm font-bold text-slate-800 mb-1">
+                                <span>決策閾值 $\tau$ （判定條件： $P(\mathrm{Success}) \ge \tau$ ）</span>
+                                <span id="s3ThrVal" class="font-mono-code text-purple-700 text-base">0.50</span>
+                            </div>
+                            <input type="range" id="s3Thr" class="slider-purple" min="0.15" max="0.65" step="0.01" value="0.50" oninput="renderStage3()">
+                            <div class="flex justify-between text-[11px] text-slate-500 mt-0.5"><span>0.15 (極致召回)</span><span>0.35 (最佳平衡)</span><span>0.50 (預設保守)</span><span>0.65 (極嚴格)</span></div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="applyS3Preset(0.20)" class="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">極致探索 τ=0.20</button>
+                            <button onclick="applyS3Preset(0.35)" class="px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">★ 最佳平衡 τ=0.35 (90.00%)</button>
+                            <button onclick="applyS3Preset(0.50)" class="px-2.5 py-1 rounded-md text-xs font-bold bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300">預設門檻 τ=0.50 (83.00%)</button>
+                            <button onclick="applyS3Preset(0.60)" class="px-2.5 py-1 rounded-md text-xs font-bold bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300">零誤報門檻 τ=0.60</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">測試準確率 (Accuracy)</div>
+                            <div id="s3KpiAcc" class="text-2xl font-extrabold text-[#0F3460] font-mono-code">--</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">綜合 F1 分數</div>
+                            <div id="s3KpiF1" class="text-2xl font-extrabold text-purple-700 font-mono-code">--</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">成功精確率 (Precision)</div>
+                            <div id="s3KpiPrec" class="text-xl font-extrabold text-emerald-700 font-mono-code">--</div>
+                        </div>
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-center">
+                            <div class="text-[11px] font-bold text-slate-500">成功召回率 (Recall)</div>
+                            <div id="s3KpiRec" class="text-xl font-extrabold text-amber-700 font-mono-code">--</div>
+                        </div>
+                    </div>
+
+                    <!-- 即時 2x2 混淆矩陣 -->
+                    <div class="bg-white border border-slate-200 rounded-xl p-3.5">
+                        <div class="text-xs font-bold text-[#0F3460] mb-2">即時測試集 2&times;2 混淆矩陣（n = 300）</div>
+                        <div class="grid grid-cols-3 gap-1.5 text-center text-xs">
+                            <div></div>
+                            <div class="font-bold text-slate-500 py-1">預測 Failed</div>
+                            <div class="font-bold text-slate-500 py-1">預測 Success</div>
+                            <div class="font-bold text-slate-600 flex items-center justify-end pr-2">真實 Failed (205)</div>
+                            <div id="s3TN" class="bg-sky-100 text-sky-900 font-mono-code font-extrabold py-2.5 rounded-lg border border-sky-300">TN: 204</div>
+                            <div id="s3FP" class="bg-rose-50 text-rose-800 font-mono-code font-bold py-2.5 rounded-lg border border-rose-200">FP: 1</div>
+                            <div class="font-bold text-slate-600 flex items-center justify-end pr-2">真實 Success (95)</div>
+                            <div id="s3FN" class="bg-amber-50 text-amber-900 font-mono-code font-bold py-2.5 rounded-lg border border-amber-200">FN: 50</div>
+                            <div id="s3TP" class="bg-emerald-100 text-emerald-900 font-mono-code font-extrabold py-2.5 rounded-lg border border-emerald-300">TP: 45</div>
+                        </div>
+                    </div>
+
+                    <div id="s3DiagBox" class="bg-purple-50 border border-purple-200 rounded-xl p-3.5 text-xs text-slate-700 leading-relaxed">
+                        --
+                    </div>
+
+                    <div class="bg-slate-800 text-slate-100 rounded-xl p-3 text-xs flex items-center justify-between">
+                        <div>
+                            <div class="font-bold text-sky-300">Isotonic 機率校準效益對比</div>
+                            <div class="text-slate-300 mt-0.5">Brier Score: <span class="text-rose-300 font-mono-code">0.1131</span> &rarr; <span class="text-emerald-300 font-mono-code font-bold">0.0755 (-33.2%)</span> ｜ Acc: <span class="text-emerald-300 font-bold">89.33%</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 4: 化工實戰模擬器 ==================== -->
+    <section id="stage4" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full">Step 4 · 化工實戰案例</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">5 維催化反應即時 GNB 模擬器（100% 同步 Notebook 模型）</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">內嵌真實 <code>StandardScaler</code> 與 <code>GaussianNB</code> 全部參數（<code>theta_</code>、<code>var_</code>、<code>class_prior_</code>），即時在瀏覽器計算精確對數似然比與溫壓 2D 機率切面！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="applyS4Case('golden')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">🌟 黃金操作點</button>
+                    <button onclick="applyS4Case('grey')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">⚠️ 邊緣灰區樣本</button>
+                    <button onclick="applyS4Case('cold')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300">❄️ 過冷低壓失敗</button>
+                    <button onclick="applyS4Case('hot')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300">🔥 高溫高轉速風險</button>
+                </div>
+            </div>
+
+            <!-- 外推超域紅線防呆警報 -->
+            <div id="s4OodAlert" class="hidden mb-4 bg-rose-50 border-2 border-rose-500 text-rose-900 rounded-xl p-3.5 text-xs font-bold flex items-center gap-2.5">
+                <span class="text-lg">🚨</span>
+                <span id="s4OodMsg">警告：部分操作變數已超出訓練資料設計操作域！高斯尾端外推機率可能嚴重失真。</span>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- 左欄：5 根物理操作滑桿 -->
+                <div class="lg:col-span-4 bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3.5">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 pb-1 border-b border-slate-200">🎛️ 反應器操作變數設定（虛線框內為設計域）</div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                            <span>反應溫度 Temperature (設計域 250–450°C)</span>
+                            <span id="s4ValT" class="font-mono-code text-orange-700">365.0 °C</span>
+                        </div>
+                        <input type="range" id="s4T" class="slider-orange" min="220" max="480" step="1" value="365" oninput="renderStage4()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                            <span>反應壓力 Pressure (設計域 1.0–5.0 bar)</span>
+                            <span id="s4ValP" class="font-mono-code text-sky-700">3.40 bar</span>
+                        </div>
+                        <input type="range" id="s4P" min="0.5" max="5.5" step="0.05" value="3.40" oninput="renderStage4()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                            <span>催化劑用量 Catalyst (設計域 0.1–2.0 wt%)</span>
+                            <span id="s4ValC" class="font-mono-code text-emerald-700">1.10 wt%</span>
+                        </div>
+                        <input type="range" id="s4C" class="slider-emerald" min="0.1" max="2.0" step="0.05" value="1.10" oninput="renderStage4()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                            <span>反應物濃度 Conc. (設計域 0.5–3.0 mol/L)</span>
+                            <span id="s4ValR" class="font-mono-code text-purple-700">1.80 mol/L</span>
+                        </div>
+                        <input type="range" id="s4R" class="slider-purple" min="0.5" max="3.0" step="0.05" value="1.80" oninput="renderStage4()">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold text-slate-800 mb-1">
+                            <span>攪拌速度 Stirring (設計域 100–500 rpm)</span>
+                            <span id="s4ValS" class="font-mono-code text-rose-700">260 rpm</span>
+                        </div>
+                        <input type="range" id="s4S" class="slider-rose" min="100" max="500" step="5" value="260" oninput="renderStage4()">
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-200">
+                        <div class="flex justify-between items-center text-xs font-bold text-slate-800 mb-1.5">
+                            <span>決策門檻模式</span>
+                            <select id="s4ThrMode" onchange="renderStage4()" class="bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-mono-code">
+                                <option value="0.35">最佳平衡門檻 τ = 0.35 (Acc 90.0%)</option>
+                                <option value="0.50">預設保守門檻 τ = 0.50 (Acc 83.0%)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 即時預測結果卡 -->
+                    <div id="s4ResultCard" class="rounded-xl p-3.5 border-2 bg-emerald-50 border-emerald-500">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <div class="text-[11px] font-bold uppercase text-slate-500">GNB 即時推論結果</div>
+                                <div id="s4PredLabel" class="text-xl font-extrabold text-emerald-800 mt-0.5">--</div>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-[11px] font-bold text-slate-500">P(Success)</div>
+                                <div id="s4PredProb" class="text-2xl font-extrabold font-mono-code text-emerald-700">--</div>
+                            </div>
+                        </div>
+                        <div id="s4CascadeBadge" class="mt-2 pt-2 border-t border-slate-200/80 text-[11px] font-semibold text-slate-700">--</div>
+                    </div>
+                </div>
+
+                <!-- 右欄：2D 切面等高線 + 5 維對數似然比貢獻拆解 -->
+                <div class="lg:col-span-8 flex flex-col gap-4">
+                    <div class="bg-slate-50 rounded-xl border border-slate-200 p-2">
+                        <canvas id="canvasStage4Map" width="740" height="330" class="w-full h-auto rounded-lg block"></canvas>
+                    </div>
+                    <div class="bg-white rounded-xl border border-slate-200 p-3.5">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="text-xs font-bold text-[#0F3460]">📊 各特徵對數似然比貢獻拆解 $\Delta_i = \log p(x_i|C_1) - \log p(x_i|C_0)$</div>
+                            <span id="s4LogOddsSum" class="text-xs font-mono-code font-bold text-slate-600">--</span>
+                        </div>
+                        <canvas id="canvasStage4Bar" width="740" height="175" class="w-full h-auto block"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STAGE 5: 隨堂測驗與五大守則 ==================== -->
+    <section id="stage5" class="stage-section mb-8 hidden">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full">Step 5 · 觀念檢測與總結</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-[#0F3460] mt-1.5">互動隨堂測驗與 GNB 化工五大黃金守則</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">檢驗你是否真正掌握高斯樸素貝氏的幾何邊界、標準化平滑機制、閾值優化與機率校準實務！</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-[#0F3460] text-white px-4 py-2 rounded-xl text-sm font-bold font-mono-code">
+                        目前得分：<span id="quizScore">0</span> / 6
+                    </div>
+                    <button onclick="resetQuiz()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重新測驗</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-7 space-y-4" id="quizContainer"></div>
+
+                <div class="lg:col-span-5 flex flex-col gap-3">
+                    <div class="bg-gradient-to-br from-[#0F3460] to-[#1E4B7A] text-white rounded-xl p-5 shadow-md">
+                        <h3 class="text-lg font-extrabold mb-3">🏆 化工 GNB 實務五大黃金守則</h3>
+                        <div class="space-y-3 text-xs leading-relaxed">
+                            <div class="bg-white/10 rounded-lg p-3 border border-white/15">
+                                <div class="font-bold text-amber-300 mb-0.5">守則 1｜先做標準化再訓練 GNB</div>
+                                <p class="text-slate-100/95">雖理論具尺度不變性，但 <code>var_smoothing</code> 乘上全域最大變異數；標準化能避免大尺度特徵過度平滑小尺度特徵。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-lg p-3 border border-white/15">
+                                <div class="font-bold text-emerald-300 mb-0.5">守則 2｜決策閾值掃描必做，別停留在 0.50</div>
+                                <p class="text-slate-100/95">本案 ROC-AUC 高達 0.9566，僅將門檻移至 <code>0.35</code>，零運算代價即讓準確率由 83.00% 躍升至 90.00%、F1 躍升至 0.8438。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-lg p-3 border border-white/15">
+                                <div class="font-bold text-sky-300 mb-0.5">守則 3｜破除「免校準」迷思，必看校準曲線</div>
+                                <p class="text-slate-100/95">假設違反常引發機率壓縮或極端化；5-Fold Isotonic 校準讓本案 Brier Score 下降 33.2%（0.1131 &rarr; 0.0755）。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-lg p-3 border border-white/15">
+                                <div class="font-bold text-rose-300 mb-0.5">守則 4｜把 theta_ / var_ 還原物理單位驗機理</div>
+                                <p class="text-slate-100/95">還原後可立即核對黃金操作視窗（如 364.3 &plusmn; 26.9°C，失敗/成功變異數比 6.32&times;），確認模型符合製程物理。</p>
+                            </div>
+                            <div class="bg-white/10 rounded-lg p-3 border border-white/15">
+                                <div class="font-bold text-purple-300 mb-0.5">守則 5｜善用亞毫秒與 partial_fit() 建構兩階段分流</div>
+                                <p class="text-slate-100/95">用 GNB 快速攔截／放行 75%+ 高信心串流樣本，僅將灰區樣本交給 Random Forest / Gradient Boosting 精判，兼顧速度與精度。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 標準頁尾 ==================== -->
+    <footer class="text-center text-xs text-slate-500 py-5 border-t border-slate-300/70 mt-4">
+        <div class="font-bold text-[#0F3460]">ChemE 3590 · AI 在化工上之應用 ｜ Unit 12 高斯樸素貝氏分類器 (Gaussian Naive Bayes)</div>
+        <div class="mt-1">逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </footer>
+
+</div>
+
+<script>
+const TUTORIAL_DATA = {"summary": {"dataset": {"n_total": 1000, "n_train": 700, "n_test": 300, "n_failed_total": 684, "n_success_total": 316, "n_failed_train": 479, "n_success_train": 221, "n_failed_test": 205, "n_success_test": 95, "feature_names": ["Temperature", "Pressure", "Catalyst_Loading", "Reactant_Concentration", "Stirring_Speed"]}, "scaler": {"mean": [349.3252597919876, 2.997943809625664, 1.048582545574676, 1.708935096558942, 295.530470021319], "scale": [58.7917412532113, 1.1543145244643205, 0.5576677094144239, 0.7147020979805109, 116.01790669707651]}, "gnb_default": {"train_accuracy": 0.8357142857142857, "test_accuracy": 0.83, "precision": 0.9782608695652174, "recall": 0.47368421052631576, "specificity": 0.9951219512195122, "f1_score": 0.6382978723404256, "roc_auc": 0.9565596919127086, "brier_score": 0.11308005415472602, "max_predicted_p_success": 0.6801851929183529, "confusion_matrix": {"tn": 204, "fp": 1, "fn": 50, "tp": 45}, "class_prior": [0.6842857142857143, 0.3157142857142857], "theta_scaled": [[-0.11717520149977917, -0.08178264230091349, -0.030360540574201206, 0.006859812105808318, 0.05050477784512169], [0.25396797067146076, 0.17725740118613822, 0.06580406757936891, -0.014868099541546692, -0.10946510673218607]], "var_scaled": [[1.3213835515524572, 1.0775243125727214, 1.0784562485758071, 1.0480337796455346, 1.043461310570368], [0.20916812583633532, 0.7860554295574197, 0.8236242746045445, 0.8955675366123547, 0.888289933523453]], "theta_physical": [[342.4363256641197, 2.9035409177686495, 1.0316514524560776, 1.7138378186627155, 301.3899286251109], [364.25647901030726, 3.2025546023836227, 1.0852793492118147, 1.6983088346236155, 282.8305574818787]], "std_physical": [[67.58195817731703, 1.1982231316163539, 0.579130934887414, 0.7316657021721577, 118.51223834271127], [26.88834522962677, 1.0234125685585043, 0.5061043467575486, 0.6763542575545488, 109.34587281151904]], "var_ratio_fail_over_succ": [6.317327490835677, 1.3707994017411853, 1.3094031852007006, 1.1702453883153368, 1.1746855066019029]}, "threshold_optimization": {"best_youden_threshold": 0.35412841518420063, "best_youden_tpr": 0.8526315789473684, "best_youden_fpr": 0.07804878048780488, "best_f1_threshold": 0.35, "best_f1_accuracy": 0.9, "best_f1_precision": 0.8350515463917526, "best_f1_recall": 0.8526315789473684, "best_f1_score": 0.84375, "best_acc_threshold": 0.35, "best_acc_score": 0.9, "key_thresholds": [{"Threshold": 0.2, "Accuracy": 0.81, "Precision": 0.6283783783783784, "Recall": 0.9789473684210527, "F1_Score": 0.7654320987654321, "FP": 55, "FN": 2}, {"Threshold": 0.25, "Accuracy": 0.8333333333333334, "Precision": 0.6642335766423357, "Recall": 0.9578947368421052, "F1_Score": 0.7844827586206896, "FP": 46, "FN": 4}, {"Threshold": 0.3, "Accuracy": 0.8566666666666667, "Precision": 0.7241379310344828, "Recall": 0.8842105263157894, "F1_Score": 0.7962085308056872, "FP": 32, "FN": 11}, {"Threshold": 0.35, "Accuracy": 0.9, "Precision": 0.8350515463917526, "Recall": 0.8526315789473684, "F1_Score": 0.84375, "FP": 16, "FN": 14}, {"Threshold": 0.4, "Accuracy": 0.8966666666666666, "Precision": 0.8809523809523809, "Recall": 0.7789473684210526, "F1_Score": 0.8268156424581006, "FP": 10, "FN": 21}, {"Threshold": 0.45, "Accuracy": 0.8733333333333333, "Precision": 0.9384615384615385, "Recall": 0.6421052631578947, "F1_Score": 0.7625, "FP": 4, "FN": 34}, {"Threshold": 0.5, "Accuracy": 0.83, "Precision": 0.9782608695652174, "Recall": 0.47368421052631576, "F1_Score": 0.6382978723404256, "FP": 1, "FN": 50}, {"Threshold": 0.6, "Accuracy": 0.75, "Precision": 1.0, "Recall": 0.21052631578947367, "F1_Score": 0.34782608695652173, "FP": 0, "FN": 75}]}, "calibration": {"raw_brier": 0.11308005415472602, "isotonic_brier": 0.07554519223722005, "isotonic_accuracy": 0.8933333333333333, "isotonic_f1": 0.8297872340425532, "isotonic_max_p_success": 1.0}, "grid_search": {"best_var_smoothing": 1e-10, "best_cv_score": 0.8171428571428571, "test_accuracy": 0.83}, "model_comparison": [{"Model": "Random Forest", "Accuracy": 0.9466666666666667, "Precision": 0.9540229885057471, "Recall": 0.8736842105263158, "F1_Score": 0.9120879120879121, "ROC_AUC": 0.9828498074454428, "Training Time (s)": 0.1860653999610804}, {"Model": "Gradient Boosting", "Accuracy": 0.94, "Precision": 0.9052631578947369, "Recall": 0.9052631578947369, "F1_Score": 0.9052631578947369, "ROC_AUC": 0.986392811296534, "Training Time (s)": 0.27649310004198924}, {"Model": "Decision Tree", "Accuracy": 0.9366666666666666, "Precision": 0.9042553191489362, "Recall": 0.8947368421052632, "F1_Score": 0.8994708994708994, "ROC_AUC": 0.9658023106546856, "Training Time (s)": 0.003388499957509339}, {"Model": "Gaussian NB", "Accuracy": 0.83, "Precision": 0.9782608695652174, "Recall": 0.47368421052631576, "F1_Score": 0.6382978723404256, "ROC_AUC": 0.9565596919127086, "Training Time (s)": 0.000874500023201108}], "prior_sensitivity": [{"Prior_Config": "Auto (Empirical 68.4/31.6)", "Accuracy": 0.83, "Precision": 0.9782608695652174, "Recall": 0.47368421052631576, "F1_Score": 0.6382978723404256}, {"Prior_Config": "Balanced [0.50, 0.50]", "Accuracy": 0.8666666666666667, "Precision": 0.7477477477477478, "Recall": 0.8736842105263158, "F1_Score": 0.8058252427184466}, {"Prior_Config": "Conservative [0.60, 0.40]", "Accuracy": 0.8933333333333333, "Precision": 0.8795180722891566, "Recall": 0.7684210526315789, "F1_Score": 0.8202247191011236}, {"Prior_Config": "Recall-Focused [0.40, 0.60]", "Accuracy": 0.8233333333333334, "Precision": 0.6458333333333334, "Recall": 0.9789473684210527, "F1_Score": 0.7782426778242678}], "incremental_learning": [{"Batch": 1, "Cumulative_Samples": 140, "Cum_Success_Rate": 0.32857142857142857, "Test_Accuracy": 0.89, "Test_F1": 0.7950310559006211, "Diff_vs_Full": 0.06000000000000005}, {"Batch": 2, "Cumulative_Samples": 280, "Cum_Success_Rate": 0.29285714285714287, "Test_Accuracy": 0.8333333333333334, "Test_F1": 0.6428571428571429, "Diff_vs_Full": 0.0033333333333334103}, {"Batch": 3, "Cumulative_Samples": 420, "Cum_Success_Rate": 0.3380952380952381, "Test_Accuracy": 0.8566666666666667, "Test_F1": 0.7189542483660131, "Diff_vs_Full": 0.026666666666666727}, {"Batch": 4, "Cumulative_Samples": 560, "Cum_Success_Rate": 0.3196428571428571, "Test_Accuracy": 0.8466666666666667, "Test_F1": 0.6891891891891891, "Diff_vs_Full": 0.01666666666666672}, {"Batch": 5, "Cumulative_Samples": 700, "Cum_Success_Rate": 0.3157142857142857, "Test_Accuracy": 0.83, "Test_F1": 0.6382978723404256, "Diff_vs_Full": 0.0}]}, "test_y": [1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "test_p_raw": [0.37962, 0.00553, 0.57663, 0.00109, 0.25188, 0.47913, 0.42699, 0.15682, 0.43803, 0.0799, 0.37906, 0.64985, 0.01066, 0.18492, 0.14235, 0.00198, 0.09741, 0.5789, 0.00572, 0.09414, 0.25332, 0.04553, 0.48275, 0.23929, 0.55626, 0.0188, 0.4263, 0.0399, 0.15114, 0.02195, 0.04669, 0.43128, 0.25608, 0.27057, 0.00114, 0.41136, 0.46442, 0.06513, 0.01622, 0.2218, 0.00027, 0.31116, 0.00218, 0.32051, 0.65472, 0.05426, 0.01186, 0.14957, 0.4924, 0.09255, 0.38065, 0.00368, 0.09817, 0.29325, 0.65888, 0.06036, 0.27258, 0.45488, 0.09095, 0.30835, 0.47696, 0.25801, 0.55879, 0.62181, 0.62991, 0.02411, 0.42124, 0.01713, 0.03468, 0.55088, 0.22837, 0.06792, 0.55492, 0.34753, 0.2628, 0.47585, 0.17398, 0.39827, 0.64868, 0.00529, 0.45272, 0.00288, 0.32704, 0.40981, 0.18589, 0.2649, 0.00131, 0.50465, 0.05348, 0.15617, 0.00562, 0.28791, 0.23621, 0.40855, 0.04115, 0.18622, 0.24625, 0.14875, 0.42688, 0.05066, 0.00391, 0.42579, 0.164, 0.14524, 0.00164, 0.24043, 0.00107, 0.26193, 0.48028, 0.2488, 0.24148, 0.14394, 0.35413, 0.18832, 0.36789, 0.16876, 0.34985, 0.0061, 0.02578, 0.37594, 0.34009, 0.27184, 0.28388, 0.19721, 0.01683, 0.04269, 0.10134, 0.68019, 0.65503, 0.06045, 0.30046, 0.03249, 0.0009, 0.14167, 0.41245, 0.32954, 0.00242, 0.11318, 0.07306, 0.25312, 0.48742, 0.00667, 0.18806, 0.64316, 0.07119, 0.01615, 0.59099, 0.00749, 0.02158, 0.10261, 0.01961, 0.04859, 0.33161, 0.63302, 0.03544, 0.566, 0.6517, 0.39728, 0.25024, 0.36431, 0.01126, 0.26355, 0.01463, 0.21997, 0.41044, 0.0183, 0.02945, 0.3543, 0.18431, 0.28631, 0.00042, 0.00093, 0.0011, 0.51186, 0.00111, 0.42026, 0.03875, 0.33438, 0.00097, 0.00187, 0.1214, 0.50648, 0.16832, 0.1846, 0.00039, 0.09616, 0.00619, 0.10127, 0.18577, 0.44589, 0.13068, 0.38444, 0.58513, 0.45391, 0.63566, 0.64073, 0.02709, 0.30861, 0.62518, 0.11584, 0.58824, 0.00057, 0.00167, 0.0365, 0.6167, 0.02261, 0.00079, 0.49446, 0.38406, 0.6002, 0.51525, 0.1005, 0.05175, 0.57625, 0.48257, 0.29801, 0.24356, 0.07634, 0.49355, 0.31587, 0.00615, 0.00176, 0.43376, 0.19741, 0.00046, 0.01577, 0.07202, 0.08318, 0.01128, 0.53609, 0.14479, 0.01647, 0.44628, 0.0011, 0.65998, 0.57643, 0.11708, 0.27046, 0.01775, 0.13717, 0.43847, 0.06124, 0.5295, 0.00331, 0.5, 0.60796, 0.05187, 0.36807, 0.31627, 0.01878, 0.58054, 0.28507, 0.05934, 0.08399, 0.06599, 0.47637, 0.02285, 0.0918, 0.02085, 0.03994, 0.64164, 0.11776, 0.20664, 0.2552, 0.0036, 0.56667, 0.32227, 0.06912, 0.56952, 0.00127, 0.00085, 0.46831, 0.19364, 0.48349, 0.55056, 0.53056, 0.05164, 0.41883, 0.15092, 0.31776, 0.46941, 0.34795, 0.04003, 0.41501, 0.6225, 0.49633, 0.58121, 0.30983, 0.05204, 0.00333, 0.50193, 0.00093, 0.00349, 0.00181, 0.00826, 0.06154, 0.06233, 0.00141, 0.03914, 0.32704], "roc": {"fpr": [0.0, 0.0, 0.0, 0.0049, 0.0049, 0.0146, 0.0146, 0.0195, 0.0195, 0.0244, 0.0244, 0.0293, 0.0293, 0.0341, 0.0341, 0.039, 0.039, 0.0439, 0.0439, 0.0488, 0.0488, 0.0537, 0.0537, 0.0634, 0.0634, 0.0683, 0.0683, 0.0732, 0.0732, 0.078, 0.078, 0.1024, 0.1024, 0.1171, 0.1171, 0.1415, 0.1415, 0.1561, 0.1561, 0.1707, 0.1707, 0.1805, 0.1805, 0.2244, 0.2244, 0.239, 0.239, 0.2439, 0.2439, 0.3171, 0.3171, 0.5951, 0.5951, 1.0], "tpr": [0.0, 0.0105, 0.4632, 0.4632, 0.5895, 0.5895, 0.6316, 0.6316, 0.6632, 0.6632, 0.6737, 0.6737, 0.7158, 0.7158, 0.7368, 0.7368, 0.7474, 0.7474, 0.7579, 0.7579, 0.7895, 0.7895, 0.8, 0.8, 0.8105, 0.8105, 0.8316, 0.8316, 0.8421, 0.8421, 0.8526, 0.8526, 0.8632, 0.8632, 0.8737, 0.8737, 0.8842, 0.8842, 0.8947, 0.8947, 0.9158, 0.9158, 0.9263, 0.9263, 0.9579, 0.9579, 0.9684, 0.9684, 0.9789, 0.9789, 0.9895, 0.9895, 1.0, 1.0]}, "cal_raw": {"pred": [0.0291, 0.1525, 0.257, 0.3454, 0.4509, 0.5517, 0.6389], "true": [0.0087, 0.027, 0.2812, 0.3125, 0.7632, 0.9615, 1.0]}, "cal_iso": {"pred": [0.0133, 0.1497, 0.2527, 0.348, 0.4547, 0.5677, 0.6497, 0.7455, 0.8479, 0.9772], "true": [0.0074, 0.186, 0.25, 0.25, 0.375, 0.4545, 0.7333, 0.5, 0.9444, 0.9767]}, "pts_2d": [[332.4, 2.84, 1], [261.3, 4.21, 0], [336.8, 3.91, 1], [415.9, 3.83, 0], [427.5, 4.81, 0], [306.0, 1.88, 0], [314.2, 4.33, 0], [333.0, 2.14, 1], [366.6, 1.14, 1], [447.0, 3.64, 0], [423.4, 4.12, 1], [344.7, 2.85, 1], [250.9, 1.49, 0], [324.9, 4.95, 0], [422.6, 4.15, 0], [325.1, 3.24, 0], [316.7, 3.46, 0], [409.5, 4.15, 1], [368.3, 2.18, 1], [376.6, 3.48, 1], [285.4, 1.74, 0], [316.2, 2.67, 0], [329.4, 1.82, 0], [368.1, 2.22, 1], [346.2, 3.2, 1], [368.7, 1.51, 1], [392.6, 3.6, 1], [269.4, 3.33, 0], [286.7, 4.7, 0], [423.7, 2.63, 0], [267.7, 2.42, 0], [260.4, 2.73, 0], [341.8, 1.93, 0], [318.4, 2.47, 1], [322.9, 4.2, 0], [272.0, 4.24, 0], [324.0, 4.38, 0], [447.3, 1.38, 0], [360.8, 4.05, 1], [298.0, 1.55, 0], [388.9, 1.64, 0], [437.3, 4.04, 0], [273.0, 2.47, 0], [302.5, 4.76, 0], [270.2, 4.89, 0], [447.2, 4.45, 1], [434.5, 1.05, 0], [409.0, 4.58, 0], [375.2, 1.16, 0], [401.6, 3.88, 0], [329.5, 4.82, 0], [256.2, 2.19, 0], [259.2, 4.9, 0], [256.9, 2.28, 0], [386.3, 3.6, 1], [252.9, 2.1, 0], [310.3, 3.93, 0], [350.3, 1.42, 1], [372.3, 3.72, 1], [366.1, 4.71, 1], [258.2, 1.03, 0], [378.8, 3.02, 1], [400.7, 4.35, 0], [303.8, 4.97, 0], [344.8, 1.29, 1], [333.8, 3.63, 1], [258.6, 4.51, 0], [279.0, 3.79, 0], [274.9, 4.93, 0], [286.2, 1.49, 0], [373.6, 2.96, 1], [282.1, 4.72, 0], [439.5, 3.07, 0], [375.6, 3.13, 1], [319.1, 3.55, 0], [330.7, 1.85, 1], [399.5, 4.08, 0], [279.7, 4.77, 0], [308.9, 4.54, 0], [392.4, 3.77, 1], [369.0, 2.04, 1], [317.5, 1.88, 0], [348.5, 4.72, 1], [410.7, 1.37, 0], [294.4, 2.98, 0], [337.0, 2.99, 1], [440.1, 2.55, 0], [270.6, 1.67, 0], [307.7, 1.1, 0], [416.0, 4.2, 0]]};
+const SUMMARY = TUTORIAL_DATA.summary;
+
+// ==================== 共用工具與階段切換 ====================
+let currentStage = 0;
+let showAllMode = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    if (showAllMode) {
+        showAllMode = false;
+        document.getElementById('toggleAllBtn').textContent = '📖 展開全部單元';
+    }
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (i === idx) {
+            sec.classList.remove('hidden');
+            btn.classList.add('step-tab-active');
+            btn.classList.remove('bg-slate-50', 'text-slate-700');
+        } else {
+            sec.classList.add('hidden');
+            btn.classList.remove('step-tab-active');
+            btn.classList.add('bg-slate-50', 'text-slate-700');
+        }
+    }
+    renderStageByIdx(idx);
+}
+
+function toggleAllStages() {
+    showAllMode = !showAllMode;
+    const btn = document.getElementById('toggleAllBtn');
+    if (showAllMode) {
+        btn.textContent = '📑 切換單步模式';
+        for (let i = 0; i < 6; i++) {
+            document.getElementById('stage' + i).classList.remove('hidden');
+            renderStageByIdx(i);
+        }
+    } else {
+        switchStage(currentStage);
+    }
+}
+
+function renderStageByIdx(i) {
+    if (i === 0) renderStage0();
+    else if (i === 1) renderStage1();
+    else if (i === 2) renderStage2();
+    else if (i === 3) renderStage3();
+    else if (i === 4) renderStage4();
+}
+
+function gaussPDF(x, mu, sd) {
+    const v = Math.max(sd * sd, 1e-12);
+    return Math.exp(-0.5 * (x - mu) * (x - mu) / v) / Math.sqrt(2 * Math.PI * v);
+}
+
+function drawPill(ctx, x, y, text, bgColor, textColor, borderColor) {
+    ctx.save();
+    ctx.font = 'bold 11px "JetBrains Mono", "Noto Sans TC", sans-serif';
+    const padX = 7, padY = 4;
+    const w = ctx.measureText(text).width + padX * 2;
+    const h = 20;
+    const rx = Math.max(4, Math.min(ctx.canvas.width - w - 4, x - w / 2));
+    const ry = Math.max(4, Math.min(ctx.canvas.height - h - 4, y - h / 2));
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(rx, ry, w, h, 5);
+    else ctx.rect(rx, ry, w, h);
+    ctx.fillStyle = bgColor || 'rgba(255,255,255,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = borderColor || '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = textColor || '#0f172a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, rx + w / 2, ry + h / 2 + 0.5);
+    ctx.restore();
+}
+
+// ==================== STAGE 0: 2D 高斯等高線與二次曲面 ====================
+let s0Points = TUTORIAL_DATA.pts_2d.map(p => ({ T: p[0], P: p[1], y: p[2] }));
+let s0AddLabel = 1;
+const S0_PAD = { l: 58, r: 22, t: 28, b: 46 };
+
+function setS0AddMode(lbl) {
+    s0AddLabel = lbl;
+    const b1 = document.getElementById('s0ModeSucc');
+    const b0 = document.getElementById('s0ModeFail');
+    if (lbl === 1) {
+        b1.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-sm';
+        b0.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    } else {
+        b0.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white shadow-sm';
+        b1.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    }
+}
+
+function resetStage0() {
+    s0Points = TUTORIAL_DATA.pts_2d.map(p => ({ T: p[0], P: p[1], y: p[2] }));
+    document.getElementById('s0AutoPrior').checked = true;
+    document.getElementById('s0Prior').value = '0.32';
+    document.getElementById('s0Smooth').value = '-9';
+    document.getElementById('s0EqualVar').checked = false;
+    document.getElementById('s0ShowEllipses').checked = true;
+    renderStage0();
+}
+
+function onS0PriorSlide() {
+    document.getElementById('s0AutoPrior').checked = false;
+    renderStage0();
+}
+
+function fit2DGNB(pts, prior1Override, smoothLog10, equalVar) {
+    const n = pts.length;
+    const meanT = pts.reduce((a, p) => a + p.T, 0) / n;
+    const meanP = pts.reduce((a, p) => a + p.P, 0) / n;
+    const sdT = Math.sqrt(pts.reduce((a, p) => a + (p.T - meanT) ** 2, 0) / n) || 1;
+    const sdP = Math.sqrt(pts.reduce((a, p) => a + (p.P - meanP) ** 2, 0) / n) || 1;
+
+    const scaled = pts.map(p => ({ t: (p.T - meanT) / sdT, p: (p.P - meanP) / sdP, y: p.y }));
+    const c0 = scaled.filter(x => x.y === 0);
+    const c1 = scaled.filter(x => x.y === 1);
+    const eps = Math.pow(10, smoothLog10);
+
+    function stats(arr) {
+        if (!arr.length) return { mt: 0, mp: 0, vt: 1, vp: 1 };
+        const mt = arr.reduce((a, x) => a + x.t, 0) / arr.length;
+        const mp = arr.reduce((a, x) => a + x.p, 0) / arr.length;
+        const vt = arr.reduce((a, x) => a + (x.t - mt) ** 2, 0) / arr.length;
+        const vp = arr.reduce((a, x) => a + (x.p - mp) ** 2, 0) / arr.length;
+        return { mt, mp, vt, vp };
+    }
+    const s0 = stats(c0), s1 = stats(c1);
+    if (equalVar) {
+        const vtPool = (s0.vt * c0.length + s1.vt * c1.length) / n;
+        const vpPool = (s0.vp * c0.length + s1.vp * c1.length) / n;
+        s0.vt = s1.vt = vtPool;
+        s0.vp = s1.vp = vpPool;
+    }
+    s0.vt += eps; s0.vp += eps; s1.vt += eps; s1.vp += eps;
+    const pi1 = prior1Override !== null ? prior1Override : (c1.length / n);
+    const pi0 = 1 - pi1;
+
+    function prob1(T, P) {
+        const tz = (T - meanT) / sdT;
+        const pz = (P - meanP) / sdP;
+        const lp0 = Math.log(Math.max(pi0, 1e-9))
+            - 0.5 * (Math.log(2 * Math.PI * s0.vt) + (tz - s0.mt) ** 2 / s0.vt)
+            - 0.5 * (Math.log(2 * Math.PI * s0.vp) + (pz - s0.mp) ** 2 / s0.vp);
+        const lp1 = Math.log(Math.max(pi1, 1e-9))
+            - 0.5 * (Math.log(2 * Math.PI * s1.vt) + (tz - s1.mt) ** 2 / s1.vt)
+            - 0.5 * (Math.log(2 * Math.PI * s1.vp) + (pz - s1.mp) ** 2 / s1.vp);
+        const m = Math.max(lp0, lp1);
+        const e1 = Math.exp(lp1 - m), e0 = Math.exp(lp0 - m);
+        return e1 / (e0 + e1);
+    }
+    return {
+        meanT, meanP, sdT, sdP, s0, s1, pi0, pi1, prob1,
+        phys0: { mt: s0.mt * sdT + meanT, mp: s0.mp * sdP + meanP, st: Math.sqrt(s0.vt) * sdT, sp: Math.sqrt(s0.vp) * sdP },
+        phys1: { mt: s1.mt * sdT + meanT, mp: s1.mp * sdP + meanP, st: Math.sqrt(s1.vt) * sdT, sp: Math.sqrt(s1.vp) * sdP },
+    };
+}
+
+function renderStage0() {
+    const cv = document.getElementById('canvasStage0');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const pw = W - S0_PAD.l - S0_PAD.r;
+    const ph = H - S0_PAD.t - S0_PAD.b;
+
+    const autoPrior = document.getElementById('s0AutoPrior').checked;
+    const sliderPrior = parseFloat(document.getElementById('s0Prior').value);
+    const smoothExp = parseFloat(document.getElementById('s0Smooth').value);
+    const equalVar = document.getElementById('s0EqualVar').checked;
+    const showEllipses = document.getElementById('s0ShowEllipses').checked;
+
+    const model = fit2DGNB(s0Points, autoPrior ? null : sliderPrior, smoothExp, equalVar);
+    document.getElementById('s0PriorVal').textContent = autoPrior ? `自動 (${model.pi1.toFixed(2)})` : sliderPrior.toFixed(2);
+    document.getElementById('s0SmoothVal').textContent = smoothExp === 0 ? '1.0' : `1e${smoothExp}`;
+    document.getElementById('s0PtCount').textContent = `樣本數：${s0Points.length}（Success ${s0Points.filter(p=>p.y===1).length} / Failed ${s0Points.filter(p=>p.y===0).length}）`;
+
+    const toX = T => S0_PAD.l + (T - 250) / 200 * pw;
+    const toY = P => S0_PAD.t + (1 - (P - 1.0) / 4.0) * ph;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // 機率熱圖網格
+    const nx = 80, ny = 56;
+    const cw = pw / nx, ch = ph / ny;
+    const grid = [];
+    for (let j = 0; j < ny; j++) {
+        const row = [];
+        const P = 5.0 - (j + 0.5) / ny * 4.0;
+        for (let i = 0; i < nx; i++) {
+            const T = 250 + (i + 0.5) / nx * 200;
+            const pr = model.prob1(T, P);
+            row.push(pr);
+            if (pr >= 0.5) {
+                const a = Math.min(0.42, 0.10 + (pr - 0.5) * 0.72);
+                ctx.fillStyle = `rgba(16, 185, 129, ${a.toFixed(3)})`;
+            } else {
+                const a = Math.min(0.32, 0.06 + (0.5 - pr) * 0.50);
+                ctx.fillStyle = `rgba(239, 68, 68, ${a.toFixed(3)})`;
+            }
+            ctx.fillRect(S0_PAD.l + i * cw, S0_PAD.t + j * ch, cw + 0.7, ch + 0.7);
+        }
+        grid.push(row);
+    }
+
+    // 繪製 P=0.50 決策邊界點集
+    ctx.fillStyle = '#0f3460';
+    for (let j = 0; j < ny - 1; j++) {
+        for (let i = 0; i < nx - 1; i++) {
+            const v00 = grid[j][i], v10 = grid[j][i + 1], v01 = grid[j + 1][i];
+            if ((v00 - 0.5) * (v10 - 0.5) <= 0 || (v00 - 0.5) * (v01 - 0.5) <= 0) {
+                ctx.fillRect(S0_PAD.l + i * cw - 0.8, S0_PAD.t + j * ch - 0.8, 3.2, 3.2);
+            }
+        }
+    }
+
+    // 高斯 1σ / 2σ 等機率橢圓
+    if (showEllipses) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(S0_PAD.l, S0_PAD.t, pw, ph);
+        ctx.clip();
+        [[model.phys0, '#dc2626', [6, 4]], [model.phys1, '#047857', []]].forEach(([phStats, col, dash]) => {
+            const cx = toX(phStats.mt), cy = toY(phStats.mp);
+            const rx1 = phStats.st / 200 * pw, ry1 = phStats.sp / 4.0 * ph;
+            [1, 2].forEach(k => {
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx1 * k, ry1 * k, 0, 0, Math.PI * 2);
+                ctx.strokeStyle = col;
+                ctx.lineWidth = k === 1 ? 2.2 : 1.3;
+                ctx.setLineDash(k === 1 ? dash : [3, 4]);
+                ctx.stroke();
+            });
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+            ctx.fillStyle = col;
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        });
+        ctx.restore();
+    }
+
+    // 樣本點
+    let correct = 0;
+    s0Points.forEach(pt => {
+        const pred = model.prob1(pt.T, pt.P) >= 0.5 ? 1 : 0;
+        if (pred === pt.y) correct++;
+        const x = toX(pt.T), y = toY(pt.P);
+        ctx.beginPath();
+        ctx.arc(x, y, 5.2, 0, Math.PI * 2);
+        ctx.fillStyle = pt.y === 1 ? '#059669' : '#e11d48';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+    });
+
+    // 座標軸與格線
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(S0_PAD.l, S0_PAD.t, pw, ph);
+    ctx.fillStyle = '#334155';
+    ctx.font = '11px "JetBrains Mono", sans-serif';
+    ctx.textAlign = 'center';
+    for (let T = 250; T <= 450; T += 50) {
+        const x = toX(T);
+        ctx.fillText(T + '°C', x, H - 24);
+    }
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let P = 1.0; P <= 5.01; P += 1.0) {
+        const y = toY(P);
+        ctx.fillText(P.toFixed(1), S0_PAD.l - 8, y);
+    }
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+    ctx.fillText('反應溫度 Temperature (°C)', S0_PAD.l + pw / 2, H - 8);
+    ctx.save();
+    ctx.translate(16, S0_PAD.t + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('反應壓力 Pressure (bar)', 0, 0);
+    ctx.restore();
+
+    drawPill(ctx, S0_PAD.l + 115, S0_PAD.t + 16, '深藍線：P(Success)=0.50 決策邊界', 'rgba(255,255,255,0.94)', '#0f3460', '#0f3460');
+
+    // KPI 更新
+    const acc = correct / s0Points.length;
+    const vr = model.s0.vt / model.s1.vt;
+    document.getElementById('s0KpiAcc').textContent = (acc * 100).toFixed(1) + '%';
+    document.getElementById('s0KpiRatio').textContent = vr.toFixed(2) + '×';
+    document.getElementById('s0KpiGeo').textContent = equalVar
+        ? '線性決策邊界（等變異數退化為 LDA）'
+        : (vr > 1.15 && (model.s0.vp / model.s1.vp) > 1.05 ? '封閉橢圓二次邊界（成功視窗顯著窄於失敗）' : '一般二次曲面邊界（橢圓／雙曲過渡）');
+}
+
+document.getElementById('canvasStage0').addEventListener('click', ev => {
+    const cv = ev.target;
+    const rect = cv.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (cv.width / rect.width);
+    const y = (ev.clientY - rect.top) * (cv.height / rect.height);
+    const pw = cv.width - S0_PAD.l - S0_PAD.r;
+    const ph = cv.height - S0_PAD.t - S0_PAD.b;
+    if (x < S0_PAD.l || x > S0_PAD.l + pw || y < S0_PAD.t || y > S0_PAD.t + ph) return;
+    const T = 250 + (x - S0_PAD.l) / pw * 200;
+    const P = 1.0 + (1 - (y - S0_PAD.t) / ph) * 4.0;
+    s0Points.push({ T: Number(T.toFixed(1)), P: Number(P.toFixed(2)), y: s0AddLabel });
+    renderStage0();
+});
+
+// ==================== STAGE 1: 貝氏機率拆解 ====================
+function renderStage1() {
+    const cv = document.getElementById('canvasStage1');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+
+    const T_obs = parseFloat(document.getElementById('s1Temp').value);
+    const pi1 = parseFloat(document.getElementById('s1Prior').value);
+    const pi0 = 1 - pi1;
+
+    document.getElementById('s1TempVal').textContent = T_obs.toFixed(1) + ' °C';
+    document.getElementById('s1PriorVal').textContent = pi1.toFixed(3);
+
+    const mu0 = SUMMARY.gnb_default.theta_physical[0][0];
+    const sd0 = SUMMARY.gnb_default.std_physical[0][0];
+    const mu1 = SUMMARY.gnb_default.theta_physical[1][0];
+    const sd1 = SUMMARY.gnb_default.std_physical[1][0];
+
+    const p0 = gaussPDF(T_obs, mu0, sd0);
+    const p1 = gaussPDF(T_obs, mu1, sd1);
+    const j0 = p0 * pi0;
+    const j1 = p1 * pi1;
+    const post1 = j1 / (j0 + j1);
+    const post0 = 1 - post1;
+    const lr = p1 / Math.max(p0, 1e-12);
+    const lp0 = Math.log(pi0) + Math.log(Math.max(p0, 1e-30));
+    const lp1 = Math.log(pi1) + Math.log(Math.max(p1, 1e-30));
+
+    document.getElementById('s1StepA').innerHTML =
+        `p(T=${T_obs} | Failed)  = ${p0.toExponential(3)}  (μ=${mu0.toFixed(1)}, σ=${sd0.toFixed(1)})<br>` +
+        `p(T=${T_obs} | Success) = ${p1.toExponential(3)}  (μ=${mu1.toFixed(1)}, σ=${sd1.toFixed(1)})<br>` +
+        `似然比 LR = p(T|C₁)/p(T|C₀) = <strong>${lr.toFixed(2)}×</strong>`;
+    document.getElementById('s1StepB').innerHTML =
+        `Joint(Failed)  = ${p0.toExponential(3)} × ${pi0.toFixed(3)} = ${j0.toExponential(3)}<br>` +
+        `Joint(Success) = ${p1.toExponential(3)} × ${pi1.toFixed(3)} = ${j1.toExponential(3)}`;
+    document.getElementById('s1StepC').innerHTML =
+        `log P(C₀) + log p(T|C₀) = ${lp0.toFixed(3)}<br>` +
+        `log P(C₁) + log p(T|C₁) = ${lp1.toFixed(3)}  (差值 Δ = ${(lp1 - lp0) >= 0 ? '+' : ''}${(lp1 - lp0).toFixed(3)})`;
+    document.getElementById('s1StepD').innerHTML =
+        `P(Success | T=${T_obs}°C) = <span class="${post1 >= 0.5 ? 'text-emerald-400' : 'text-rose-400'}">${(post1 * 100).toFixed(2)}%</span> ` +
+        `｜ 預測：${post1 >= 0.5 ? '✅ Success (1)' : '❌ Failed (0)'}`;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // 上半圖：高斯 PDF；下半圖：後驗機率 P(Success|T)
+    const padL = 56, padR = 24;
+    const topBox = { y: 26, h: 205 };
+    const botBox = { y: 268, h: 128 };
+    const pw = W - padL - padR;
+    const toX = t => padL + (t - 250) / 200 * pw;
+
+    // 畫上半 PDF
+    const maxPdf = 0.017;
+    const toYTop = d => topBox.y + topBox.h - (d / maxPdf) * topBox.h;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padL, topBox.y, pw, topBox.h);
+
+    // Class 0 curve
+    ctx.beginPath();
+    for (let t = 250; t <= 450; t += 1) {
+        const x = toX(t), y = toYTop(gaussPDF(t, mu0, sd0));
+        if (t === 250) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Class 1 curve + fill
+    ctx.beginPath();
+    ctx.moveTo(toX(250), topBox.y + topBox.h);
+    for (let t = 250; t <= 450; t += 1) {
+        ctx.lineTo(toX(t), toYTop(gaussPDF(t, mu1, sd1)));
+    }
+    ctx.lineTo(toX(450), topBox.y + topBox.h);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(245, 133, 24, 0.16)';
+    ctx.fill();
+    ctx.beginPath();
+    for (let t = 250; t <= 450; t += 1) {
+        const x = toX(t), y = toYTop(gaussPDF(t, mu1, sd1));
+        if (t === 250) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#ea580c';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    // 畫下半 Posterior curve
+    const toYBot = p => botBox.y + botBox.h - p * botBox.h;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.strokeRect(padL, botBox.y, pw, botBox.h);
+
+    // 0.50 參考線
+    ctx.beginPath();
+    ctx.moveTo(padL, toYBot(0.5));
+    ctx.lineTo(padL + pw, toYBot(0.5));
+    ctx.strokeStyle = '#94a3b8';
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    for (let t = 250; t <= 450; t += 1) {
+        const a0 = gaussPDF(t, mu0, sd0) * pi0;
+        const a1 = gaussPDF(t, mu1, sd1) * pi1;
+        const pp = a1 / (a0 + a1);
+        const x = toX(t), y = toYBot(pp);
+        if (t === 250) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#059669';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    // 當前溫度垂直指示線
+    const xObs = toX(T_obs);
+    ctx.beginPath();
+    ctx.moveTo(xObs, topBox.y);
+    ctx.lineTo(xObs, botBox.y + botBox.h);
+    ctx.strokeStyle = '#0f3460';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 交點圓點
+    [[toYTop(p0), '#3b82f6'], [toYTop(p1), '#ea580c'], [toYBot(post1), '#059669']].forEach(([yy, col]) => {
+        ctx.beginPath();
+        ctx.arc(xObs, yy, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+    });
+
+    drawPill(ctx, padL + 178, topBox.y + 18, '橘實線 Success (σ=26.9) ｜ 藍虛線 Failed (σ=67.6)', 'rgba(255,255,255,0.94)', '#0f3460', '#cbd5e1');
+    drawPill(ctx, xObs, botBox.y + 18, `P(Success|T=${T_obs}°C) = ${(post1*100).toFixed(1)}%`, 'rgba(255,255,255,0.95)', post1 >= 0.5 ? '#047857' : '#be123c', post1 >= 0.5 ? '#10b981' : '#f43f5e');
+
+    // 刻度文字
+    ctx.fillStyle = '#334155';
+    ctx.font = '11px "JetBrains Mono", sans-serif';
+    ctx.textAlign = 'center';
+    for (let t = 250; t <= 450; t += 50) ctx.fillText(t + '°C', toX(t), H - 20);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('0.015', padL - 6, toYTop(0.015));
+    ctx.fillText('0.008', padL - 6, toYTop(0.008));
+    ctx.fillText('0.000', padL - 6, toYTop(0));
+    ctx.fillText('1.0', padL - 6, toYBot(1.0));
+    ctx.fillText('0.5', padL - 6, toYBot(0.5));
+    ctx.fillText('0.0', padL - 6, toYBot(0.0));
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
+    ctx.fillText('上圖：類別條件高斯機率密度 p(T | C_k)', padL, 14);
+    ctx.fillText('下圖：貝氏正規化後驗機率 P(Success | T)', padL, 255);
+}
+
+// ==================== STAGE 2: partial_fit() 增量學習動畫 ====================
+const INC_DATA = SUMMARY.incremental_learning;
+let s2StepIdx = 0; // 0..4
+let s2Timer = null;
+
+const S2_EXPLAINS = [
+    '<strong>Batch 1（n = 140，累積成功率 32.86%）</strong>：小批次抽樣成功率略高於整體（31.57%），加上小樣本溫度變異數略寬，意外抵銷原始 GNB 的保守低估偏差，使測試準確率衝上 <strong>89.00%</strong>（F1 = 0.7950）！',
+    '<strong>Batch 2（n = 280，累積成功率 29.29%）</strong>：新批失敗樣本偏多，累積成功先驗回落至 29.29%，模型迅速恢復保守策略，測試準確率回落至 <strong>83.33%</strong>。',
+    '<strong>Batch 3（n = 420，累積成功率 33.81%）</strong>：成功先驗再度拉升至 33.81%，邊緣成功樣本重新跨過 0.50 門檻，準確率彈升至 <strong>85.67%</strong>（F1 = 0.7190）。',
+    '<strong>Batch 4（n = 560，累積成功率 31.96%）</strong>：累積樣本達 80%，均值、變異數與先驗機率已高度逼近母體分佈，準確率收斂至 <strong>84.67%</strong>。',
+    '<strong>Batch 5（n = 700，累積成功率 31.57%）</strong>：全部訓練樣本輸入完畢！透過精確遞推公式，增量模型與一次性 <code>fit()</code> 參數完全一致，測試準確率精確收斂至 <strong>83.00%（誤差 0.0000）</strong>！'
+];
+
+function s2Reset() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2PlayBtn').textContent = '▶ 自動播放'; }
+    s2StepIdx = 0;
+    renderStage2();
+}
+function s2Step(delta) {
+    s2StepIdx = Math.max(0, Math.min(INC_DATA.length - 1, s2StepIdx + delta));
+    renderStage2();
+}
+function s2TogglePlay() {
+    if (s2Timer) {
+        clearInterval(s2Timer); s2Timer = null;
+        document.getElementById('s2PlayBtn').textContent = '▶ 自動播放';
+    } else {
+        document.getElementById('s2PlayBtn').textContent = '⏸ 暫停播放';
+        if (s2StepIdx >= INC_DATA.length - 1) s2StepIdx = 0;
+        renderStage2();
+        s2Timer = setInterval(() => {
+            if (s2StepIdx < INC_DATA.length - 1) {
+                s2StepIdx++;
+                renderStage2();
+            } else {
+                clearInterval(s2Timer); s2Timer = null;
+                document.getElementById('s2PlayBtn').textContent = '▶ 自動播放';
+            }
+        }, 1200);
+    }
+}
+
+function renderStage2() {
+    const cur = INC_DATA[s2StepIdx];
+    document.getElementById('s2KpiBatch').textContent = `Batch ${cur.Batch} / 5`;
+    document.getElementById('s2KpiN').textContent = String(cur.Cumulative_Samples);
+    document.getElementById('s2KpiAcc').textContent = (cur.Test_Accuracy * 100).toFixed(2) + '%';
+    document.getElementById('s2BatchExplain').innerHTML = S2_EXPLAINS[s2StepIdx];
+
+    const tbody = document.getElementById('s2TableBody');
+    tbody.innerHTML = INC_DATA.map((r, i) => {
+        const cls = i === s2StepIdx ? 'bg-emerald-50 font-bold text-emerald-900' : (i < s2StepIdx ? 'text-slate-700' : 'text-slate-300');
+        return `<tr class="${cls}"><td class="px-3 py-1.5">Batch ${r.Batch}</td><td class="px-3 py-1.5">${r.Cumulative_Samples}</td><td class="px-3 py-1.5">${(r.Cum_Success_Rate*100).toFixed(2)}%</td><td class="px-3 py-1.5">${(r.Test_Accuracy*100).toFixed(2)}%</td><td class="px-3 py-1.5">${r.Test_F1.toFixed(4)}</td></tr>`;
+    }).join('');
+
+    const cv = document.getElementById('canvasStage2');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    const padL = 56, padR = 28;
+    const topBox = { y: 30, h: 215 };
+    const botBox = { y: 282, h: 112 };
+    const pw = W - padL - padR;
+    const toX = idx => padL + (idx / 4) * (pw - 60) + 30;
+    const toYAcc = a => topBox.y + topBox.h - ((a - 0.78) / 0.15) * topBox.h;
+    const toYRate = r => botBox.y + botBox.h - ((r - 0.25) / 0.14) * botBox.h;
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeRect(padL, topBox.y, pw, topBox.h);
+    ctx.strokeRect(padL, botBox.y, pw, botBox.h);
+
+    // Full batch 83% reference line
+    const yFull = toYAcc(0.83);
+    ctx.beginPath();
+    ctx.moveTo(padL, yFull); ctx.lineTo(padL + pw, yFull);
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Full prior 31.57% reference line
+    const yPrFull = toYRate(0.3157);
+    ctx.beginPath();
+    ctx.moveTo(padL, yPrFull); ctx.lineTo(padL + pw, yPrFull);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Accuracy trajectory up to s2StepIdx
+    ctx.beginPath();
+    for (let i = 0; i <= s2StepIdx; i++) {
+        const x = toX(i), y = toYAcc(INC_DATA[i].Test_Accuracy);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Cumulative Success Rate bars
+    for (let i = 0; i <= s2StepIdx; i++) {
+        const r = INC_DATA[i];
+        const x = toX(i), yA = toYAcc(r.Test_Accuracy);
+        ctx.beginPath();
+        ctx.arc(x, yA, i === s2StepIdx ? 7.5 : 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = i === s2StepIdx ? '#059669' : '#1d4ed8';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        drawPill(ctx, x, yA - 20, (r.Test_Accuracy * 100).toFixed(2) + '%', 'rgba(255,255,255,0.95)', i === s2StepIdx ? '#047857' : '#1e3a8a', i === s2StepIdx ? '#10b981' : '#93c5fd');
+
+        const yR = toYRate(r.Cum_Success_Rate);
+        ctx.fillStyle = i === s2StepIdx ? 'rgba(245, 133, 24, 0.85)' : 'rgba(59, 130, 246, 0.55)';
+        ctx.fillRect(x - 22, yR, 44, botBox.y + botBox.h - yR);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 10.5px "JetBrains Mono", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText((r.Cum_Success_Rate * 100).toFixed(1) + '%', x, yR - 6);
+    }
+
+    // Labels
+    ctx.fillStyle = '#334155';
+    ctx.font = '11px "JetBrains Mono", sans-serif';
+    ctx.textAlign = 'center';
+    INC_DATA.forEach((r, i) => ctx.fillText(`B${r.Batch} (n=${r.Cumulative_Samples})`, toX(i), H - 16));
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    [0.92, 0.88, 0.84, 0.80].forEach(v => ctx.fillText((v*100).toFixed(0)+'%', padL - 6, toYAcc(v)));
+    [0.36, 0.32, 0.28].forEach(v => ctx.fillText((v*100).toFixed(0)+'%', padL - 6, toYRate(v)));
+    ctx.textAlign = 'left'; ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
+    ctx.fillText('上圖：partial_fit() 測試準確率收斂軌跡（紅虛線＝完整訓練 83.00%）', padL, 15);
+    ctx.fillText('下圖：各批累積成功樣本比例（波動主因，灰虛線＝總體 31.6%）', padL, 268);
+}
+
+// ==================== STAGE 3: 閾值優化、ROC 與校準實驗室 ====================
+let s3View = 'threshold';
+const TEST_Y = TUTORIAL_DATA.test_y;
+const TEST_P = TUTORIAL_DATA.test_p_raw;
+
+function evalAtThreshold(thr) {
+    let tn = 0, fp = 0, fn = 0, tp = 0;
+    for (let i = 0; i < TEST_Y.length; i++) {
+        const pred = TEST_P[i] >= thr ? 1 : 0;
+        if (TEST_Y[i] === 0 && pred === 0) tn++;
+        else if (TEST_Y[i] === 0 && pred === 1) fp++;
+        else if (TEST_Y[i] === 1 && pred === 0) fn++;
+        else tp++;
+    }
+    const acc = (tp + tn) / TEST_Y.length;
+    const prec = (tp + fp) > 0 ? tp / (tp + fp) : 0;
+    const rec = (tp + fn) > 0 ? tp / (tp + fn) : 0;
+    const f1 = (prec + rec) > 0 ? 2 * prec * rec / (prec + rec) : 0;
+    return { tn, fp, fn, tp, acc, prec, rec, f1 };
+}
+
+function setS3View(v) {
+    s3View = v;
+    const map = { threshold: 's3BtnThr', roc: 's3BtnRoc', cal: 's3BtnCal' };
+    Object.keys(map).forEach(k => {
+        const el = document.getElementById(map[k]);
+        if (k === v) el.className = 'preset-btn-active px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300';
+        else el.className = 'bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300';
+    });
+    renderStage3();
+}
+
+function applyS3Preset(val) {
+    document.getElementById('s3Thr').value = val.toFixed(2);
+    renderStage3();
+}
+
+function renderStage3() {
+    const thr = parseFloat(document.getElementById('s3Thr').value);
+    document.getElementById('s3ThrVal').textContent = thr.toFixed(2);
+    const m = evalAtThreshold(thr);
+
+    document.getElementById('s3KpiAcc').textContent = (m.acc * 100).toFixed(2) + '%';
+    document.getElementById('s3KpiF1').textContent = m.f1.toFixed(4);
+    document.getElementById('s3KpiPrec').textContent = (m.prec * 100).toFixed(2) + '%';
+    document.getElementById('s3KpiRec').textContent = (m.rec * 100).toFixed(2) + '%';
+    document.getElementById('s3TN').textContent = `TN: ${m.tn}`;
+    document.getElementById('s3FP').textContent = `FP: ${m.fp}`;
+    document.getElementById('s3FN').textContent = `FN: ${m.fn}`;
+    document.getElementById('s3TP').textContent = `TP: ${m.tp}`;
+
+    let diag = '';
+    if (thr <= 0.25) diag = '🔎 <strong>極致探索／高召回區間</strong>：成功召回率超過 95%，幾乎不漏掉可行操作條件（FN 極少），但誤報（FP）偏多，適合作為「第一階段初篩閘門」。';
+    else if (thr >= 0.33 && thr <= 0.41) diag = '🎯 <strong>最佳綜合平衡區間（Sweet Spot）</strong>：在 τ=0.35 附近同時達成最高 Accuracy（<strong>90.00%</strong>）與最高 F1（<strong>0.8438</strong>），FP 與 FN 高度均衡！';
+    else if (thr >= 0.48) diag = '🛡️ <strong>高安全保守區間</strong>：Precision 高達 97.8%–100%，幾乎零誤報，適合高單價昂貴催化劑或安全紅線極嚴格的批次放行把關。';
+    else diag = '⚖️ <strong>過渡平衡區間</strong>：可依工廠「誤報投料失敗成本 vs. 漏報產能損失成本」精細微調。';
+    document.getElementById('s3DiagBox').innerHTML = diag;
+
+    const cv = document.getElementById('canvasStage3');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    const pad = { l: 56, r: 24, t: 30, b: 44 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+    if (s3View === 'threshold') {
+        const toX = t => pad.l + (t - 0.15) / 0.50 * pw;
+        const toY = v => pad.t + (1 - v) * ph;
+
+        // Grid
+        ctx.strokeStyle = '#f1f5f9';
+        for (let g = 0.2; g <= 0.81; g += 0.2) {
+            ctx.beginPath(); ctx.moveTo(pad.l, toY(g)); ctx.lineTo(pad.l + pw, toY(g)); ctx.stroke();
+        }
+        const thrs = [];
+        for (let t = 0.15; t <= 0.651; t += 0.01) thrs.push(Number(t.toFixed(2)));
+        const curves = [
+            { key: 'acc', col: '#1d4ed8', lbl: 'Accuracy' },
+            { key: 'prec', col: '#059669', lbl: 'Precision' },
+            { key: 'rec', col: '#ea580c', lbl: 'Recall' },
+            { key: 'f1', col: '#7c3aed', lbl: 'F1 Score' },
+        ];
+        const evals = thrs.map(t => evalAtThreshold(t));
+        curves.forEach(c => {
+            ctx.beginPath();
+            thrs.forEach((t, i) => {
+                const x = toX(t), y = toY(evals[i][c.key]);
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = c.col;
+            ctx.lineWidth = c.key === 'f1' ? 2.8 : 2.2;
+            ctx.stroke();
+        });
+
+        // Current threshold line
+        const xc = toX(thr);
+        ctx.beginPath(); ctx.moveTo(xc, pad.t); ctx.lineTo(xc, pad.t + ph);
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+        [[m.acc, '#1d4ed8'], [m.prec, '#059669'], [m.rec, '#ea580c'], [m.f1, '#7c3aed']].forEach(([v, col]) => {
+            ctx.beginPath(); ctx.arc(xc, toY(v), 5, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+        });
+
+        drawPill(ctx, xc, pad.t + 16, `τ=${thr.toFixed(2)} ｜ Acc ${(m.acc*100).toFixed(1)}% ｜ F1 ${m.f1.toFixed(3)}`, 'rgba(255,255,255,0.95)', '#0f3460', '#0f3460');
+        drawPill(ctx, pad.l + 150, pad.t + ph - 16, '藍 Acc ｜ 綠 Prec ｜ 橘 Rec ｜ 紫 F1', 'rgba(255,255,255,0.94)', '#334155', '#cbd5e1');
+
+        ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+        [0.15, 0.25, 0.35, 0.45, 0.55, 0.65].forEach(t => ctx.fillText(t.toFixed(2), toX(t), H - 22));
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(v => ctx.fillText(v.toFixed(1), pad.l - 8, toY(v)));
+        ctx.textAlign = 'center'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+        ctx.fillText('決策閾值 Decision Threshold τ', pad.l + pw / 2, H - 7);
+    } else if (s3View === 'roc') {
+        const toX = f => pad.l + f * pw;
+        const toY = t => pad.t + (1 - t) * ph;
+        ctx.beginPath(); ctx.moveTo(toX(0), toY(0)); ctx.lineTo(toX(1), toY(1));
+        ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+
+        ctx.beginPath();
+        TUTORIAL_DATA.roc.fpr.forEach((f, i) => {
+            const x = toX(f), y = toY(TUTORIAL_DATA.roc.tpr[i]);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 3; ctx.stroke();
+
+        const curFpr = m.fp / (m.fp + m.tn);
+        const curTpr = m.tp / (m.tp + m.fn);
+        ctx.beginPath(); ctx.arc(toX(curFpr), toY(curTpr), 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#059669'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+        drawPill(ctx, toX(curFpr) + 85, toY(curTpr) + 18, `目前 τ=${thr.toFixed(2)} (FPR=${curFpr.toFixed(3)}, TPR=${curTpr.toFixed(3)})`, 'rgba(255,255,255,0.96)', '#047857', '#10b981');
+        drawPill(ctx, pad.l + pw - 115, pad.t + ph - 22, 'Gaussian NB ROC-AUC = 0.9566', 'rgba(255,247,237,0.96)', '#c2410c', '#fb923c');
+
+        ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+        [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(v => ctx.fillText(v.toFixed(1), toX(v), H - 22));
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(v => ctx.fillText(v.toFixed(1), pad.l - 8, toY(v)));
+        ctx.textAlign = 'center'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+        ctx.fillText('False Positive Rate (1 - Specificity)', pad.l + pw / 2, H - 7);
+    } else {
+        const toX = p => pad.l + p * pw;
+        const toY = t => pad.t + (1 - t) * ph;
+        ctx.beginPath(); ctx.moveTo(toX(0), toY(0)); ctx.lineTo(toX(1), toY(1));
+        ctx.strokeStyle = '#334155'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.8; ctx.stroke(); ctx.setLineDash([]);
+
+        function drawCalCurve(arr, col) {
+            ctx.beginPath();
+            arr.pred.forEach((p, i) => {
+                const x = toX(p), y = toY(arr.true[i]);
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = col; ctx.lineWidth = 2.8; ctx.stroke();
+            arr.pred.forEach((p, i) => {
+                ctx.beginPath(); ctx.arc(toX(p), toY(arr.true[i]), 5.5, 0, Math.PI * 2);
+                ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+            });
+        }
+        drawCalCurve(TUTORIAL_DATA.cal_raw, '#dc2626');
+        drawCalCurve(TUTORIAL_DATA.cal_iso, '#1d4ed8');
+        drawPill(ctx, pad.l + 150, pad.t + 22, '紅線：原始 GNB (Brier=0.1131, 低估正類)', 'rgba(254,242,242,0.96)', '#b91c1c', '#f87171');
+        drawPill(ctx, pad.l + pw - 145, pad.t + ph - 22, '藍線：Isotonic 校準 (Brier=0.0755, 貼近對角)', 'rgba(239,246,255,0.96)', '#1d4ed8', '#60a5fa');
+
+        ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+        [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(v => ctx.fillText(v.toFixed(1), toX(v), H - 22));
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        [0, 0.2, 0.4, 0.6, 0.8, 1.0].forEach(v => ctx.fillText(v.toFixed(1), pad.l - 8, toY(v)));
+        ctx.textAlign = 'center'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+        ctx.fillText('平均預測機率 Mean Predicted Probability', pad.l + pw / 2, H - 7);
+    }
+}
+
+// ==================== STAGE 4: 5 維同步 Notebook 真實 GNB 模擬器 ====================
+const SC_MEAN = SUMMARY.scaler.mean;
+const SC_SCALE = SUMMARY.scaler.scale;
+const GNB_PRIOR = SUMMARY.gnb_default.class_prior;
+const GNB_THETA = SUMMARY.gnb_default.theta_scaled;
+const GNB_VAR = SUMMARY.gnb_default.var_scaled;
+const FEAT_NAMES = ['Temperature', 'Pressure', 'Catalyst', 'Concentration', 'Stirring'];
+const DESIGN_BOUNDS = [[250, 450], [1.0, 5.0], [0.1, 2.0], [0.5, 3.0], [100, 500]];
+
+function predictRealGNB(xPhys) {
+    const z = xPhys.map((v, i) => (v - SC_MEAN[i]) / SC_SCALE[i]);
+    let lp0 = Math.log(GNB_PRIOR[0]);
+    let lp1 = Math.log(GNB_PRIOR[1]);
+    const contrib = [];
+    for (let i = 0; i < 5; i++) {
+        const t0 = -0.5 * (Math.log(2 * Math.PI * GNB_VAR[0][i]) + (z[i] - GNB_THETA[0][i]) ** 2 / GNB_VAR[0][i]);
+        const t1 = -0.5 * (Math.log(2 * Math.PI * GNB_VAR[1][i]) + (z[i] - GNB_THETA[1][i]) ** 2 / GNB_VAR[1][i]);
+        lp0 += t0;
+        lp1 += t1;
+        contrib.push(t1 - t0);
+    }
+    const m = Math.max(lp0, lp1);
+    const e0 = Math.exp(lp0 - m), e1 = Math.exp(lp1 - m);
+    const p1 = e1 / (e0 + e1);
+    return { p1, p0: 1 - p1, logOdds: lp1 - lp0, priorLogOdds: Math.log(GNB_PRIOR[1] / GNB_PRIOR[0]), contrib };
+}
+
+function applyS4Case(name) {
+    const presets = {
+        golden: [365, 3.40, 1.10, 1.80, 260],
+        grey:   [335, 2.80, 1.00, 1.70, 310],
+        cold:   [275, 1.60, 0.40, 1.20, 350],
+        hot:    [430, 3.20, 1.40, 2.10, 460]
+    };
+    const vals = presets[name];
+    document.getElementById('s4T').value = vals[0];
+    document.getElementById('s4P').value = vals[1];
+    document.getElementById('s4C').value = vals[2];
+    document.getElementById('s4R').value = vals[3];
+    document.getElementById('s4S').value = vals[4];
+    renderStage4();
+}
+
+function renderStage4() {
+    const T = parseFloat(document.getElementById('s4T').value);
+    const P = parseFloat(document.getElementById('s4P').value);
+    const C = parseFloat(document.getElementById('s4C').value);
+    const R = parseFloat(document.getElementById('s4R').value);
+    const S = parseFloat(document.getElementById('s4S').value);
+    const thr = parseFloat(document.getElementById('s4ThrMode').value);
+    const x = [T, P, C, R, S];
+
+    document.getElementById('s4ValT').textContent = T.toFixed(1) + ' °C';
+    document.getElementById('s4ValP').textContent = P.toFixed(2) + ' bar';
+    document.getElementById('s4ValC').textContent = C.toFixed(2) + ' wt%';
+    document.getElementById('s4ValR').textContent = R.toFixed(2) + ' mol/L';
+    document.getElementById('s4ValS').textContent = S.toFixed(0) + ' rpm';
+
+    // 外推檢查（嚴格比對設計操作域，合法邊界不誤報）
+    const oodList = [];
+    x.forEach((v, i) => {
+        if (v < DESIGN_BOUNDS[i][0] || v > DESIGN_BOUNDS[i][1]) {
+            oodList.push(`${FEAT_NAMES[i]}=${v} (設計域 ${DESIGN_BOUNDS[i][0]}–${DESIGN_BOUNDS[i][1]})`);
+        }
+    });
+    const alertBox = document.getElementById('s4OodAlert');
+    if (oodList.length > 0) {
+        alertBox.classList.remove('hidden');
+        document.getElementById('s4OodMsg').textContent = '外推紅線警報：' + oodList.join('、') + ' 已超出訓練設計操作域，高斯尾端密度外推風險高！';
+    } else {
+        alertBox.classList.add('hidden');
+    }
+
+    const res = predictRealGNB(x);
+    const isSucc = res.p1 >= thr;
+    const card = document.getElementById('s4ResultCard');
+    card.className = isSucc
+        ? 'rounded-xl p-3.5 border-2 bg-emerald-50 border-emerald-500'
+        : 'rounded-xl p-3.5 border-2 bg-rose-50 border-rose-500';
+    document.getElementById('s4PredLabel').className = isSucc ? 'text-xl font-extrabold text-emerald-800 mt-0.5' : 'text-xl font-extrabold text-rose-800 mt-0.5';
+    document.getElementById('s4PredLabel').textContent = isSucc ? '✅ 預測：反應成功 (1)' : '❌ 預測：反應失敗 (0)';
+    document.getElementById('s4PredProb').className = isSucc ? 'text-2xl font-extrabold font-mono-code text-emerald-700' : 'text-2xl font-extrabold font-mono-code text-rose-700';
+    document.getElementById('s4PredProb').textContent = (res.p1 * 100).toFixed(2) + '%';
+
+    let cascadeTxt = '';
+    if (res.p1 >= 0.55) cascadeTxt = '🚀 兩階段分流建議：高信心成功（P ≥ 0.55），GNB 直接亞毫秒放行！';
+    else if (res.p1 >= 0.20) cascadeTxt = '⚖️ 兩階段分流建議：落入灰區 [0.20, 0.55)，建議自動轉交 Stage 2 Random Forest 精判！';
+    else cascadeTxt = '🛑 兩階段分流建議：高信心失敗（P < 0.20），GNB 即時攔截並提醒調整溫度與壓力！';
+    document.getElementById('s4CascadeBadge').textContent = cascadeTxt;
+
+    // 繪製 2D Temperature x Pressure 切面熱圖
+    const cv = document.getElementById('canvasStage4Map');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const pad = { l: 54, r: 22, t: 28, b: 40 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+
+    const nx = 84, ny = 48;
+    const cw = pw / nx, ch = ph / ny;
+    const grid = [];
+    for (let j = 0; j < ny; j++) {
+        const row = [];
+        const pVal = 5.0 - (j + 0.5) / ny * 4.0;
+        for (let i = 0; i < nx; i++) {
+            const tVal = 250 + (i + 0.5) / nx * 200;
+            const pr = predictRealGNB([tVal, pVal, C, R, S]).p1;
+            row.push(pr);
+            if (pr >= 0.50) ctx.fillStyle = `rgba(5, 150, 105, ${(0.25 + (pr - 0.5) * 1.4).toFixed(3)})`;
+            else if (pr >= 0.35) ctx.fillStyle = `rgba(245, 158, 11, ${(0.18 + (pr - 0.35) * 1.2).toFixed(3)})`;
+            else ctx.fillStyle = `rgba(59, 130, 246, ${(0.06 + (0.35 - pr) * 0.45).toFixed(3)})`;
+            ctx.fillRect(pad.l + i * cw, pad.t + j * ch, cw + 0.8, ch + 0.8);
+        }
+        grid.push(row);
+    }
+
+    // 畫 τ=0.35 (綠) 與 τ=0.50 (深藍) 兩條等高線
+    for (let j = 0; j < ny - 1; j++) {
+        for (let i = 0; i < nx - 1; i++) {
+            const a = grid[j][i], b = grid[j][i + 1], c = grid[j + 1][i];
+            if ((a - 0.35) * (b - 0.35) <= 0 || (a - 0.35) * (c - 0.35) <= 0) {
+                ctx.fillStyle = '#047857';
+                ctx.fillRect(pad.l + i * cw - 0.8, pad.t + j * ch - 0.8, 2.8, 2.8);
+            }
+            if ((a - 0.50) * (b - 0.50) <= 0 || (a - 0.50) * (c - 0.50) <= 0) {
+                ctx.fillStyle = '#0f3460';
+                ctx.fillRect(pad.l + i * cw - 0.8, pad.t + j * ch - 0.8, 2.8, 2.8);
+            }
+        }
+    }
+
+    const toX = tv => pad.l + Math.max(0, Math.min(1, (tv - 250) / 200)) * pw;
+    const toY = pv => pad.t + (1 - Math.max(0, Math.min(1, (pv - 1.0) / 4.0))) * ph;
+    const cx = toX(T), cy = toY(P);
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, pad.t + ph); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad.l, cy); ctx.lineTo(pad.l + pw, cy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5; ctx.strokeRect(pad.l, pad.t, pw, ph);
+    drawPill(ctx, pad.l + 175, pad.t + 16, '深藍等高線 τ=0.50 ｜ 墨綠等高線 τ=0.35', 'rgba(255,255,255,0.95)', '#0f3460', '#cbd5e1');
+    drawPill(ctx, cx, cy - 18, `(${T.toFixed(0)}°C, ${P.toFixed(1)} bar) → ${(res.p1*100).toFixed(1)}%`, 'rgba(255,255,255,0.96)', '#991b1b', '#f87171');
+
+    ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", sans-serif'; ctx.textAlign = 'center';
+    for (let t = 250; t <= 450; t += 50) ctx.fillText(t + '°C', pad.l + (t - 250) / 200 * pw, H - 20);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let p = 1; p <= 5; p++) ctx.fillText(p.toFixed(1), pad.l - 7, pad.t + (1 - (p - 1) / 4) * ph);
+    ctx.textAlign = 'center'; ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
+    ctx.fillText('Temperature (°C) ｜ 固定其他三變數於目前滑桿設定', pad.l + pw / 2, H - 6);
+
+    // 繪製 5 特徵 + 先驗 對數似然比條形圖
+    const cb = document.getElementById('canvasStage4Bar');
+    const bx = cb.getContext('2d');
+    const BW = cb.width, BH = cb.height;
+    bx.clearRect(0, 0, BW, BH);
+    bx.fillStyle = '#ffffff'; bx.fillRect(0, 0, BW, BH);
+
+    document.getElementById('s4LogOddsSum').textContent = `總對數勝算比 Log-Odds = ${res.logOdds >= 0 ? '+' : ''}${res.logOdds.toFixed(3)}`;
+
+    const items = [
+        { lbl: 'Prior 先驗比', val: res.priorLogOdds },
+        ...FEAT_NAMES.map((nm, i) => ({ lbl: nm, val: res.contrib[i] }))
+    ];
+    const maxAbs = Math.max(1.5, ...items.map(it => Math.abs(it.val)));
+    const leftM = 128, rightM = 58;
+    const centerX = leftM + (BW - leftM - rightM) / 2;
+    const halfW = (BW - leftM - rightM) / 2;
+    const rowH = BH / items.length;
+
+    bx.strokeStyle = '#64748b'; bx.lineWidth = 1.4;
+    bx.beginPath(); bx.moveTo(centerX, 4); bx.lineTo(centerX, BH - 4); bx.stroke();
+
+    items.forEach((it, idx) => {
+        const yMid = idx * rowH + rowH / 2;
+        const barW = (it.val / maxAbs) * (halfW - 18);
+        bx.fillStyle = it.val >= 0 ? '#10b981' : '#f43f5e';
+        if (barW >= 0) bx.fillRect(centerX, yMid - 9, barW, 18);
+        else bx.fillRect(centerX + barW, yMid - 9, -barW, 18);
+
+        bx.fillStyle = '#1e293b';
+        bx.font = 'bold 11.5px "JetBrains Mono", "Noto Sans TC", sans-serif';
+        bx.textAlign = 'right'; bx.textBaseline = 'middle';
+        bx.fillText(it.lbl, leftM - 10, yMid);
+
+        bx.fillStyle = it.val >= 0 ? '#047857' : '#be123c';
+        bx.textAlign = it.val >= 0 ? 'left' : 'right';
+        bx.fillText((it.val >= 0 ? '+' : '') + it.val.toFixed(3), centerX + barW + (it.val >= 0 ? 6 : -6), yMid);
+    });
+}
+
+// ==================== STAGE 5: 互動隨堂測驗 ====================
+const QUIZ_QUESTIONS = [
+    {
+        q: '1. 在數學上，高斯樸素貝氏分類器（Gaussian NB）在兩類別特徵變異數不相等（σ₁² ≠ σ₀²）時，所形成的決策邊界形狀為何？',
+        opts: ['一定是軸平行階梯矩形（與決策樹相同）', '一定是線性超平面', '軸對齊的二次曲面（如超橢圓、雙曲面或拋物面）', '任意非參數複雜折線'],
+        ans: 2,
+        exp: '展開 log P(C₁|X) = log P(C₀|X) 後，因變異數不同，xᵢ² 二次項不會消去，且因條件獨立不含交叉項 xᵢxⱼ，故形成軸對齊的二次曲面！僅在兩類變異數完全相等時才退化為線性邊界。'
+    },
+    {
+        q: '2. 既然 GNB 在純數學上對單調線性縮放具不變性，為何在 scikit-learn 實務上仍強烈建議先做 StandardScaler 標準化？',
+        opts: ['不標準化會造成 GaussianNB 語法報錯', 'var_smoothing 係乘上所有特徵的「最大變異數」，未標準化會讓小尺度特徵承受過度平滑', '標準化可以把均勻分佈變成完美高斯分佈', '標準化可以消除特徵之間的條件相關性'],
+        ans: 1,
+        exp: 'scikit-learn 在所有特徵變異數上都加上 var_smoothing × max_m Var(x_m)。若溫度變異數為 3400 而催化劑僅 0.3，未標準化會嚴重扭曲催化劑的變異數！'
+    },
+    {
+        q: '3. 在本單元化工反應實測中，GNB 預設閾值 0.50 準確率為 83.00%、Recall 僅 47.37%，但 ROC-AUC 卻高達 0.9566。這代表什麼意義？',
+        opts: ['模型嚴重過擬合訓練資料', '模型對樣本的排序區分能力極佳，只是原始成功機率被系統性低估，預設門檻 0.50 過於嚴苛', '資料集特徵數量太少導致隨機猜測', '必須改用更大的 var_smoothing 才能改善'],
+        ans: 1,
+        exp: '高 ROC-AUC 代表排序力強大！本案最大 P(Success) 僅 0.6802，將決策閾值下調至 0.35 後，準確率立刻由 83.00% 躍升至 90.00%、F1 躍升至 0.8438。'
+    },
+    {
+        q: '4. 關於本單元 5-Fold Isotonic 機率校準實驗的實證結論，下列何者正確？',
+        opts: ['GNB 永遠自帶完美校準機率，不需要校準', '原始 GNB 在 0.40–0.65 區間嚴重低估真實成功率；經 Isotonic 校準後 Brier Score 下降 33.2%（0.1131 → 0.0755）', '校準只會降低準確率，僅適合美觀繪圖', '機率校準需要大幅增加模型推論時間至數秒'],
+        ans: 1,
+        exp: '條件獨立與高斯假設違反會造成機率偏差；Isotonic 校準將 Brier Score 壓低 33.2%，同時讓預設 0.50 門檻的準確率提升至 89.33%！'
+    },
+    {
+        q: '5. 使用 GaussianNB.partial_fit() 將 700 筆訓練資料分 5 批增量訓練，第 5 批完成後與一次性 fit() 的測試準確率差異為何？',
+        opts: ['會明顯變差約 5–10%', '必定單調遞增且永不震盪', '數學精確收斂至完全一致（差異 0.0000），儘管小批次初期會因抽樣先驗比例出現波動', '必須保存所有歷史樣本在記憶體中才能收斂'],
+        ans: 2,
+        exp: 'partial_fit() 採用 Chan 線上均值／變異數合併演算法，無須保存歷史資料且全數餵完後與批次訓練數學完全等價（83.00%，誤差 0.0000）！'
+    },
+    {
+        q: '6. 在每秒千筆感測器讀值的連續製程監控中，如何最有效結合 GNB 與 Random Forest 的各自優勢？',
+        opts: ['直接放棄 GNB，全部用 Random Forest 硬算', '採用兩階段混合分流：Stage 1 用 GNB 亞毫秒處理 75%+ 高信心樣本，僅將灰區樣本交給 Stage 2 RF 精判', '先用 RF 預測再丟給 GNB 重算一次', '把 var_smoothing 設為 100 模擬隨機森林'],
+        ans: 1,
+        exp: '兩階段混合架構能發揮 GNB 0.87 ms 超高速與 0.9566 高排序力，省下約 4 倍樹模型算力同時維持約 94% 綜合精度！'
+    }
+];
+
+let quizAnswers = new Array(QUIZ_QUESTIONS.length).fill(null);
+
+function renderQuiz() {
+    const box = document.getElementById('quizContainer');
+    let score = 0;
+    box.innerHTML = QUIZ_QUESTIONS.map((item, qi) => {
+        const picked = quizAnswers[qi];
+        if (picked === item.ans) score++;
+        const optsHtml = item.opts.map((opt, oi) => {
+            let cls = 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-800';
+            if (picked !== null) {
+                if (oi === item.ans) cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-bold';
+                else if (oi === picked) cls = 'bg-rose-50 border-rose-500 text-rose-900 font-bold';
+                else cls = 'bg-slate-50 border-slate-200 text-slate-400';
+            }
+            const tag = String.fromCharCode(65 + oi);
+            return `<button onclick="pickQuiz(${qi},${oi})" class="w-full text-left px-3.5 py-2 rounded-lg border text-xs transition ${cls}"><span class="font-mono-code font-bold mr-2">(${tag})</span>${opt}</button>`;
+        }).join('');
+        const fbHtml = picked !== null
+            ? `<div class="mt-2.5 p-2.5 rounded-lg text-xs leading-relaxed ${picked === item.ans ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-rose-50 text-rose-900 border border-rose-200'}"><strong>${picked === item.ans ? '✅ 答對！' : '❌ 再想想：'}</strong>${item.exp}</div>`
+            : '';
+        return `<div class="bg-white border border-slate-200 rounded-xl p-4"><div class="text-sm font-bold text-[#0F3460] mb-2.5">${item.q}</div><div class="space-y-1.5">${optsHtml}</div>${fbHtml}</div>`;
+    }).join('');
+    document.getElementById('quizScore').textContent = String(score);
+}
+
+function pickQuiz(qi, oi) {
+    quizAnswers[qi] = oi;
+    renderQuiz();
+}
+
+function resetQuiz() {
+    quizAnswers = new Array(QUIZ_QUESTIONS.length).fill(null);
+    renderQuiz();
+}
+
+// ==================== 初始化 ====================
+window.addEventListener('DOMContentLoaded', () => {
+    renderStage0();
+    renderStage1();
+    renderStage2();
+    renderStage3();
+    renderStage4();
+    renderQuiz();
+    if (window.renderMathInElement) {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+});
+</script>
+</body>
+</html>

@@ -1,22 +1,20 @@
 # Unit12 梯度提升分類 | Gradient Boosting Classifier
 
-> **最後更新**：2026-01-18
+> **最後更新**：2026-11-23
 
 ---
 
 ## 學習目標
 
-本節課將深入學習**梯度提升分類 (Gradient Boosting Classifier)**，這是目前最強大的機器學習方法之一，在各種競賽和實務應用中表現卓越。通過本節課，您將能夠：
+本節課將深入學習**梯度提升分類（Gradient Boosting Classifier）**，這是目前表格式數據（Tabular Data）中最強大的監督式學習方法之一，廣泛應用於製程故障診斷、產品品質分級與反應條件最佳化。透過本節課，您將能夠：
 
-- 理解 Boosting 與 Bagging 的核心差異
-- 掌握梯度提升的工作原理與數學基礎
-- 學習 sklearn 中 `GradientBoostingClassifier` 的使用方法
-- 理解並設定關鍵超參數（learning_rate, n_estimators, max_depth）
-- 應用梯度提升方法解決化工分類問題
-- 評估模型性能並與其他方法比較
-- 理解梯度提升的優勢與潛在風險（過擬合）
-
-**性能預期說明**：梯度提升通過序列化學習策略，理論上能夠逐步修正錯誤並達到更高準確率。在實際工業數據中，通常比 Random Forest 有 3-8% 的性能提升。但在本教學使用的模擬數據中，由於決策邊界相對簡單，各模型性能可能較為接近。**本課程重點在於理解 Boosting 的核心思想與完整開發流程**。
+- 理解 **Boosting** 與 **Bagging** 兩大集成學習流派的核心差異（偏差降低 vs. 變異數降低）
+- 掌握梯度提升於函數空間中進行梯度下降的數學框架與對數損失（Log-Loss）偽殘差推導
+- 熟練使用 `scikit-learn` 中的 `GradientBoostingClassifier` 進行二分類與多分類建模
+- 精通核心超參數（`learning_rate`、`n_estimators`、`max_depth`、`subsample`）之縮減權衡與正則化機制
+- 運用 `staged_predict`、`staged_predict_proba` 與 **Early Stopping**（`n_iter_no_change`）即時監控並抑制過擬合
+- 結合 MDI、置換特徵重要性（Permutation Importance）與部分依賴圖（PDP）詮釋化工製程物理機制
+- 理解「貝葉斯最佳準確率上限」與機率校準指標（Log-Loss、ROC-AUC）在真實工程選模中的決定性意義
 
 ---
 
@@ -24,1396 +22,548 @@
 
 ### 1.1 集成學習的兩大流派
 
-在 Unit12_Random_Forest_Classifier 中，我們學習了基於 **Bagging** 的集成方法。現在讓我們認識另一個更強大的流派：**Boosting**。
+在 `Unit12_Random_Forest_Classifier` 中，我們學習了基於 **Bagging** 的隨機森林方法。集成學習（Ensemble Learning）的核心理念是「三個臭皮匠勝過一個諸葛亮」，但組合多個基學習器（Base Learners）存在兩條截然不同的技術路線：
 
-#### Bagging (Bootstrap Aggregating)
+#### Bagging（Bootstrap Aggregating）
 
-**核心思想**：並行訓練多個獨立模型，最後投票決定
+**核心思想**：並行訓練多個彼此獨立的強學習器（深樹），透過多數決或機率平均來**降低變異數（Variance）**。
 
-- 每個模型在不同的 Bootstrap 樣本上訓練
-- 模型之間相互獨立，可並行訓練
-- 通過**平均化**降低方差（variance）
-- 代表：Random Forest
+- 每棵樹在獨立的自助抽樣（Bootstrap）樣本與隨機特徵子集上生長
+- 樹與樹之間無依賴關係，極易高度並行運算
+- 典型代表：**Random Forest**、Extra-Trees
 
-```
-數據集 → [Bootstrap 樣本1] → 模型1 ↘
-      → [Bootstrap 樣本2] → 模型2 → 投票 → 最終預測
-      → [Bootstrap 樣本3] → 模型3 ↗
-```
-
-#### Boosting
-
-**核心思想**：序列化訓練，每個新模型專注於修正前一個模型的錯誤
-
-- 模型按順序逐個訓練
-- 後面的模型關注前面模型預測錯誤的樣本
-- 通過**累加**多個弱學習器（weak learner）達到強學習效果
-- 降低偏差（bias）
-- 代表：AdaBoost, Gradient Boosting, XGBoost
-
-```
-數據集 → 模型1 → 找出錯誤 → 模型2（修正錯誤）→ 找出錯誤 → 模型3（再修正）→ ... → 最終預測
+```text
+原始訓練集 ─┬─→ [Bootstrap 樣本 1] ─→ 深樹模型 1 ↘
+            ├─→ [Bootstrap 樣本 2] ─→ 深樹模型 2 ─→ 機率平均 / 投票 ─→ 最終預測
+            └─→ [Bootstrap 樣本 3] ─→ 深樹模型 3 ↗
 ```
 
-### 1.2 Bagging vs Boosting 對比
+#### Boosting（提升法）
 
-| 維度 | Bagging | Boosting |
-|-----|---------|----------|
-| **訓練方式** | 並行訓練 | 序列訓練 |
-| **模型關係** | 獨立 | 依賴（後續修正前一個） |
-| **主要降低** | 方差（Variance） | 偏差（Bias） |
-| **訓練速度** | 快（可並行） | 慢（必須序列） |
-| **過擬合風險** | 低 | 較高（需小心調參） |
-| **典型代表** | Random Forest | Gradient Boosting |
-| **適用場景** | 高方差模型（深樹） | 高偏差模型（淺樹） |
+**核心思想**：序列化訓練多個弱學習器（淺樹），每一棵新樹皆專門用來修正前面所有樹累加後的殘餘錯誤，逐步**降低偏差（Bias）**。
 
-### 1.3 為什麼需要 Gradient Boosting？
+- 模型依嚴格時間順序逐棵建構，後一棵樹依賴前一階段之預測結果
+- 每棵樹僅需捕捉局部殘差結構，並透過學習率（Shrinkage）小步長累加
+- 典型代表：**AdaBoost**、**Gradient Boosting**、XGBoost、LightGBM、CatBoost
 
-**Random Forest 的局限**：
+```text
+初始常數預測 F_0 ─→ 計算偽殘差 r_1 ─→ 淺樹 f_1 修正 ─→ F_1
+                  ─→ 計算偽殘差 r_2 ─→ 淺樹 f_2 修正 ─→ F_2 ─→ ... ─→ F_M 最終預測
+```
 
-- 所有樹地位平等，無法針對性改進
-- 即使增加樹的數量，性能也會趨於飽和
-- 對於複雜的決策邊界，可能無法充分擬合
+### 1.2 Bagging vs. Boosting 核心比較
 
-**Gradient Boosting 的優勢**：
-
-- 逐步聚焦於困難樣本
-- 每棵新樹彌補前面樹的不足
-- 可以持續提升性能（直到過擬合）
-- 通常能達到更高的準確率
+| 比較維度 | Bagging（Random Forest） | Boosting（Gradient Boosting） |
+| :--- | :--- | :--- |
+| **訓練方式** | 並行訓練（獨立建樹） | 序列訓練（逐步相依） |
+| **基學習器型態** | 低偏差、高變異數之深樹（ `max_depth=None` ） | 高偏差、低變異數之淺樹（ `max_depth=3–5` ） |
+| **主要統計效果** | 透過平均大幅降低變異數（Variance） | 透過殘差累加持續降低偏差（Bias） |
+| **訓練速度** | 快（天然支援多核心並行） | 較慢（樹間具序列相依性） |
+| **過擬合風險** | 低（增加樹數量不會惡化泛化） | 較高（樹過多或學習率過大易記憶雜訊） |
+| **超參數敏感度** | 低（預設值即具穩健表現） | 高（須協調學習率、樹數、深度與子採樣） |
+| **機率校準與上限** | 中高且穩健 | 調優得當時可達最高精度與最佳 Log-Loss |
 
 ---
 
-## 2. 梯度提升工作原理
+## 2. 梯度提升的數學原理與殘差修正機制
 
-### 2.1 Boosting 的數學框架
+### 2.1 加法模型與前向分步演算法
 
-#### 加法模型 (Additive Model)
-
-Boosting 的核心思想是構建一個**加法模型**：
+梯度提升建構一個由 $M$ 棵回歸決策樹組成的**加法模型（Additive Model）**：
 
 $$
-F(x) = \sum_{m=1}^{M} f_m(x)
+F_M(\mathbf{x}) = F_0(\mathbf{x}) + \sum_{m=1}^{M} \nu \, h_m(\mathbf{x})
 $$
 
 其中：
-- $F(x)$ ：最終模型
-- $f_m(x)$ ：第 $m$ 個弱學習器（通常是決策樹）
-- $M$ ：弱學習器總數
+- $F_0(\mathbf{x})$ ：第 0 步常數初始預測值
+- $h_m(\mathbf{x})$ ：第 $m$ 步所擬合的弱學習器（通常為葉節點數有限的 CART 回歸樹）
+- $\nu \in (0, 1]$ ：學習率（Learning Rate / Shrinkage Factor），控制每棵樹對總預測值的步長貢獻
 
-#### 前向分步算法 (Forward Stagewise Additive Modeling)
-
-模型按照**貪心策略**逐步構建：
+透過**前向分步演算法（Forward Stagewise Additive Modeling）**，在第 $m$ 步固定先前的累積模型 $F_{m-1}(\mathbf{x})$ ，尋找最佳的新增基函數 $h_m(\mathbf{x})$ 以最小化整體經驗損失：
 
 $$
-F_m(x) = F_{m-1}(x) + f_m(x)
+h_m = \arg\min_{h} \sum_{i=1}^{N} L\!\left(y_i,\, F_{m-1}(\mathbf{x}_i) + h(\mathbf{x}_i)\right)
 $$
 
-每次添加一個新的弱學習器 $f_m(x)$ ，目標是最小化損失函數：
+### 2.2 函數空間中的梯度下降
+
+直接針對任意可微損失函數 $L(y, F)$ 求解上式往往缺乏封閉解。Jerome Friedman（2001）提出將傳統參數空間的梯度下降推廣至**函數空間（Function Space）**：
+
+- **參數空間梯度下降**： $\theta_{m} = \theta_{m-1} - \alpha \nabla_{\theta} L(\theta_{m-1})$
+- **函數空間梯度提升**：將每個訓練樣本上的當前預測值 $F_{m-1}(\mathbf{x}_i)$ 視為待最佳化變數，沿著損失函數的**負梯度方向**更新函數值。
+
+定義第 $m$ 輪迭代中，第 $i$ 筆樣本的**偽殘差（Pseudo-Residual）**為損失函數對當前模型輸出 $F_{m-1}(\mathbf{x}_i)$ 的負偏導數：
 
 $$
-f_m = \arg\min_{f} \sum_{i=1}^{N} L(y_i, F_{m-1}(x_i) + f(x_i))
+r_{im} = -\left[ \frac{\partial L\!\left(y_i,\, F(\mathbf{x}_i)\right)}{\partial F(\mathbf{x}_i)} \right]_{F = F_{m-1}}
 $$
 
-### 2.2 梯度提升的核心創新
+接著訓練一棵回歸決策樹去擬合配對資料 $\{(\mathbf{x}_i,\, r_{im})\}_{i=1}^{N}$ ，將輸入空間劃分為 $J_m$ 個互斥的葉節點區域 $R_{1m}, R_{2m}, \dots, R_{J_m m}$ 。
 
-**關鍵問題**：如何找到最優的 $f_m(x)$？
+### 2.3 二分類對數損失（Log-Loss）完整推導
 
-直接優化損失函數在數學上很困難。**梯度提升的創新**：將問題轉化為**梯度下降**問題。
-
-#### 梯度下降類比
-
-在梯度下降中，我們更新參數 $\theta$ ：
+對於二分類問題（標籤 $y_i \in \{0, 1\}$ ），模型輸出 $F(\mathbf{x}_i)$ 代表**對數勝算比（Log-Odds）**，經由 Sigmoid 函數映射為正類別機率 $p_i$ ：
 
 $$
-\theta_{new} = \theta_{old} - \alpha \cdot \nabla_{\theta} L(\theta)
+p_i = \sigma\!\left(F(\mathbf{x}_i)\right) = \frac{1}{1 + e^{-F(\mathbf{x}_i)}}
 $$
 
-在梯度提升中，我們更新**函數**：
+單筆樣本之負對數似然損失（二元交叉熵 / Log-Loss）為：
 
 $$
-F_m(x) = F_{m-1}(x) - \alpha \cdot \text{gradient}
+L(y_i, F_i) = -\left[ y_i \ln p_i + (1 - y_i) \ln(1 - p_i) \right] = \ln\!\left(1 + e^{F_i}\right) - y_i F_i
 $$
 
-其中，梯度是對**預測值**的偏導數：
+#### 步驟 1：常數初始化 $F_0(\mathbf{x})$
+
+令 $\sum_{i=1}^{N} \frac{\partial L(y_i, \gamma)}{\partial \gamma} = 0$ ，可得初始對數勝算比即為訓練集正負樣本比例之對數：
 
 $$
-\text{gradient}_i = \frac{\partial L(y_i, F(x_i))}{\partial F(x_i)} \Big|_{F=F_{m-1}}
+F_0(\mathbf{x}) = \ln\!\left( \frac{\bar{y}}{1 - \bar{y}} \right), \qquad \bar{y} = \frac{1}{N}\sum_{i=1}^{N} y_i
 $$
 
-#### 具體步驟
+例如在我們後續的化工催化案例中，訓練集成功率 $\bar{y} = 0.4381$ ，故初始輸出 $F_0 = \ln(0.4381 / 0.5619) \approx -0.2488$ 。
 
-1. **初始化**：通常使用常數函數
-   $$
-   F_0(x) = \arg\min_{\gamma} \sum_{i=1}^{N} L(y_i, \gamma)
-   $$
+#### 步驟 2：計算偽殘差（一階負梯度）
 
-2. **計算負梯度**（偽殘差）：
-   $$
-   r_{im} = -\frac{\partial L(y_i, F_{m-1}(x_i))}{\partial F_{m-1}(x_i)}
-   $$
-
-3. **擬合決策樹**：訓練一棵樹 $f_m(x)$ 來預測 $r_{im}$
-
-4. **更新模型**：
-   $$
-   F_m(x) = F_{m-1}(x) + \nu \cdot f_m(x)
-   $$
-   其中 $\nu$ 是學習率（learning rate）
-
-5. **重複**：直到達到指定的樹數量 $M$
-
-### 2.3 分類問題的損失函數
-
-對於二分類問題，常用**對數損失 (Log Loss)**：
+對 $F_i$ 微分可得極為簡潔的結果：
 
 $$
-L(y, F) = -\sum_{i=1}^{N} [y_i \log(p_i) + (1-y_i) \log(1-p_i)]
+\frac{\partial L(y_i, F_i)}{\partial F_i} = \frac{e^{F_i}}{1 + e^{F_i}} - y_i = p_i - y_i
 $$
 
-其中，機率通過 sigmoid 函數轉換：
+因此，第 $m$ 輪的負梯度（偽殘差）恰好就是**真實標籤與當前預測機率的差值**：
 
 $$
-p_i = \frac{1}{1 + e^{-F(x_i)}}
+r_{im} = y_i - p_{i,\, m-1}
 $$
 
-負梯度為：
+- 若真實為成功（ $y_i = 1$ ）而目前預測機率僅 $0.30$ ，則偽殘差 $r_{im} = +0.70$ ，下一棵樹會用力把該區域的對數勝算比往上推升。
+- 若真實為失敗（ $y_i = 0$ ）而目前預測機率為 $0.80$ ，則偽殘差 $r_{im} = -0.80$ ，下一棵樹會大幅下修該區域的對數勝算比。
+
+#### 步驟 3：葉節點最佳輸出值（單步牛頓-拉夫森近似）
+
+與回歸平方誤差直接取葉內均值不同，分類對數損失在每個葉節點區域 $R_{jm}$ 內須最小化 $\sum_{\mathbf{x}_i \in R_{jm}} L(y_i, F_{m-1}(\mathbf{x}_i) + \gamma)$ 。進行二階泰勒展開並取單步牛頓更新，可求得葉節點最佳增量 $\gamma_{jm}$ ：
 
 $$
-r_{im} = y_i - p_{im}
+\gamma_{jm} = \frac{\sum_{\mathbf{x}_i \in R_{jm}} (y_i - p_{i,\, m-1})}{\sum_{\mathbf{x}_i \in R_{jm}} p_{i,\, m-1}\left(1 - p_{i,\, m-1}\right)} = \frac{\sum_{\mathbf{x}_i \in R_{jm}} r_{im}}{\sum_{\mathbf{x}_i \in R_{jm}} p_{i,\, m-1}\left(1 - p_{i,\, m-1}\right)}
 $$
 
-這就是**殘差**！也就是說，每棵新樹都在擬合當前模型的預測殘差。
+其中分母 $p(1 - p)$ 即為二階導數（Hessian）。這解釋了為什麼即使預測機率極度自信（ $p \approx 0.99$ ），模型也不會因過度調整而爆炸，並確保每個葉節點皆指向對數損失最速下降的方向。
+
+#### 步驟 4：縮減更新（Shrinkage）
+
+將新樹的葉節點輸出乘以學習率 $\nu$ 後累加至總模型：
+
+$$
+F_m(\mathbf{x}) = F_{m-1}(\mathbf{x}) + \nu \sum_{j=1}^{J_m} \gamma_{jm} \, \mathbb{I}(\mathbf{x} \in R_{jm})
+$$
+
+重複步驟 2 至步驟 4 共 $M$ 輪（或直到 Early Stopping 觸發），最終由 $p(\mathbf{x}) = \sigma(F_M(\mathbf{x}))$ 輸出 calibrated 成功機率。
 
 ---
 
-## 3. Gradient Boosting vs Random Forest
+## 3. Gradient Boosting vs. Random Forest 深入對照
 
-### 3.1 核心差異對比
+### 3.1 學習行為視覺化直覺
 
-| 維度 | Random Forest | Gradient Boosting |
-|-----|---------------|-------------------|
-| **學習方式** | 並行、獨立 | 序列、依賴 |
-| **樹的作用** | 平等投票 | 逐步修正 |
-| **樹的複雜度** | 深樹（低偏差、高方差） | 淺樹（高偏差、低方差） |
-| **典型深度** | 不限制（max_depth=None） | 淺樹（max_depth=3-5） |
-| **主要改善** | 降低方差 | 降低偏差 |
-| **訓練速度** | 快（可並行） | 慢（必須序列） |
-| **過擬合風險** | 低 | 高（需小心 learning_rate） |
-| **調參複雜度** | 低 | 高 |
-| **性能上限** | 中等 | 高 |
+**Random Forest（平行獨立平均）**：每棵深樹獨立捕捉不同抽樣變異，最終平均消除單棵樹的高變異數，但單棵樹無法針對困難樣本反覆補強。
 
-### 3.2 視覺化理解
-
-#### Random Forest 的學習過程
-
-```
-樹1: 準確率 70%  ┐
-樹2: 準確率 68%  ├→ 平均 → 最終準確率 72%
-樹3: 準確率 71%  ┘
+```text
+深樹 1 (Acc 64%) ┐
+深樹 2 (Acc 65%) ├→ 機率平均 → 穩定降低變異數 (Acc ~66.5%, Gap 較大因單樹記住訓練點)
+深樹 3 (Acc 63%) ┘
 ```
 
-所有樹從相同數據（不同 Bootstrap 樣本）學習，彼此獨立。
+**Gradient Boosting（序列殘差精修）**：從常數基準出發，每棵淺樹只負責修補前一輪的系統性誤差。
 
-#### Gradient Boosting 的學習過程
-
+```text
+F_0 (常數 56.2%) → +ν*Tree1 → +ν*Tree2 → ... → +ν*Tree64 (Early Stop 達最佳泛化)
+                                             → 若繼續累加至 Tree200+ → 開始記憶隨機雜訊 (過擬合!)
 ```
-初始: 準確率 55% → 樹1修正 → 準確率 62% → 樹2修正 → 準確率 68% → 樹3修正 → 準確率 75%
-```
 
-每棵樹專注於前面模型的錯誤，持續改進。
+### 3.2 化工選模指南：何時該選哪一個？
 
-### 3.3 何時選擇哪一個？
-
-**選擇 Random Forest**：
-- 數據有較高噪聲
-- 希望快速訓練
-- 需要模型穩定性
-- 不想花太多時間調參
-- 資源有限（可並行加速）
-
-**選擇 Gradient Boosting**：
-- 追求最高準確率
-- 數據質量較好（噪聲低）
-- 願意投入時間精細調參
-- 有足夠的計算資源
-- 可以接受較長的訓練時間
+| 應用情境 | 建議首選模型 | 工程理由 |
+| :--- | :--- | :--- |
+| 快速建立穩健基線、人力調參時間有限 | **Random Forest** | 幾乎不須調參、不易隨樹數增加而過擬合、可多核並行 |
+| 追求最佳機率校準（Log-Loss）與排序精度（ROC-AUC） | **Gradient Boosting** | 透過對數損失直接最佳化機率輸出，搭配 Early Stopping 表現最優 |
+| 製程存在複雜非線性交互與系統性漂移 | **Gradient Boosting** | 序列殘差修正能逐步逼近平滑非線性曲面（如 Arrhenius 動力學） |
+| 高度隨機雜訊且樣本量極少 | **Random Forest / 淺層正則化 GB** | 須嚴格限制樹深度與採樣率，避免 Boosting 追逐雜訊 |
 
 ---
 
-## 4. sklearn 中的 GradientBoostingClassifier
+## 4. sklearn 中的 `GradientBoostingClassifier` 核心超參數詳解
 
-### 4.1 基本使用
-
-#### 導入與初始化
+### 4.1 基本呼叫架構
 
 ```python
 from sklearn.ensemble import GradientBoostingClassifier
 
-# 建立梯度提升分類器
 gb_model = GradientBoostingClassifier(
-    n_estimators=100,           # 樹的數量
-    learning_rate=0.1,          # 學習率
-    max_depth=3,                # 樹的最大深度
-    min_samples_split=2,        # 分裂所需最小樣本數
-    min_samples_leaf=1,         # 葉節點最小樣本數
-    subsample=1.0,              # 樣本子集比例
-    random_state=42,            # 隨機種子
-    verbose=0                   # 訓練過程輸出
+    loss='log_loss',          # 損失函數（預設對數損失，亦支援 'exponential'）
+    n_estimators=100,         # 弱學習器（樹）的數量 M
+    learning_rate=0.1,        # 學習率 ν（縮減係數）
+    max_depth=3,              # 單棵決策樹最大深度（建議淺樹 3–5）
+    min_samples_split=2,      # 節點分裂最小樣本數
+    min_samples_leaf=1,       # 葉節點最小樣本數
+    subsample=1.0,            # 隨機子採樣比例（< 1.0 即為 Stochastic GB）
+    max_features=None,        # 每次分裂考量之特徵子集大小
+    random_state=42           # 固定隨機種子確保可重現性
 )
 
-# 訓練模型
 gb_model.fit(X_train, y_train)
-
-# 預測
-y_pred = gb_model.predict(X_test)
-y_proba = gb_model.predict_proba(X_test)
+y_pred  = gb_model.predict(X_test)
+y_proba = gb_model.predict_proba(X_test)[:, 1]
 ```
 
-### 4.2 關鍵參數詳解
+### 4.2 四大核心超參數詳解
 
-#### 4.2.1 n_estimators（樹的數量）
+#### 1. `learning_rate`（學習率 $\nu$ ）與 `n_estimators`（樹數量 $M$ ）
 
-- **預設值**：100
-- **建議範圍**：50-500
-- **影響**：
-  - 數量越多，模型越強大，但訓練時間越長
-  - 過多可能導致過擬合
-  - 需要與 `learning_rate` 平衡
-
-**選擇策略**：
-
-```python
-# 使用驗證曲線找最佳值
-import numpy as np
-from sklearn.model_selection import cross_val_score
-
-scores = []
-for n in range(50, 501, 50):
-    gb = GradientBoostingClassifier(n_estimators=n, learning_rate=0.1, random_state=42)
-    score = cross_val_score(gb, X_train, y_train, cv=5).mean()
-    scores.append(score)
-    print(f"n_estimators={n}, CV Score={score:.4f}")
-```
-
-#### 4.2.2 learning_rate（學習率）
-
-- **預設值**：0.1
-- **建議範圍**：0.01-0.3
-- **影響**：
-  - 控制每棵樹的貢獻程度
-  - 較小的值需要更多樹，但通常泛化更好
-  - 較大的值訓練快，但容易過擬合
-
-**權衡關係**：
+兩者構成梯度提升最關鍵的**縮減權衡（Shrinkage Trade-off）**：
 
 $$
-\text{總學習能力} \approx n\_estimators \times learning\_rate
+\text{模型有效學習容量} \;\propto\; \mathrm{n\_estimators} \times \mathrm{learning\_rate}
 $$
 
-**常見組合**：
+- **較小學習率（0.01–0.05）+ 較多樹（100–500）**：每步修正幅度溫和，對單一雜訊樣本較不敏感，通常具備更平滑的泛化表現與更低 Log-Loss，但訓練耗時較長。
+- **較大學習率（0.1–0.2）+ 較少樹（15–60）**：初期收斂極快，但極容易在超過最佳樹數後迅速過擬合，驗證曲線呈現明顯「深 V 型反彈」。
 
-| learning_rate | n_estimators | 適用場景 |
-|---------------|--------------|----------|
-| 0.1 | 100-200 | 快速實驗、基線模型 |
-| 0.05 | 200-400 | 平衡性能與速度 |
-| 0.01 | 500-1000 | 追求最佳性能 |
+#### 2. `max_depth`（單棵樹深度）
 
-#### 4.2.3 max_depth（樹的最大深度）
+- 預設值為 `3` ，化工表格式數據建議落在 `3–5` 。
+- 樹深度決定了單棵弱學習器能捕捉的**最高特徵交互階數**（深度 $d$ 最多同時捕捉 $d$ 個特徵的交互效應）。過深的樹（如 `max_depth >= 8` ）會使單步修正過度精細，迅速記憶訓練雜訊。
 
-- **預設值**：3
-- **建議範圍**：3-8
-- **影響**：
-  - 控制每棵樹的複雜度
-  - Gradient Boosting 通常使用淺樹（3-5 層）
-  - 過深容易過擬合
+#### 3. `subsample`（隨機梯度提升子採樣比例）
 
-**與 Random Forest 的對比**：
+- 當設定 `subsample < 1.0` （實務推薦 `0.7–0.8` ）時，演算法轉為 **Stochastic Gradient Boosting**（Friedman, 2002）：每棵新樹僅在隨機無放回抽取的部分訓練樣本上擬合殘差。
+- 具備雙重優勢：**降低變異數並抑制過擬合**，同時縮減單棵樹擬合計算量；此外還附帶計算袋外改善量（`oob_improvement_`）。
 
-| 模型 | 典型 max_depth | 原因 |
-|------|---------------|------|
-| Random Forest | 不限制或很深（10-20+） | 需要低偏差的強學習器 |
-| Gradient Boosting | 淺（3-5） | 使用弱學習器，逐步累加 |
+#### 4. 結構正則化參數：`min_samples_split`、`min_samples_leaf`、`max_features`
 
-#### 4.2.4 subsample（樣本子集比例）
-
-- **預設值**：1.0（使用全部樣本）
-- **建議範圍**：0.5-1.0
-- **影響**：
-  - 引入隨機性，類似 Random Forest 的 Bootstrap
-  - 減少過擬合風險
-  - 加快訓練速度
-
-**Stochastic Gradient Boosting**：
-
-當 `subsample < 1.0` 時，稱為**隨機梯度提升**：
-
-```python
-gb_stochastic = GradientBoostingClassifier(
-    n_estimators=200,
-    learning_rate=0.1,
-    subsample=0.8,  # 每棵樹使用 80% 的樣本
-    random_state=42
-)
-```
-
-優勢：
-- 降低方差
-- 加速訓練
-- 減少過擬合
-
-### 4.3 其他重要參數
-
-#### 4.3.1 min_samples_split 和 min_samples_leaf
-
-控制樹的生長，防止過擬合：
-
-```python
-gb_regularized = GradientBoostingClassifier(
-    n_estimators=100,
-    min_samples_split=10,  # 分裂至少需要 10 個樣本
-    min_samples_leaf=5,    # 葉節點至少 5 個樣本
-    random_state=42
-)
-```
-
-#### 4.3.2 max_features
-
-每次分裂時考慮的特徵數量：
-
-```python
-gb_model = GradientBoostingClassifier(
-    n_estimators=100,
-    max_features='sqrt',  # sqrt(n_features)
-    random_state=42
-)
-```
-
-選項：
-- `None`：使用全部特徵（預設）
-- `'sqrt'`：使用 $\sqrt{n}$ 個特徵
-- `'log2'`：使用 $\log_2(n)$ 個特徵
-- `float`：使用指定比例的特徵
-
-#### 4.3.3 loss（損失函數）
-
-對於分類問題：
-
-```python
-# 二分類
-gb_binary = GradientBoostingClassifier(
-    loss='log_loss',  # 對數損失（預設）
-    random_state=42
-)
-
-# 多分類
-gb_multi = GradientBoostingClassifier(
-    loss='log_loss',  # 自動適應多分類
-    random_state=42
-)
-```
+- 調高 `min_samples_leaf` （如 `5–20` ）能避免葉節點因僅含 1–2 筆極端樣本而產生劇烈對數勝算比跳動。
+- 設定 `max_features='sqrt'` 或 `'log2'` 在高維特徵（如光譜、數十個感測器通道）下能加速訓練並降低樹間相關性。
 
 ---
 
-## 5. 訓練過程監控
+## 5. 訓練過程監控與提前停止（Early Stopping）
 
-### 5.1 訓練與驗證損失曲線
+### 5.1 使用 `staged_predict` 與 `staged_predict_proba` 診斷過擬合
 
-Gradient Boosting 提供 `staged_predict` 方法，可以監控每棵樹之後的性能：
+`GradientBoostingClassifier` 提供極具特色的生成器方法 `staged_predict(X)` 與 `staged_predict_proba(X)` ，可在模型訓練完畢後，**不需重複重新訓練**即可一次取得第 $1, 2, \dots, M$ 棵樹累加後的預測類別與預測機率：
 
 ```python
-import numpy as np
-import matplotlib.pyplot as plt
-from sklearn.metrics import accuracy_score
+from sklearn.metrics import accuracy_score, log_loss
 
-# 訓練模型
-gb_model = GradientBoostingClassifier(n_estimators=200, learning_rate=0.1, random_state=42)
-gb_model.fit(X_train, y_train)
-
-# 計算每個階段的準確率
-train_scores = []
-test_scores = []
-
-for i, y_pred_train in enumerate(gb_model.staged_predict(X_train)):
-    train_scores.append(accuracy_score(y_train, y_pred_train))
-
-for i, y_pred_test in enumerate(gb_model.staged_predict(X_test)):
-    test_scores.append(accuracy_score(y_test, y_pred_test))
-
-# 繪圖
-plt.figure(figsize=(10, 6))
-plt.plot(train_scores, label='Training Score')
-plt.plot(test_scores, label='Test Score')
-plt.xlabel('Number of Trees')
-plt.ylabel('Accuracy')
-plt.title('Gradient Boosting Performance vs Number of Trees')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.show()
+train_loss = [log_loss(y_train, p[:, 1]) for p in gb_model.staged_predict_proba(X_train)]
+test_loss  = [log_loss(y_test,  p[:, 1]) for p in gb_model.staged_predict_proba(X_test)]
 ```
 
-**解讀**：
-- 訓練分數持續上升 → 模型持續學習
-- 測試分數先升後降 → 過擬合開始
-- **最佳樹數量** = 測試分數最高的點
+**曲線診斷黃金準則**：
+- 訓練 Log-Loss 單調遞減、測試 Log-Loss 同步下降 → 處於**有效學習區**。
+- 訓練 Log-Loss 持續下探、測試 Log-Loss 觸底後開始上揚 → **過擬合起點**，該谷底即為理想停止樹數。
 
-### 5.2 Early Stopping（提前停止）
+### 5.2 Early Stopping 自動停機機制
 
-使用 `n_iter_no_change` 實現提前停止：
+實務部署中不應以測試集挑選樹數（會造成資料洩漏），而是利用內建的 `validation_fraction` 與 `n_iter_no_change` 從訓練集內部切出驗證子集自動停機：
 
 ```python
-from sklearn.ensemble import GradientBoostingClassifier
-
 gb_early = GradientBoostingClassifier(
-    n_estimators=500,
-    learning_rate=0.1,
-    max_depth=3,
-    n_iter_no_change=10,     # 10 輪無改善則停止
-    validation_fraction=0.2,  # 使用 20% 數據作為驗證集
+    n_estimators=500,          # 設定充裕上限
+    learning_rate=0.05,        # 溫和學習率
+    max_depth=3,               # 淺樹控制複雜度
+    subsample=0.8,             # 隨機子採樣抗過擬合
+    validation_fraction=0.2,   # 自訓練集內部保留 20% 作為驗證集
+    n_iter_no_change=15,       # 連續 15 輪驗證損失未改善超過 tol 即自動停止
+    tol=1e-4,
     random_state=42
 )
-
 gb_early.fit(X_train, y_train)
-print(f"實際訓練了 {gb_early.n_estimators_} 棵樹")
+print(f"實際訓練樹數: {gb_early.n_estimators_}")
 ```
 
 ---
 
-## 6. 特徵重要性
+## 6. 特徵重要性與部分依賴圖（PDP）物理解讀
 
-與 Random Forest 類似，Gradient Boosting 也提供特徵重要性：
+### 6.1 MDI 重要性 vs. 置換特徵重要性（Permutation Importance）
 
-```python
-# 訓練模型
-gb_model = GradientBoostingClassifier(n_estimators=100, random_state=42)
-gb_model.fit(X_train, y_train)
+1. **MDI（Mean Decrease in Impurity，`feature_importances_`）**：累計所有樹每次以某特徵分裂時帶來的加權不純度減少量並正規化至總和為 1。計算快速，但對連續型、高基數變數存在偏好，且僅反映**訓練集**擬合貢獻。
+2. **Permutation Importance（置換特徵重要性）**：在獨立**測試集**上隨機打亂單一特徵欄位（重複多次取均值與標準差），量測模型準確率或 AUC 的真實下降幅度。若某特徵打亂後測試分數幾乎不降（接近 0 甚至微負），說明該特徵對泛化預測並無實質貢獻。
 
-# 提取特徵重要性
-importances = gb_model.feature_importances_
-feature_names = X_train.columns
+### 6.2 部分依賴圖（Partial Dependence Plot, PDP）
 
-# 排序並可視化
-indices = np.argsort(importances)[::-1]
+特徵重要性僅告訴我們「哪個變數最重要」，卻無法呈現「該變數升高時成功率是上升、下降還是呈倒 U 型窗口」。**部分依賴圖（PDP）**透過邊際化其餘特徵 $\mathbf{x}_C$ 來量化目標特徵 $\mathbf{x}_S$ 對預測成功機率的平均效應：
 
-plt.figure(figsize=(10, 6))
-plt.bar(range(len(importances)), importances[indices])
-plt.xticks(range(len(importances)), [feature_names[i] for i in indices], rotation=45)
-plt.title('Feature Importance - Gradient Boosting')
-plt.xlabel('Features')
-plt.ylabel('Importance')
-plt.tight_layout()
-plt.show()
-```
+$$
+\mathrm{PDP}_S(\mathbf{x}_S) = \frac{1}{N} \sum_{i=1}^{N} \hat{p}\!\left(\mathbf{x}_S,\, \mathbf{x}_{C}^{(i)}\right)
+$$
 
-**與 Random Forest 的差異**：
-
-- **Random Forest**：基於所有樹的平均 Gini 重要性
-- **Gradient Boosting**：考慮每棵樹的貢獻權重（累加效果）
-- 通常 Gradient Boosting 的特徵重要性更集中於關鍵特徵
+搭配雙變數 2D 等高線決策曲面（例如溫度 × 壓力），即可直接向製程工程師呈現安全與高產率的操作窗口。
 
 ---
 
-## 7. 超參數調優策略
+## 7. 超參數調優策略與模型診斷
 
-### 7.1 調參順序建議
+### 7.1 分階段調優順序（實務 SOP）
 
-由於參數眾多且相互影響，建議按以下順序調整：
+同時對 6–7 個參數做窮舉網格搜索計算量會呈指數爆炸，建議依影響力大小採三階段收斂：
 
-#### Step 1: 確定基礎樹數量和學習率
+1. **階段一：固定淺樹（ `max_depth=3` ）與 `learning_rate=0.05` 或 `0.1` ，先以 Early Stopping 或 CV 找出合理 `n_estimators` 區間。**
+2. **階段二：調整樹結構複雜度**（ `max_depth` 、 `min_samples_split` 、 `min_samples_leaf` ），控制單棵樹對特徵交互階數的表達能力。
+3. **階段三：引入隨機正則化與精細收斂**（ `subsample=0.7–0.9` 、 `max_features` ），最後視需要將學習率減半、樹數倍增並搭配 Early Stopping 定案。
 
-```python
-from sklearn.model_selection import GridSearchCV
+### 7.2 過擬合與欠擬合診斷速查
 
-param_grid = {
-    'n_estimators': [100, 200, 300],
-    'learning_rate': [0.01, 0.05, 0.1, 0.2]
-}
-
-gb = GradientBoostingClassifier(max_depth=3, random_state=42)
-grid_search = GridSearchCV(gb, param_grid, cv=5, scoring='accuracy', n_jobs=-1)
-grid_search.fit(X_train, y_train)
-
-print(f"最佳參數: {grid_search.best_params_}")
-```
-
-#### Step 2: 調整樹的複雜度
-
-```python
-param_grid = {
-    'max_depth': [3, 4, 5, 6],
-    'min_samples_split': [2, 5, 10],
-    'min_samples_leaf': [1, 2, 4]
-}
-
-gb = GradientBoostingClassifier(
-    n_estimators=200,
-    learning_rate=0.1,
-    random_state=42
-)
-grid_search = GridSearchCV(gb, param_grid, cv=5, scoring='accuracy', n_jobs=-1)
-grid_search.fit(X_train, y_train)
-```
-
-#### Step 3: 引入子採樣
-
-```python
-param_grid = {
-    'subsample': [0.6, 0.7, 0.8, 0.9, 1.0],
-    'max_features': ['sqrt', 'log2', None]
-}
-
-gb = GradientBoostingClassifier(
-    n_estimators=200,
-    learning_rate=0.1,
-    max_depth=4,
-    random_state=42
-)
-grid_search = GridSearchCV(gb, param_grid, cv=5, scoring='accuracy', n_jobs=-1)
-grid_search.fit(X_train, y_train)
-```
-
-### 7.2 快速調參建議
-
-**初學者配置**（平衡性能與速度）：
-
-```python
-gb_balanced = GradientBoostingClassifier(
-    n_estimators=100,
-    learning_rate=0.1,
-    max_depth=3,
-    subsample=0.8,
-    random_state=42
-)
-```
-
-**高性能配置**（追求最佳準確率）：
-
-```python
-gb_highperf = GradientBoostingClassifier(
-    n_estimators=500,
-    learning_rate=0.01,
-    max_depth=5,
-    min_samples_split=10,
-    min_samples_leaf=4,
-    subsample=0.8,
-    max_features='sqrt',
-    random_state=42
-)
-```
+| 診斷狀態 | 典型特徵 | 對應工程解法 |
+| :--- | :--- | :--- |
+| **過擬合（Overfitting）** | 訓練準確率 $\gg$ 測試準確率（差距 $> 5\%$ ）；測試 Log-Loss 觸底反彈 | 啟用 `n_iter_no_change` ；降低 `learning_rate` ；設 `subsample=0.8` ；縮小 `max_depth` 或調高 `min_samples_leaf` |
+| **欠擬合（Underfitting）** | 訓練與測試準確率皆偏低；訓練損失未收斂 | 增加 `n_estimators` ；適度提高 `max_depth` （如 $3 \to 5$ ）；進行領域特徵工程（交互項、物理特徵） |
+| **機率校準偏差／漏報過多** | Accuracy 尚可但少數類 Recall 偏低 | 檢視 ROC 曲線與機率分佈直方圖，依誤報／漏報成本調整決策閾值（如 $0.50 \to 0.40$ ） |
 
 ---
 
-## 8. 化工領域應用
+## 8. 化工領域應用與特殊工程考量
 
-### 8.1 適用場景
+### 8.1 典型化工分類應用場景
 
-Gradient Boosting 在化工領域特別適用於：
+1. **催化反應成功與轉化率達標預測**：結合溫度、壓力、催化劑用量、進料莫耳比與滯留時間，評估新配方操作窗口之達標機率。
+2. **產品品質分級（多類別分類）**：依線上製程參數預測高分子或特化品等級（特級 / 合格 / 降級品），並透過機率校準量化誤判風險。
+3. **設備與製程異常診斷**：針對熱交換器結垢、反應器熱失控或壓縮機振動異常，從多通道感測器特徵中辨識早期故障前兆。
+4. **操作模式與工況識別**：自動判別批次反應之升溫期、穩態期、失活期與異常偏移區。
 
-1. **反應成功預測**：
-   - 多變數影響反應結果
-   - 存在複雜的非線性交互作用
-   - 需要高準確率的預測
+### 8.2 化工實務特殊考量
 
-2. **產品品質分類**：
-   - 根據操作參數預測產品等級
-   - 多類別分類問題
-   - 對誤判成本敏感
+#### 1. 物理導向特徵工程（Physics-Informed Feature Engineering）
 
-3. **設備故障診斷**：
-   - 根據傳感器數據預測故障類型
-   - 不平衡數據集（正常 >> 故障）
-   - 需要高召回率
-
-4. **過程操作模式識別**：
-   - 識別不同操作區域
-   - 特徵眾多且相關性複雜
-
-### 8.2 化工數據的特殊考量
-
-#### 8.2.1 特徵工程
+雖然梯度提升樹無需線性特徵縮放（Standardization），但引入符合物理化學規律的衍生特徵往往能大幅減少樹深度並提升外推穩健度：
 
 ```python
-# 溫度相關特徵
-df['Temp_squared'] = df['Temperature'] ** 2
-df['Temp_log'] = np.log(df['Temperature'] + 1)
+import numpy as np
 
-# 交互特徵
-df['Temp_Pressure'] = df['Temperature'] * df['Pressure']
-df['Catalyst_Ratio'] = df['Catalyst'] * df['Ratio']
-
-# 物理定律特徵（如 Arrhenius 方程）
-df['Arrhenius'] = np.exp(-1000 / (df['Temperature'] + 273.15))
+# Arrhenius 動力學導向特徵（溫度轉換為絕對溫度 K）
+df['Inv_Temp_K']     = 1.0 / (df['Temperature'] + 273.15)
+df['Temp_x_Press']   = df['Temperature'] * df['Pressure']      # 高溫高壓協同項
+df['Cat_x_Time']     = df['Catalyst'] * df['Time']             # 催化接觸當量
 ```
 
-#### 8.2.2 處理不平衡數據
+#### 2. 處理類別不平衡（`sample_weight`）
 
-化工過程中，成功案例可能遠多於（或少於）失敗案例：
+化工故障診斷與安全預警經常面臨嚴重類別不平衡（例如正常操作佔 95%、故障僅佔 5%）。須注意 `GradientBoostingClassifier` **並不直接提供 `class_weight` 參數**，正確作法是在 `fit()` 時傳入 `sample_weight` ：
 
 ```python
-from sklearn.ensemble import GradientBoostingClassifier
-
-gb_weighted = GradientBoostingClassifier(
-    n_estimators=200,
-    learning_rate=0.1,
-    max_depth=4,
-    random_state=42
-)
-
-# 方法1: 使用 class_weight
-# （注：GradientBoostingClassifier 不支持 class_weight，需用 sample_weight）
-
-# 方法2: 在 fit 時使用 sample_weight
 from sklearn.utils.class_weight import compute_sample_weight
-sample_weights = compute_sample_weight('balanced', y_train)
-gb_weighted.fit(X_train, y_train, sample_weight=sample_weights)
+
+sample_weights = compute_sample_weight(class_weight='balanced', y=y_train)
+gb_model.fit(X_train, y_train, sample_weight=sample_weights)
 ```
 
-#### 8.2.3 領域知識約束
+#### 3. 操作域邊界檢查（防範樹模型常數外推陷阱）
 
-```python
-# 根據化工知識設定合理的特徵範圍
-def validate_features(X):
-    """確保特徵在物理合理範圍內"""
-    X_validated = X.copy()
-    X_validated['Temperature'] = X_validated['Temperature'].clip(150, 250)
-    X_validated['Pressure'] = X_validated['Pressure'].clip(10, 40)
-    X_validated['Catalyst'] = X_validated['Catalyst'].clip(0.5, 5.0)
-    return X_validated
-
-X_train_validated = validate_features(X_train)
-X_test_validated = validate_features(X_test)
-```
+所有決策樹與梯度提升樹在訓練特徵範圍之外只能輸出「邊界葉節點的常數值」，無法像物理方程或回歸外推趨勢。上線部署時務必檢核即時感測器讀值是否落於訓練域內，超域時發出外推警示。
 
 ---
 
-## 9. 模型診斷與優化
+## 9. Gradient Boosting 與其他分類演算法綜合比較
 
-### 9.1 過擬合檢測
-
-**症狀**：
-- 訓練準確率 >> 測試準確率（差距 > 5%）
-- 訓練損失持續下降，但驗證損失開始上升
-
-**解決方案**：
-
-1. **降低學習率**：
-```python
-gb = GradientBoostingClassifier(learning_rate=0.01, n_estimators=500)
-```
-
-2. **限制樹的複雜度**：
-```python
-gb = GradientBoostingClassifier(
-    max_depth=3,
-    min_samples_split=10,
-    min_samples_leaf=5
-)
-```
-
-3. **引入子採樣**：
-```python
-gb = GradientBoostingClassifier(subsample=0.8)
-```
-
-4. **使用 Early Stopping**：
-```python
-gb = GradientBoostingClassifier(
-    n_estimators=500,
-    n_iter_no_change=20,
-    validation_fraction=0.2
-)
-```
-
-### 9.2 欠擬合檢測
-
-**症狀**：
-- 訓練和測試準確率都很低
-- 增加樹的數量無法改善性能
-
-**解決方案**：
-
-1. **增加學習率**：
-```python
-gb = GradientBoostingClassifier(learning_rate=0.2)
-```
-
-2. **增加樹的複雜度**：
-```python
-gb = GradientBoostingClassifier(max_depth=6)
-```
-
-3. **特徵工程**：
-```python
-# 添加交互特徵、多項式特徵等
-from sklearn.preprocessing import PolynomialFeatures
-poly = PolynomialFeatures(degree=2, interaction_only=True)
-X_poly = poly.fit_transform(X)
-```
-
-### 9.3 訓練速度優化
-
-**策略**：
-
-1. **減少特徵數量**：
-```python
-from sklearn.feature_selection import SelectFromModel
-
-# 使用特徵重要性選擇
-selector = SelectFromModel(gb_model, threshold='median')
-X_train_selected = selector.fit_transform(X_train, y_train)
-```
-
-2. **降低樹的數量和複雜度**：
-```python
-gb_fast = GradientBoostingClassifier(
-    n_estimators=50,
-    max_depth=3
-)
-```
-
-3. **使用子採樣**：
-```python
-gb_fast = GradientBoostingClassifier(subsample=0.5)
-```
+| 演算法 | 表格精度上限 | 機率校準（Log-Loss） | 訓練速度 | 過擬合風險 | 可解釋性 | 調參成本 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Decision Tree** | 中 | 低（葉機率易過度自信） | 極快 | 高（需剪枝） | 極高（單樹規則） | 低 |
+| **Random Forest** | 中高 | 良 | 快（可並行） | 低 | 中（MDI / PDP） | 低 |
+| **Gradient Boosting (sklearn)** | **高** | **優** | 慢（序列） | 中高（須 Early Stop） | 中（MDI / PDP / SHAP） | 高 |
+| **XGBoost / LightGBM / HistGB** | **極高** | **優** | 快（直方圖加速） | 中（內建 L1/L2 正則） | 中（TreeSHAP） | 中高 |
+| **SVM (RBF)** | 中高 | 中（需 Platt 校準） | 中慢 | 低 | 低 | 中 |
+| **MLP / Neural Network** | 高（大樣本） | 良 | 慢 | 高 | 極低 | 極高 |
 
 ---
 
-## 10. Gradient Boosting vs 其他方法
+## 10. 進階主題
 
-### 10.1 綜合對比
+### 10.1 多類別 Softmax 梯度提升
 
-| 模型 | 準確率 | 訓練速度 | 過擬合風險 | 可解釋性 | 調參難度 |
-|------|-------|---------|-----------|---------|---------|
-| Decision Tree | 中 | 非常快 | 高 | 非常高 | 低 |
-| Random Forest | 中高 | 快 | 低 | 中 | 低 |
-| **Gradient Boosting** | **高** | 慢 | 中高 | 中 | **高** |
-| XGBoost/LightGBM | 非常高 | 中 | 中 | 中 | 高 |
-| SVM | 中高 | 中 | 低 | 低 | 中 |
-| Neural Network | 高 | 慢 | 高 | 非常低 | 非常高 |
+當分類目標具有 $K > 2$ 個類別時，`GradientBoostingClassifier(loss='log_loss')` 會自動切換至**多項式對數損失（Multinomial Deviance / Softmax Cross-Entropy）**：在每一輪迭代 $m$ 中，演算法同時為 $K$ 個類別各擬合 1 棵回歸樹（共 $K$ 棵樹），並以 Softmax 機率與 One-Hot 真實標籤之差計算第 $k$ 類偽殘差：
 
-### 10.2 選擇建議
+$$
+p_{ik} = \frac{e^{F_k(\mathbf{x}_i)}}{\sum_{c=1}^{K} e^{F_c(\mathbf{x}_i)}}, \qquad r_{imk} = y_{ik} - p_{i,\, m-1,\, k}
+$$
 
-**使用 Gradient Boosting 的時機**：
+因此多類別梯度提升並非彼此孤立的 One-vs-Rest，而是透過 Softmax 分母耦合所有類別機率的聯合最佳化。
 
-✅ 表格數據（非影像、非文本）
-✅ 特徵數量中等（10-1000 個）
-✅ 追求高準確率
-✅ 有時間進行調參
-✅ 數據質量較好
+### 10.2 從 `GradientBoostingClassifier` 到現代加速實作
 
-**不推薦使用的時機**：
+當化工歷史數據規模超過數萬至數百萬筆（如秒級 DCS 歷史庫）時，標準 `GradientBoostingClassifier` 的精確排序分裂將變慢，可無縫遷移至現代直方圖加速框架：
 
-❌ 數據量非常大（> 100 萬樣本，考慮 XGBoost/LightGBM）
-❌ 實時預測要求極高（考慮 Random Forest）
-❌ 數據噪聲非常多（考慮 Random Forest）
-❌ 需要高度可解釋性（考慮 Decision Tree）
+- **`HistGradientBoostingClassifier`（sklearn 內建）**：受 LightGBM 啟發，以 256-bin 直方圖分箱將複雜度大幅下降，原生支援缺失值與 Early Stopping。
+- **XGBoost / LightGBM / CatBoost**：在目標函數直接加入葉權重 $L_1 / L_2$ 正則項、支援特徵並行與 GPU 加速，並可搭配 **TreeSHAP** 提供精確單樣本物理解釋。
 
 ---
 
-## 11. 進階主題
+## 11. 化工實戰演練：催化反應成功預測實作結果深度分析
 
-### 11.1 多類別分類
+本節完整呈現 [`Unit12_Gradient_Boosting_Classifier.ipynb`](Unit12_Gradient_Boosting_Classifier.ipynb) 在 PY310 環境（`SEED = 42`）從頭執行後之最新實測結果，所有量化指標與圖表皆直接同步自 `outputs/P3_Unit12_Gradient_Boosting_Classifier/`。
 
-Gradient Boosting 自動支持多類別分類：
+### 11.1 數據集特性與理論貝葉斯上限
 
-```python
-# 自動處理多類別
-gb_multi = GradientBoostingClassifier(
-    n_estimators=200,
-    learning_rate=0.1,
-    random_state=42
-)
+沿用與隨機森林單元一致的化工催化反應模擬評分系統（v4.0，共 2,000 筆樣本、5 項操作特徵）：
 
-gb_multi.fit(X_train, y_train_multiclass)
-y_pred = gb_multi.predict(X_test)
-y_proba = gb_multi.predict_proba(X_test)  # 返回每個類別的機率
-```
+- **總樣本數**：2,000 筆（失敗 `Success=0` 共 1,124 筆、佔 56.20%；成功 `Success=1` 共 876 筆、佔 43.80%）。
+- **分層切分（80% / 20%）**：訓練集 1,600 筆（成功率 43.81%）；測試集 400 筆（成功率 43.75%，失敗 225 筆、成功 175 筆）。
+- **關鍵發現——理論貝葉斯最佳準確率上限（Bayes Optimal Ceiling）**：由於真實標籤係由成功機率 $p(\mathbf{x}) \in [0.10, 0.95]$ 進行伯努利隨機抽樣生成，即使擁有上帝視角的完美模型，其全體理論準確率上限亦僅為 **66.95%**，測試集理論上限為 **66.71%**（存在約 33.3% 不可約隨機雜訊）。這一數值直接解釋了為何所有分類模型在此數據上的測試準確率皆收斂於 65.5%–67.5% 區間，也凸顯**機率校準指標（Log-Loss）與排序指標（ROC-AUC）**才是鑑別模型真正實力的關鍵。
 
-**內部機制**：使用 **One-vs-All** 策略，為每個類別訓練一組樹。
+### 11.2 學習率縮減權衡與提前停止（Early Stopping）實驗
 
-### 11.2 自定義損失函數
+在固定淺樹（ `max_depth=3` ）與隨機子採樣（ `subsample=0.8` ）下，系統性測試四組學習率於 $1 \sim 300$ 棵樹間的測試集對數損失演變，並測試啟用 `n_iter_no_change=15` 、 `validation_fraction=0.2` 的 Early Stopping 效果：
 
-對於特殊需求，可以自定義損失函數（需繼承 `LossFunction` 類）：
+| 學習率 `learning_rate` | 最低測試 Log-Loss | 最佳樹數量 $T^*$ | $T^*$ 時測試準確率 | 跑滿 300 棵樹準確率 | 過擬合行為診斷 |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| **0.01** | 0.5956 | 300 | **0.6800** | **0.6800** | 曲線平緩單調收斂，抗過擬合最強 |
+| **0.05** | 0.5948 | 58 | 0.6725 | 0.6525 | 谷底寬廣穩定，搭配 Early Stopping 最均衡 |
+| **0.10** | 0.5935 | 35 | 0.6925 | 0.6500 | 35 棵後測試損失明顯反彈上揚 |
+| **0.20** | **0.5934** | 14 | 0.6850 | 0.6500 | 14 棵即達谷底，隨後劇烈過擬合（Loss $> 0.72$ ） |
 
-```python
-from sklearn.ensemble import GradientBoostingClassifier
-from sklearn.ensemble._gb_losses import BinomialDeviance
+![學習率權衡與 Early Stopping 效果圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/lr_tradeoff_early_stopping.png)
 
-# 使用內建損失函數
-gb = GradientBoostingClassifier(loss='log_loss')
+**Early Stopping 實測成果（ `lr=0.05` 、 `max_depth=3` 、 `subsample=0.8` 、 `patience=15` ）**：
+- 模型自 500 棵樹上限中於第 **64 棵樹**自動觸發停機（節省 **87.2%** 訓練計算量）。
+- 訓練準確率 **72.81%**、測試準確率 **67.50%**（過擬合差距僅 **+5.31%**），測試 **ROC-AUC 達 0.7301**、**Log-Loss 降至 0.5950**，一舉囊括全場所有模型之最優表現。
 
-# 進階：自定義損失函數需要實現 __call__, negative_gradient, update_terminal_regions 等方法
-```
+### 11.3 基礎模型過擬合診斷與 `GridSearchCV` 調優成效
 
-### 11.3 Partial Dependence Plots（部分依賴圖）
+我們將預設參數基礎模型（Basic GB：`n_estimators=100, lr=0.1, max_depth=3, subsample=1.0`）與 3-Fold `GridSearchCV`（54 組參數組合、162 次擬合）選出之最佳模型（Optimized GB）透過 `staged_predict` 與 `staged_predict_proba` 並列診斷：
 
-分析單個特徵對預測的影響：
+- **GridSearchCV 最佳超參數**： `{'learning_rate': 0.05, 'max_depth': 4, 'n_estimators': 100, 'subsample': 0.8}`
+- **最佳 3-Fold CV 分數**： **68.06%**；測試集準確率由 Basic GB 的 **65.50%** 提升至 **67.00%**（相對改善 **+2.29%**）。
 
-```python
-from sklearn.inspection import PartialDependenceDisplay
+![訓練進度與過擬合診斷圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/training_progress.png)
 
-gb_model = GradientBoostingClassifier(n_estimators=100, random_state=42)
-gb_model.fit(X_train, y_train)
+**逐棵曲線深度解讀**：
+1. **Basic GB 明確存在過擬合**：在第 **10 棵樹**即達測試準確率峰值 **68.75%**，測試 Log-Loss 於第 **24 棵樹**達谷底 **0.6049**；之後繼續累加至第 100 棵樹時，訓練準確率一路飆升至 **78.87%**（Log-Loss 降至 `0.4843` ），測試準確率卻下滑至 **65.50%**（訓練-測試差距達 **+13.37%**，測試 Log-Loss 反彈至 `0.6145` ）。
+2. **Optimized GB 的正則化改善**：藉由降低學習率至 `0.05` 並引入 `subsample=0.8` ，測試準確率峰值於第 **11 棵樹**達 **70.00%**，測試 Log-Loss 谷底降至 **0.5985**（第 **35 棵樹**），且 100 棵樹全程測試 Log-Loss（`0.6061`）均穩定低於 Basic GB；不過因 `max_depth=4` 跑滿 100 棵樹，訓練準確率達 `80.88%`（Gap `+13.87%`），再度印證「搭配 Early Stopping 及淺樹（ `depth=3` ）」比單純擴大網格更具泛化優勢。
 
-# 繪製 Temperature 的部分依賴圖
-fig, ax = plt.subplots(figsize=(10, 6))
-PartialDependenceDisplay.from_estimator(
-    gb_model, 
-    X_train, 
-    features=['Temperature'],
-    ax=ax
-)
-plt.title('Partial Dependence of Temperature')
-plt.show()
-```
+### 11.4 五模型多指標綜合比較
 
----
+在相同測試集（ $N = 400$ ）上完整評比五組模型的準確率、精確率、召回率、F1、ROC-AUC 與對數損失：
 
-## 12. 實務建議
+| 模型 | 訓練準確率 | 測試準確率 | 訓練-測試差距 | Precision | Recall | F1-Score | ROC-AUC | Log-Loss |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Decision Tree ( `depth=5` ) | 0.7175 | 0.6725 | +0.0450 | 0.6507 | **0.5429** | **0.5919** | 0.6962 | 0.9649 |
+| Random Forest ( `100` 樹) | 1.0000 | 0.6650 | +0.3350 | 0.6541 | 0.4971 | 0.5649 | 0.6945 | 0.6272 |
+| GB (Basic: `100` 樹, `lr=0.1` ) | 0.7887 | 0.6550 | +0.1337 | 0.6370 | 0.4914 | 0.5548 | 0.6955 | 0.6145 |
+| **GB (Early Stop: `64` 樹, `lr=0.05` )** | **0.7281** | **0.6750** | **+0.0531** | **0.6800** | 0.4857 | 0.5667 | **0.7301** | **0.5950** |
+| GB (Optimized: `100` 樹, `depth=4` ) | 0.8088 | 0.6700 | +0.1387 | 0.6569 | 0.5143 | 0.5769 | 0.7097 | 0.6061 |
 
-### 12.1 開發流程
+![五模型多指標綜合比較圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/model_comparison.png)
 
-1. **從簡單基線開始**：
-```python
-# 基線：Decision Tree
-dt = DecisionTreeClassifier(max_depth=5, random_state=42)
-dt.fit(X_train, y_train)
-baseline_score = dt.score(X_test, y_test)
-```
+**核心工程解讀**：
+- **單看 Accuracy 會掩蓋機率風險**：Decision Tree 雖然測試準確率（`0.6725`）看似與最佳模型接近，但其測試 Log-Loss 高達 **0.9649**（嚴重過度自信的葉節點機率），若用於需要風險機率加權的化工決策系統將極不安全。
+- **Random Forest 穩健但排序上限較低**：完全記憶訓練集（Train `1.0000`），測試 Log-Loss 改善至 `0.6272`、ROC-AUC 為 `0.6945`。
+- **正則化梯度提升展現真正實力**：**GB (Early Stop)** 在測試準確率（**0.6750**）、Precision（**0.6800**）、ROC-AUC（**0.7301**，領先 DT/RF 逾 `+0.034` ）與 Log-Loss（**0.5950**）四項關鍵指標全數奪冠，並將過擬合差距壓低至 `5.31%`。
 
-2. **嘗試 Random Forest**：
-```python
-rf = RandomForestClassifier(n_estimators=100, random_state=42)
-rf.fit(X_train, y_train)
-rf_score = rf.score(X_test, y_test)
-```
+### 11.5 混淆矩陣、ROC 曲線與決策閾值敏感度分析
 
-3. **應用 Gradient Boosting**：
-```python
-gb = GradientBoostingClassifier(
-    n_estimators=100,
-    learning_rate=0.1,
-    max_depth=3,
-    random_state=42
-)
-gb.fit(X_train, y_train)
-gb_score = gb.score(X_test, y_test)
-```
+![基礎與調優梯度提升混淆矩陣對照圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/confusion_matrix.png)
 
-4. **精細調參**（如果需要）
+| 模型（測試集 $N = 400$ ） | TN（真失敗） | FP（誤報成功） | FN（漏報成功） | TP（真成功） | Specificity（失敗識別率） | Recall（成功召回率） |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **GB (Basic)** | 176 (78.2%) | 49 (21.8%) | 89 (50.9%) | 86 (49.1%) | 78.22% | 49.14% |
+| **GB (Optimized)** | 178 (79.1%) | 47 (20.9%) | 85 (48.6%) | 90 (51.4%) | 79.11% | 51.43% |
+| **GB (Early Stop)** | **185 (82.2%)** | **40 (17.8%)** | 90 (51.4%) | 85 (48.6%) | **82.22%** | 48.57% |
 
-### 12.2 調參檢查清單
+相較於基礎模型，Optimized GB 同時減少了 2 筆誤報（FP： $49 \to 47$ ）與 4 筆漏報（FN： $89 \to 85$ ），將成功類召回率由 `49.14%` 提升至 `51.43%`、F1-Score 由 `0.5548` 提升至 `0.5769`；而 Early-Stopping GB 則進一步將誤報壓低至僅 40 筆（Specificity `82.22%`、Precision `68.00%`）。
 
-調參時確保：
+![多模型 ROC 曲線與預測機率分佈圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/roc_curves.png)
 
-- [ ] 使用了適當的交叉驗證（如 5-Fold CV）
-- [ ] 監控了訓練和驗證損失曲線
-- [ ] 檢查了過擬合跡象
-- [ ] 嘗試了不同的 `learning_rate` 和 `n_estimators` 組合
-- [ ] 考慮了 `subsample` 的影響
-- [ ] 驗證了特徵重要性的合理性
-- [ ] 測試了模型在未見過的數據上的表現
+觀察右圖 Optimized GB 預測機率直方圖可見，由於失敗類別佔 56.2%，在預設閾值 $0.50$ 下模型偏向保守（FN = 85）。透過調整決策閾值，工程師可依實驗成本彈性取捨 Precision 與 Recall：
 
-### 12.3 常見錯誤
+| 分類閾值 $\tau$ | Accuracy | Precision | Recall | F1-Score | TN | FP | FN | TP | 化工決策適用場景 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| 0.30 | 0.5675 | 0.5035 | **0.8114** | **0.6214** | 85 | 140 | 33 | 142 | 早期高通量篩選（寧可多試不漏掉好配方） |
+| 0.35 | 0.6075 | 0.5378 | 0.7314 | 0.6199 | 115 | 110 | 47 | 128 | 研發探索期（高召回導向） |
+| **0.40** | 0.6375 | 0.5750 | **0.6571** | **0.6133** | 140 | 85 | 60 | 115 | **平衡探索與實驗成本之推薦高召回閾值** |
+| 0.45 | 0.6525 | 0.6111 | 0.5657 | 0.5875 | 162 | 63 | 76 | 99 | 輕度偏向召回 |
+| **0.50（預設）** | 0.6700 | 0.6569 | 0.5143 | 0.5769 | 178 | 47 | 85 | 90 | 標準均衡分類門檻 |
+| 0.55 | 0.6675 | 0.6842 | 0.4457 | 0.5398 | 189 | 36 | 97 | 78 | 保守投料策略 |
+| 0.60 | **0.6775** | **0.7556** | 0.3886 | 0.5132 | 203 | 22 | 107 | 68 | 昂貴原料／高失敗代價之高把握度投產 |
 
-1. **learning_rate 設置過高**：
-   - 症狀：訓練快速但測試性能差
-   - 解決：降低至 0.01-0.05，增加 `n_estimators`
+### 11.6 特徵重要性（MDI vs. Permutation）與製程部分依賴圖（PDP / 2D 曲面）
 
-2. **樹過深**：
-   - 症狀：訓練準確率極高，測試準確率低
-   - 解決：限制 `max_depth=3-5`
+| 排名 | 操作特徵 | GB (Optimized) MDI | GB (Basic) MDI | Random Forest MDI | 測試集 Permutation Importance（均值 $\pm$ 標準差） |
+| :---: | :--- | :---: | :---: | :---: | :---: |
+| 1 | **Temperature** | **0.4073 (40.73%)** | **0.4614 (46.14%)** | **0.2884 (28.84%)** | **+0.1191 $\pm$ 0.0201** |
+| 2 | **Catalyst** | 0.1807 (18.07%) | 0.1616 (16.16%) | 0.1892 (18.92%) | +0.0269 $\pm$ 0.0122 |
+| 3 | **Pressure** | 0.1512 (15.12%) | 0.1386 (13.86%) | 0.1839 (18.39%) | +0.0199 $\pm$ 0.0136 |
+| 4 | **Ratio** | 0.1342 (13.42%) | 0.1201 (12.01%) | 0.1704 (17.04%) | +0.0019 $\pm$ 0.0105 |
+| 5 | **Time** | 0.1267 (12.67%) | 0.1182 (11.82%) | 0.1681 (16.81%) | +0.0094 $\pm$ 0.0123 |
 
-3. **忽視 Early Stopping**：
-   - 症狀：訓練時間長，性能未改善
-   - 解決：使用 `n_iter_no_change`
+![MDI 與置換特徵重要性綜合比較圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/feature_importance.png)
 
-4. **未進行特徵縮放**：
-   - 雖然樹模型對縮放不敏感，但**特徵工程**（如多項式特徵）可能需要
+**物理與演算法解讀**：
+- **為何 GB 的 `Temperature` MDI 遠高於 RF（40.7%–46.1% vs. 28.8%）？** 因為 Random Forest 在每次節點分裂皆隨機遮蔽部分特徵（ `max_features='sqrt'` ），迫使較弱特徵也被選用；而 Gradient Boosting 預設考量全部特徵並依貪心殘差最大化分裂，因此更集中突顯真正主導物理機制的 `Temperature` 。
+- **Permutation Importance 徹底驗證次要特徵邊際效應**：打亂 `Temperature` 會讓測試準確率暴跌 **11.91%**，打亂 `Catalyst` 與 `Pressure` 分別下降 **2.69%** 與 **1.99%**；反觀僅佔基礎 5 分的 `Time` （ `+0.94%` ）與 `Ratio` （ `+0.19%` ）在統計誤差範圍內接近零貢獻——這說明僅靠 MDI 會高估連續次要變數的實際預測價值（MDI 各約 12–13%），實務上務必以測試集 Permutation Importance 交叉核對。
 
----
+![1D 部分依賴圖與 2D 溫壓成功機率曲面](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/pdp_and_decision_surface.png)
 
-## 13. 總結
+由 1D 部分依賴圖（機率尺度）與 2D 溫壓等高線決策曲面可直觀觀察：
+- **溫度臨界躍升**：當 `Temperature` 低於 $205$ °C 時平均成功機率停滯於 $0.28 - 0.34$ ；跨過 $210$ °C 後顯著攀升，超過 $230$ °C 更出現階梯式跳躍至 $0.73$ 以上，與 v4.0 高溫評分及三項溫度協同效應門檻完全對應。
+- **壓力協同窗**：`Pressure` 在 $20$ bar 與 $27$ bar 附近呈現兩段顯著階梯上升；在 2D 決策曲面（固定 `Catalyst=3.0%`、`Ratio=2.1`、`Time=3.5h` ）中，高溫高壓右上象限形成深綠色高成功區域， $P = 0.50$ 決策邊界清晰落於 $210 - 220$ °C 一帶。
 
-### 核心要點回顧
+### 11.7 代表性化工操作工況預測與輸出產物總覽
 
-✅ **Gradient Boosting 核心機制**：
+以訓練完成之三組梯度提升模型對四個典型化工操作點進行實測推論：
 
-- 序列化訓練，逐步修正錯誤
-- 使用梯度下降的思想優化損失函數
-- 每棵新樹擬合前一個模型的殘差
-- 通過學習率控制每棵樹的貢獻
+| 代表性工況 | Temp ( °C ) | Press (bar) | Cat (wt%) | Ratio | Time (hr) | Opt GB 機率 | Basic GB 機率 | Early Stop 機率 | 決策判定 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Golden Zone（高溫高壓黃金區）** | 240.0 | 34.0 | 4.0 | 2.1 | 3.8 | **80.44%** | 84.56% | 80.12% | **Success (1)** |
+| **Moderate Synergy（中度協同區）** | 222.0 | 25.0 | 2.8 | 2.0 | 3.5 | **51.05%** | 56.59% | 54.99% | **Success (1)** |
+| **Borderline Operating Pt（邊界操作點）** | 208.0 | 20.0 | 2.0 | 2.2 | 3.0 | **35.14%** | 34.84% | 30.61% | Failure (0) |
+| **Low Temp Cold-Start（低溫冷啟動）** | 168.0 | 14.0 | 1.0 | 1.3 | 1.8 | **12.96%** | 11.93% | 15.79% | Failure (0) |
 
-✅ **關鍵優勢**：
-
-- 性能優異（通常優於 Random Forest）
-- 可以持續改進（增加樹的數量）
-- 適用於各種損失函數
-- 提供特徵重要性分析
-
-✅ **重要參數**：
-
-- `n_estimators`：樹的數量（100-500）
-- `learning_rate`：學習率（0.01-0.1）
-- `max_depth`：樹的深度（3-5，淺樹！）
-- `subsample`：樣本子集比例（0.8）
-
-✅ **與 Random Forest 對比**：
-
-| 維度 | Random Forest | Gradient Boosting | 備註 |
-|-----|---------------|-------------------|------|
-| 學習方式 | 並行、獨立 | 序列、修正 | GB 必須序列訓練 |
-| 理論性能 | 良好 | **優異** ⬆️ | 複雜數據中 GB 通常 +3-8% |
-| 本案例性能 | 66.50% | **65.50%** | 模擬數據過於簡單 |
-| 訓練速度 | **快** ⬆️ | 慢 | RF 可並行 |
-| 過擬合風險 | **低** ⬆️ | 較高 | GB 需監控訓練曲線 |
-| 調參難度 | **簡單** ⬆️ | 複雜 | GB 需調 learning_rate |
-
-**重要說明**：本教學案例中 GB 未超越 RF，反映了**算法適用性問題**——在決策邊界簡單的模擬數據上，複雜算法未必更優。在實際工業數據（包含複雜非線性和測量噪聲）中，GB 通常展現明顯優勢。
-
-✅ **化工應用**：
-
-- 反應成功預測
-- 產品品質分類
-- 設備故障診斷
-- 操作模式識別
-
-### 學習路徑
-
-完成本節課後，建議繼續學習：
-
-1. **XGBoost / LightGBM**（進階）：
-   - 工業界最常用的梯度提升庫
-   - 更快的訓練速度（10-100 倍）
-   - 更好的性能和更多功能
-   - 內建處理缺失值和類別特徵
-
-2. **模型解釋工具**：
-   - SHAP（SHapley Additive exPlanations）
-   - LIME（Local Interpretable Model-agnostic Explanations）
-   - 深入理解模型預測邏輯
-
-3. **自動化機器學習（AutoML）**：
-   - 自動特徵工程
-   - 自動超參數調優
-   - TPOT、Auto-sklearn 等工具
+**本單元 Notebook 輸出產物清單**（位於 `outputs/P3_Unit12_Gradient_Boosting_Classifier/`）：
+- **模型與參數檔（`models/`）**：`best_gradient_boosting.pkl`、`basic_gradient_boosting.pkl`、`early_stopping_gradient_boosting.pkl`、`best_params.json`、`model_comparison.csv`、`feature_importance.csv`
+- **同步摘要數據**：`gb_summary.json`（含完整評估表、逐樹曲線、學習率實驗、2D 曲面切片與瀏覽器即時推論樹結構）
+- **分析圖表（`figs/`）**：`lr_tradeoff_early_stopping.png`、`training_progress.png`、`model_comparison.png`、`confusion_matrix.png`、`roc_curves.png`、`feature_importance.png`、`pdp_and_decision_surface.png`
 
 ---
 
-## 12. 實際執行結果分析
-
-本節展示使用 v4.0 數據生成版本的完整執行結果，包含關鍵指標、視覺化圖表與深入分析。
-
-### 12.1 數據生成結果
-
-**v4.0 數據特性**（與 Random Forest 章節相同）：
-
-```plaintext
-✓ 數據形狀: (2000, 6)
-✓ 成功率: 43.80%
-✓ Temperature主導: 基礎45分 + 協同效應強化
-```
-
-**類別分佈**：
-- 失敗樣本 (Success=0): 1124 (56.2%)
-- 成功樣本 (Success=1): 876 (43.8%)
-
----
-
-### 12.2 模型性能結果總覽
-
-#### 12.2.1 三模型性能對比
-
-| 模型 | 測試準確率 | 排名 | 說明 |
-|------|-----------|------|------|
-| **Decision Tree** | **67.25%** | 1 | 意外的最佳 |
-| **Random Forest** | 66.50% | 2 | 次佳 |
-| **Gradient Boosting (基礎)** | 65.50% | 3 | 最低 |
-| **Gradient Boosting (優化)** | **67.00%** | 1 (並列) | GridSearchCV 後 |
-
-![模型比較圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/model_comparison.png)
-
-**關鍵發現**：
-- 基礎 GB 性能低於 RF 和 DT
-- 經過 GridSearchCV 調優後，GB 達到 67.00%，與 DT 持平
-- GB vs RF: -1.50% (基礎版) → +0.50% (優化版)
-- GB vs DT: -2.60% (基礎版) → -0.25% (優化版)
-
-#### 12.2.2 GridSearchCV 調優效果
-
-**搜索空間**：
-```python
-param_grid = {
-    'n_estimators': [50, 100, 200],
-    'learning_rate': [0.01, 0.05, 0.1],
-    'max_depth': [3, 4, 5],
-    'subsample': [0.8, 1.0]
-}
-# 總計 54 組參數組合
-```
-
-**最佳參數**：
-```json
-{
-  "learning_rate": 0.05,
-  "max_depth": 4,
-  "n_estimators": 100,
-  "subsample": 0.8
-}
-```
-
-**性能提升**：
-- 基礎 GB: 65.50%
-- 優化 GB: 67.00% (+1.5%, +2.29%)
-- 最佳 CV 分數: 68.06%
-
-**參數分析**：
-- `learning_rate=0.05`: 較保守的學習率（防止過擬合）
-- `max_depth=4`: 淺樹設計（數據複雜度不高）
-- `subsample=0.8`: 80% 數據採樣（正則化效果）
-- 這些保守參數反映了**數據本身不需要激進的 Boosting 策略**
-
----
-
-### 12.3 特徵重要性分析
-
-| 特徵 | 重要性 | 百分比 | 排名 |
-|------|--------|--------|------|
-| **Temperature** | 0.2946 | **29.46%** | 1 |
-| Catalyst | 0.1878 | 18.78% | 2 |
-| Pressure | 0.1831 | 18.31% | 3 |
-| Time | 0.1710 | 17.10% | 4 |
-| Ratio | 0.1635 | 16.35% | 5 |
-
-![特徵重要性圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/feature_importance.png)
-
-**分析**：
-- Temperature 維持主導地位（29.46%），與 RF 結果一致（28.84%）
-- 特徵重要性分布相對均衡（16-29%）
-- 與數據生成設計相符：Temperature 45分基礎 + 協同效應強化
-- GB 與 RF 的特徵重要性排序一致，驗證了評估的穩定性
-
----
-
-### 12.4 訓練過程監控
-
-#### 12.4.1 每棵樹的累積性能
-
-使用 `staged_predict` 追蹤每增加一棵樹後的性能變化：
-
-![訓練進度圖](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/training_progress.png)
-
-**觀察重點**：
-
-1. **訓練曲線（藍色）**：
-   - 從第 1 棵樹開始穩步上升
-   - 在 20-30 棵樹後達到高原期（~70%）
-   - 持續到 100 棵樹維持穩定
-
-2. **測試曲線（橙色）**：
-   - 初期快速上升（前 20 棵樹）
-   - 在 40-60 棵樹達到峰值（~66%）
-   - 之後略有波動但保持穩定
-
-3. **最佳樹數量**：
-   - 紅色虛線標註最佳點
-   - 約在 50-70 棵樹達到最佳測試性能
-   - 繼續增加樹數量未帶來明顯提升
-
-4. **過擬合檢查**：
-   - 訓練與測試分數差距 < 5%
-   - **無明顯過擬合現象**
-   - 說明模型泛化能力良好
-
-**Early Stopping 建議**：
-在實際應用中，可在 50-70 棵樹停止訓練以節省計算資源，性能幾乎無損失。
-
----
-
-### 12.5 混淆矩陣分析
-
-![混淆矩陣](outputs/P3_Unit12_Gradient_Boosting_Classifier/figs/confusion_matrix.png)
-
-**實際數值**（測試集 400 樣本）：
-
-|  | 預測: Failure | 預測: Success |
-|--|---------------|---------------|
-| **真實: Failure** | 166 (73.8%) | 59 (26.2%) |
-| **真實: Success** | 79 (45.1%) | 96 (54.9%) |
-
-**性能指標計算**：
-- **Precision (成功類)**: TP/(TP+FP) = 96/155 = 61.9%
-- **Recall (成功類)**: TP/(TP+FN) = 96/175 = 54.9%
-- **Specificity (失敗類)**: TN/(TN+FP) = 166/225 = 73.8%
-
-**錯誤分析**：
-- **False Positive (FP=59)**: 誤判為成功的失敗樣本（26.2%）
-- **False Negative (FN=79)**: 誤判為失敗的成功樣本（45.1%）
-- FN > FP：模型傾向於保守預測（偏向預測失敗）
-
-**化工應用意涵**：
-- 在反應預測中，FN 較高意味著**漏掉潛在成功的反應條件**
-- 可能錯失優化機會
-- 若需提高 Recall，可降低分類閾值（從 0.5 → 0.4）
-
----
-
-### 12.6 深入討論：為何 Gradient Boosting 未超越其他模型？
-
-#### 12.6.1 根本原因：數據特性限制
-
-**模擬數據的本質問題**：
-
-1. **決策邊界過於簡單**：
-   - 基於分段評分系統（Temperature 5 級、3 種協同效應）
-   - 本質是分段常數函數
-   - Decision Tree 的單樹已能有效捕捉
-   - GB 的序列化修正無法進一步「平滑化」這種階梯式邊界
-
-2. **缺乏 GB 擅長的場景**：
-   ```
-   GB 優勢場景              本數據是否具備
-   -------------------------+------------------
-   複雜殘差模式             ✗ 錯誤較為隨機
-   測量噪聲                 ✗ 無感測器誤差
-   高階非線性交互           ✗ 僅 3 種簡單協同
-   不平衡數據               ✗ 56:44 相對平衡
-   多類別複雜邊界           ✗ 二分類簡單邊界
-   ```
-
-3. **特徵空間的簡單性**：
-   - 5 個獨立特徵的線性組合
-   - 協同效應基於簡單的 AND 邏輯
-   - 缺乏真實化工過程的指數關係（Arrhenius 方程）
-
-#### 12.6.2 真實工業數據中 GB 的優勢
-
-**為什麼真實場景中 GB 通常領先 3-8%？**
-
-**1. 系統性偏差修正**：
-```python
-# 真實案例：設備老化導致溫度偏移
-真實溫度 = 設定溫度 - 0.5 * 使用年限
-
-# GB 能逐步識別這種偏差模式
-Tree 1: 學習基礎關係
-Tree 2: 修正老化設備的系統性錯誤
-Tree 3: 修正不同批次催化劑的差異
-...
-```
-
-**2. 複雜非線性關係**：
-```python
-# Arrhenius 方程（真實反應速率）
-k = A * exp(-Ea / (R * T))
-
-# GB 的多樹組合能逼近這種指數函數
-# DT 的分段常數難以擬合
-```
-
-**3. 測量噪聲魯棒性**：
-```
-真實測量值 = 真實值 + 高斯噪聲(μ=0, σ=1%)
-
-GB 的小步長學習：
-- learning_rate=0.05 → 每次只修正 5%
-- 避免對單一噪聲點過度反應
-- subsample=0.8 → 類似 bootstrap 的平滑效果
-```
-
-**4. 不平衡數據處理**：
-```python
-# 真實工業場景常見：成功率僅 15-20%
-Success: 200 樣本
-Failure: 1800 樣本
-
-# GB 可透過 sample_weight 或 class_weight 調整
-# 逐步提升少數類的預測能力
-```
-
-#### 12.6.3 參數選擇反映的數據特性
-
-**最佳參數組合的深層含義**：
-
-```json
-{
-  "learning_rate": 0.05,     // 保守 → 數據簡單，不需激進修正
-  "max_depth": 4,            // 淺樹 → 複雜度不高
-  "n_estimators": 100,       // 中等 → 50 棵後已飽和
-  "subsample": 0.8           // 輕度正則 → 過擬合風險低
-}
-```
-
-**若數據更複雜，可能選擇**：
-```json
-{
-  "learning_rate": 0.01,     // 更小步長，精細修正
-  "max_depth": 6,            // 更深的樹捕捉複雜交互
-  "n_estimators": 500,       // 更多樹累積改進
-  "subsample": 0.7           // 更強正則防止過擬合
-}
-```
-
----
-
-### 12.7 教學價值總結
-
-#### 12.7.1 破除「算法迷思」
-
-**重要認知**：
-- ✅ 更複雜的算法 ≠ 更好的性能
-- ✅ 模型選擇必須基於數據特性
-- ✅ 簡單模型（DT）在簡單數據上可能最優
-
-**真實世界的模型選擇決策樹**：
-```
-數據複雜度如何？
-├─ 簡單（分段線性）
-│  └─ Decision Tree 已足夠
-├─ 中等（多特徵交互）
-│  └─ Random Forest（穩定且快）
-└─ 複雜（非線性+噪聲）
-   └─ Gradient Boosting（需細緻調參）
-```
-
-#### 12.7.2 完整方法論學習
-
-**本案例涵蓋的所有技能**：
-
-1. **數據準備**：
-   - ✅ 生成模擬數據
-   - ✅ 訓練/測試集分割
-
-2. **模型訓練**：
-   - ✅ 基礎 GB 模型建立
-   - ✅ 超參數調優（GridSearchCV）
-   - ✅ 多模型比較（DT, RF, GB）
-
-3. **性能評估**：
-   - ✅ 準確率計算
-   - ✅ 混淆矩陣分析
-   - ✅ 特徵重要性評估
-
-4. **過擬合監控**：
-   - ✅ 訓練曲線繪製（staged_predict）
-   - ✅ 訓練/測試分數對比
-   - ✅ 最佳樹數量識別
-
-5. **結果解釋**：
-   - ✅ 性能未達預期的原因分析
-   - ✅ 數據特性與算法匹配度評估
-   - ✅ 真實場景與模擬數據的差異
-
-#### 12.7.3 批判性思維培養
-
-**如何向非技術管理層解釋**：
-
-> "我們嘗試了最先進的 Gradient Boosting 算法，但在當前數據上未能顯著超越簡單的 Decision Tree（67.00% vs 67.25%）。
->
-> **原因分析**：我們的模擬數據決策邊界相對簡單，Decision Tree 已能有效捕捉。Gradient Boosting 的優勢在於處理複雜非線性關係和測量噪聲，這些在實際工廠數據中更為常見。
->
-> **建議**：在真實工廠數據上重新測試，預期 GB 能展現 3-8% 的性能提升。同時，當前的完整開發流程為未來部署奠定了基礎。"
-
----
-
-### 12.8 實務建議（基於本案例）
-
-#### 12.8.1 模型選擇流程
-
-```python
-# Step 1: 嘗試簡單基線
-dt_model = DecisionTreeClassifier(max_depth=5)
-dt_score = evaluate(dt_model)
-
-# Step 2: 嘗試穩定集成方法
-rf_model = RandomForestClassifier(n_estimators=100)
-rf_score = evaluate(rf_model)
-
-# Step 3: 若需進一步提升，嘗試 Boosting
-gb_model = GradientBoostingClassifier(
-    learning_rate=0.05,
-    n_estimators=100,
-    max_depth=4
-)
-gb_score = evaluate(gb_model)
-
-# Step 4: 決策
-if gb_score > rf_score + 0.02:  # 至少 2% 提升
-    print("使用 GB（值得額外調參成本）")
-elif rf_score > dt_score + 0.02:
-    print("使用 RF（穩定且快）")
-else:
-    print("使用 DT（最簡單可解釋）")
-```
-
-#### 12.8.2 調參策略
-
-**保守起點**（適合不確定的數據）：
-```python
-gb = GradientBoostingClassifier(
-    learning_rate=0.1,        # 中等學習率
-    n_estimators=100,         # 適中數量
-    max_depth=3,              # 淺樹防過擬合
-    subsample=1.0,            # 先不用子採樣
-    random_state=42
-)
-```
-
-**激進起點**（已知數據複雜）：
-```python
-gb = GradientBoostingClassifier(
-    learning_rate=0.01,       # 小步長精細修正
-    n_estimators=500,         # 更多樹累積
-    max_depth=5,              # 較深樹捕捉交互
-    subsample=0.8,            # 子採樣增強泛化
-    random_state=42
-)
-```
-
-#### 12.8.3 過擬合預警信號
-
-監控以下指標：
-```python
-# 1. 訓練/測試分數差距
-if train_score - test_score > 0.05:
-    print("⚠️ 過擬合！減少 n_estimators 或降低 max_depth")
-
-# 2. 測試曲線下降
-if test_scores[-1] < max(test_scores) - 0.02:
-    print("⚠️ 性能退化！考慮 Early Stopping")
-
-# 3. 特徵重要性過度集中
-if max(feature_importances) > 0.5:
-    print("⚠️ 單一特徵主導！可能過度擬合噪聲")
-```
-
----
-
-## 13. 總結
-
-### 實務檢查清單
-
-在實際應用梯度提升時，確保：
-
-- [ ] 從較小的 `learning_rate`（0.01-0.1）和適當的 `n_estimators` 開始
-- [ ] 使用淺樹（`max_depth=3-5`）
-- [ ] 啟用 Early Stopping 避免過度訓練
-- [ ] 監控訓練和驗證曲線
-- [ ] 使用交叉驗證評估穩定性
-- [ ] 檢查特徵重要性並驗證合理性
-- [ ] 考慮使用子採樣（`subsample=0.8`）
-- [ ] 對比 Random Forest 性能，確認提升效果
-- [ ] 記錄最佳參數組合以供後續使用
-- [ ] 考慮遷移至 XGBoost/LightGBM 以獲得更好性能
+## 12. 實務開發流程、常見誤區與總結檢查清單
+
+### 12.1 化工分類建模標準流程
+
+1. **建立透明基線**：先訓練淺層 Decision Tree 與 Random Forest，同時評估 Accuracy、ROC-AUC 與 Log-Loss。
+2. **啟用正則化梯度提升**：直接以 `learning_rate=0.05` 、 `max_depth=3` 、 `subsample=0.8` 搭配 `n_iter_no_change=15` 作為 Gradient Boosting 基準，避免預設 `lr=0.1` + 無 Early Stopping 造成嚴重過擬合。
+3. **進階微調與診斷**：利用 `staged_predict_proba` 檢視訓練／測試 Log-Loss 曲線，並結合 Permutation Importance 與 PDP 檢驗模型是否學到合理的化工物理機制。
+4. **依業務成本調整閾值**：若誤報與漏報成本不對稱，從 ROC 曲線與閾值敏感度表中挑選最佳操作門檻 $\tau$ 。
+
+### 12.2 常見誤區與避坑指南
+
+| 常見誤區 | 典型症狀 | 正確處置 |
+| :--- | :--- | :--- |
+| 盲目使用預設 `lr=0.1, subsample=1.0` 且不設 Early Stopping | 訓練準確率接近 80%+，但測試準確率下滑且 Log-Loss 反彈 | 改用 `lr=0.05`、`subsample=0.8`、`n_iter_no_change=15` |
+| 單憑測試準確率（Accuracy）做選模決策 | 誤選 Log-Loss 高達 `0.9649` 的過度自信單樹模型 | 同步核對 **ROC-AUC** 與 **Log-Loss** 兩項機率品質指標 |
+| 照單全收樹模型內建 MDI 特徵重要性 | 高估連續次要特徵（如 `Ratio`、`Time`）之實際預測力 | 以獨立測試集 **Permutation Importance** 與 **PDP** 交叉驗證 |
+| 誤以為 `GradientBoostingClassifier` 支援 `class_weight` | 呼叫 `class_weight='balanced'` 引發 `TypeError` | 改用 `compute_sample_weight('balanced', y_train)` 傳入 `fit()` |
+
+### 12.3 實務檢查清單
+
+- [ ] 已以分層抽樣切分訓練／測試集並固定 `random_state=42`
+- [ ] 已使用較小學習率（ `0.01–0.05` ）與淺樹（ `max_depth=3–5` ）
+- [ ] 已啟用隨機子採樣（ `subsample=0.8` ）與 Early Stopping（ `n_iter_no_change` ）抑制過擬合
+- [ ] 已繪製並檢視 `staged_predict_proba` 之訓練／測試 Log-Loss 曲線
+- [ ] 已同時比較 Accuracy、F1-Score、ROC-AUC 與 Log-Loss（不單看 Accuracy）
+- [ ] 已交叉核對 MDI、Permutation Importance 與 PDP 物理合理性
+- [ ] 已依製程誤報／漏報成本評估分類決策閾值
+- [ ] 面對大樣本工業歷史資料時，規劃升級至 `HistGradientBoostingClassifier`、XGBoost 或 LightGBM
 
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit12 Gradient Boosting Classifier 梯度提升分類器
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-11-23
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

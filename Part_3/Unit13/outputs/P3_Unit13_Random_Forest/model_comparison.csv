@@ -1,0 +1,4 @@
+﻿Model,Train_R2,Test_R2,Test_RMSE,Test_MAE,Overfitting_Gap
+Decision Tree (Unconstrained),1.0,0.5967,4.3,3.47,0.4033
+Decision Tree (Regularized),0.9082,0.6431,4.05,3.28,0.2651
+Random Forest (GridSearch Best),0.8683,0.7214,3.58,2.98,0.1469

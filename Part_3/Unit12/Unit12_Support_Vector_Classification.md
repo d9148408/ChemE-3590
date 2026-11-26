@@ -1,6 +1,6 @@
 # Unit12 支持向量分類 | Support Vector Classification (SVC)
 
-> **最後更新**：2026-05-21
+> **最後更新**：2026-11-23
 
 ---
 
@@ -24,8 +24,8 @@
 
 支持向量機 (Support Vector Machine, SVM) 的理論基礎可追溯至 1960 年代，由蘇聯數學家 **Vladimir Vapnik** 與 Alexey Chervonenkis 提出的統計學習理論 (Statistical Learning Theory) 奠基。
 
-| 年代 | 里程碑 |
-|------|--------|
+| 年份 | 重要進展 |
+|------|----------|
 | 1963 | Vapnik & Chervonenkis 提出 VC 維度理論，奠定統計學習理論基礎 |
 | 1992 | Boser、Guyon & Vapnik 正式提出支持向量機（線性可分版本） |
 | 1995 | Cortes & Vapnik 發表軟間隔 SVM，引入鬆弛變數 $\xi$ 與懲罰參數 $C$ |
@@ -64,8 +64,8 @@ SVM 家族
 | 面向 | 優勢 | 限制 |
 |------|------|------|
 | **數學保證** | 有泛化能力的理論上界（VC理論） | 理論主要針對二元分類 |
-| **樣本效率** | 小樣本表現優異（依賴少數支持向量） | 大樣本（> 10萬）訓練速度慢（$O(n^2)$–$O(n^3)$） |
-| **高維空間** | 核技巧隱式處理無限維特徵 | 核矩陣記憶體需求大（$n \times n$） |
+| **樣本效率** | 小樣本表現優異（依賴少數支持向量） | 大樣本（> 10 萬）訓練速度慢（ $O(n^2)$ – $O(n^3)$ ） |
+| **高維空間** | 核技巧隱式處理無限維特徵 | 核矩陣記憶體需求大（ $n \times n$ ） |
 | **決策邊界** | 全域最優解（凸優化問題，無局部最小值） | 多分類需分解為多個二元問題 |
 | **特徵縮放** | 核函數使對特徵尺度的敏感度可控 | **必須標準化特徵**，否則效果差 |
 | **可解釋性** | 支持向量直接指出邊界關鍵樣本 | 核函數空間難以直觀解釋 |
@@ -112,7 +112,7 @@ SVC 面對的是**分類任務**：輸出不再是數值，而是類別標籤 $y
 
 ### 1.3 兩者共用的數學核心
 
-SVR 與 SVC 共享相同的**對偶問題 (Dual Problem)** 框架和**核函數機制**，本質上都在求解以下形式的最佳化問題：
+SVR 與 SVC 共享相同的**對偶問題 (Dual Problem)** 框架與**核函數機制**，本質上皆透過核矩陣 $K(\mathbf{x}_i, \mathbf{x}_j)$ 求解凸二次規劃（Convex Quadratic Programming）。以 SVC 為例，其對偶最佳化問題為：
 
 $$
 \max_{\alpha} \sum_{i=1}^{m} \alpha_i - \frac{1}{2}\sum_{i=1}^{m}\sum_{j=1}^{m} \alpha_i \alpha_j y_i y_j K(\mathbf{x}_i, \mathbf{x}_j)
@@ -122,28 +122,32 @@ $$
 \text{s.t.} \quad 0 \leq \alpha_i \leq C, \quad \sum_{i=1}^{m} \alpha_i y_i = 0
 $$
 
+（在 SVR 中則以雙鬆弛對偶變數 $\alpha_i, \alpha_i^* \in [0, C]$ 取代 $\alpha_i y_i$ ，並於目標函數中加入 $-\varepsilon \sum (\alpha_i + \alpha_i^*) + \sum y_i(\alpha_i - \alpha_i^*)$ ，核心核矩陣結構完全一致。）
+
 預測時，兩者都使用核函數計算輸入與支持向量的相似度：
 
 $$
 f(\mathbf{x}) = \sum_{i \in \text{SV}} \alpha_i y_i K(\mathbf{x}_i, \mathbf{x}) + b
 $$
 
-- **SVR**：直接輸出 $f(\mathbf{x})$ 作為回歸預測值
+- **SVR**：直接輸出 $f(\mathbf{x})$ 作為回歸預測值（權重項為 $\alpha_i - \alpha_i^*$ ）
 - **SVC**：對 $f(\mathbf{x})$ 取符號函數 $\text{sign}(f(\mathbf{x}))$ 作為分類標籤
 
 ### 1.4 直觀幾何對比
 
 ```
-SVR（回歸）                    SVC（分類）
-─────────────────────         ─────────────────────
-  ◯ ◯ ◯ ●  ●  ● ●             ○ ○ ○    ● ● ●
-  ─────────────────  ← f(x)   ─────────────────  ← 決策邊界
-  ═════════════════  ← ε-tube  ════ ══ ═════════  ← Margin
-  ─────────────────            ─────────────────
-  ◯ ◯ ●  ●  ●  ◯ ◯             ○ ○    ● ● ● ●
+SVR（回歸：擬合 ε-管道）          SVC（分類：最大化類別間隔）
+─────────────────────────         ─────────────────────────
+       ◯  (超出管道 = SV)           ●   ●     ●   ●   (+1 類)
+  ───────────────────────         ═══════════════════  f(x) = +1 (SV)
+    ●   ●   ●   ●   ●   ← ε-tube        ← Margin →
+  ═══════════════════════ f(x)    ───────────────────  f(x) =  0 (決策邊界)
+    ●   ●   ●   ●   ●                   ← Margin →
+  ───────────────────────         ═══════════════════  f(x) = -1 (SV)
+            ◯ (超出管道 = SV)        ○     ○   ○   ○  (-1 類)
 
-目標：讓點落「進管道」         目標：讓兩類點分「隔最遠」
-超出管道的點 = 支持向量       間隔邊界上的點 = 支持向量
+目標：讓資料點落「進管道」         目標：讓兩類樣本分「隔最遠」
+超出管道邊界的點 = 支持向量        落在間隔邊界或違反間隔的點 = 支持向量
 ```
 
 ### 1.5 學習路徑小結
@@ -164,7 +168,7 @@ SVR（回歸）                    SVC（分類）
 
 ### 2.1 什麼是支持向量分類？
 
-**支持向量分類 (Support Vector Classification, SVC)** 是一種強大的監督學習算法，其核心思想是在特徵空間中尋找一個**最優超平面 (Optimal Hyperplane)**，使得不同類別之間的**間隔 (Margin)** 最大化。
+**支持向量分類 (Support Vector Classification, SVC)** 是一種強大的監督式學習演算法，其核心思想是在特徵空間中尋找一個**最優超平面 (Optimal Hyperplane)**，使得不同類別之間的**間隔 (Margin)** 最大化。
 
 ### 2.2 核心概念
 
@@ -324,7 +328,7 @@ K(\mathbf{x}_i, \mathbf{x}_j) = \tanh(\gamma \mathbf{x}_i^T \mathbf{x}_j + r)
 $$
 
 特點：
-- 類似神經網絡的激活函數
+- 類似神經網路的啟動函數
 - 不一定滿足 Mercer 條件（正定性）
 - 實際應用較少
 
@@ -432,8 +436,8 @@ y_proba = model_proba.predict_proba(X_test)
 | `class_weight` | `None` | 類別權重。`'balanced'` 自動設為頻率反比；或傳入字典如 `{0: 1, 1: 3}` 處理不平衡資料 |
 | `random_state` | `None` | 隨機數種子，確保結果可重現 |
 | `max_iter` | `-1` | 最大迭代次數；`-1` 表示無限制 |
-| `cache_size` | `200` | 核矩陣緩存大小（MB）；增大可加速大數據集訓練 |
-| `verbose` | `False` | 是否輸出訓練過程詳細信息 |
+| `cache_size` | `200` | 核矩陣快取大小（MB）；增大可加速大數據集訓練 |
+| `verbose` | `False` | 是否輸出訓練過程詳細資訊 |
 
 ### 4.3 模型屬性
 
@@ -759,19 +763,22 @@ X_test_scaled = pd.DataFrame(X_test_scaled, columns=X.columns)
    - **Reaction Time**：2-10 小時，合理的反應時間窗口
 
 2. **類別比例 (右側圓餅圖)**：
-   - **Success (1)**：365 個 = **73.0%**（占多數，直方圖中綠色樣本較多可確認）
-   - **Failure (0)**：135 個 = **27.0%**（占少數）
-   - 明顯的類別不平衡，需要在模型訓練時特別處理
+   - **Success (1)**：365 個 = **73.0%**（佔多數，直方圖中綠色樣本明顯偏高）
+   - **Failure (0)**：135 個 = **27.0%**（佔少數）
+   - 類別不平衡比例約 **2.7 : 1**，需要在後續建模與閾值決策中特別處理
 
 ![特徵相關性熱圖](outputs/P3_Unit12_Support_Vector_Classification/figs/correlation_heatmap.png)
 
 **相關性分析**：
 
-- **所有特徵之間的相關係數均極低** (|r| < 0.1)
-- 表示特徵之間相互獨立，無共線性問題
-- 這是理想的特徵集合，每個特徵都提供獨立的資訊
-- **化工意義**：溫度、壓力、催化劑濃度、反應物比例、反應時間都是可獨立調控的操作變數
-- SVC 在這種低相關性特徵上表現良好，無需進行特徵選擇或降維
+- **操作特徵彼此間的獨立性**：5 個操作特徵兩兩之間的 Pearson 相關係數均極低（ $|r| \le 0.10$ ），代表無多重共線性問題，每個操作變數均提供獨立資訊。
+- **各特徵與目標變數 `success` 的線性相關排序**（由高至低）：
+  1. `catalyst_concentration`（催化劑濃度）： $r = +0.3692$ （最強正相關，為最關鍵影響因子）
+  2. `pressure`（反應壓力）： $r = +0.3087$ （次強正相關）
+  3. `temperature`（反應溫度）： $r = +0.2345$
+  4. `reaction_time`（反應時間）： $r = +0.1930$
+  5. `reactant_ratio`（反應物比例）： $r = +0.0924$ （主要透過與壓力的交互項產生非線性貢獻）
+- **化工意義**：溫度、壓力、催化劑濃度、反應物比例與反應時間皆為可獨立調控的製程參數；其中催化劑濃度與壓力對反應成功率的直接貢獻最顯著，後續將選取此兩者繪製 2D 決策邊界與支持向量分佈圖。
 
 ### 6.4 模型訓練：線性核
 
@@ -810,53 +817,29 @@ print(f"支持向量比例: {len(svc_linear.support_)/len(X_train):.2%}")
 ============================================================
 線性核 SVC 訓練
 ============================================================
-訓練集準確率: 0.8225
-測試集準確率: 0.8000
-支持向量數量: 173
-支持向量比例: 43.25%
+訓練集準確率 : 0.8225
+測試集準確率 : 0.8000
+Failure 召回率: 44.44%
+Success 召回率: 93.15%
+ROC-AUC      : 0.8407
+支持向量數量 : 173 (43.25%)
 ```
 
 **結果分析**：
 
-- **準確率**：測試集 80.0%，訓練集 82.25%，差異小 (2.25%)，無明顯過擬合
-- **支持向量數量**：173 個，佔訓練集 43.25%
-  - 這個比例相對較高，表示數據不是完全線性可分
-  - 許多樣本靠近決策邊界，需要參與定義超平面
-- **模型特性**：
-  - 線性核適合作為 baseline，計算速度快
-  - 80% 準確率表示數據具有一定線性可分性，但仍有改進空間
-  - 接下來使用非線性核（RBF）來捕捉更複雜的決策邊界
+- **準確率與排序能力**：測試集準確率 **80.00%**、訓練集 **82.25%**（差距僅 2.25%，無明顯過擬合），ROC-AUC 達 **0.8407**。
+- **支持向量數量**：173 個，佔訓練集 43.25%，是所有核函數中最精簡者，代表 5 維空間中線性主效應已具相當判別力。
+- **模型特性**：計算速度快且適合作為基準線（Baseline），接下來引入非線性核捕捉二次項與交互項邊界。
 
 ### 6.5 模型訓練：RBF 核
 
 ```python
-print("\n" + "="*60)
+print("="*60)
 print("RBF 核 SVC 訓練")
 print("="*60)
 
-# 創建 RBF 核 SVC
-svc_rbf = SVC(
-    kernel='rbf',
-    C=1.0,
-    gamma='scale',
-    random_state=42
-)
-
-# 訓練模型
+svc_rbf = SVC(kernel='rbf', C=1.0, gamma='scale', random_state=42)
 svc_rbf.fit(X_train_scaled, y_train)
-
-# 預測
-y_train_pred_rbf = svc_rbf.predict(X_train_scaled)
-y_test_pred_rbf = svc_rbf.predict(X_test_scaled)
-
-# 評估
-train_acc_rbf = accuracy_score(y_train, y_train_pred_rbf)
-test_acc_rbf = accuracy_score(y_test, y_test_pred_rbf)
-
-print(f"訓練集準確率: {train_acc_rbf:.4f}")
-print(f"測試集準確率: {test_acc_rbf:.4f}")
-print(f"支持向量數量: {len(svc_rbf.support_)}")
-print(f"支持向量比例: {len(svc_rbf.support_)/len(X_train):.2%}")
 ```
 
 **執行結果**：
@@ -865,56 +848,29 @@ print(f"支持向量比例: {len(svc_rbf.support_)/len(X_train):.2%}")
 ============================================================
 RBF 核 SVC 訓練
 ============================================================
-訓練集準確率: 0.8525
-測試集準確率: 0.8100
-支持向量數量: 190
-支持向量比例: 47.50%
+訓練集準確率 : 0.8525
+測試集準確率 : 0.8100
+Failure 召回率: 40.74%
+Success 召回率: 95.89%
+ROC-AUC      : 0.8204
+支持向量數量 : 190 (47.50%)
 ```
 
 **結果分析**：
 
-- **準確率提升**：
-  - 測試集從 80.0% (線性核) → **81.0% (RBF核)**，提升 1%
-  - 訓練集從 82.25% → 85.25%，提升 3%
-- **支持向量數量**：190 個 (47.5%)，比線性核多 17 個
-  - RBF 核使用更多支持向量來構建複雜的非線性決策邊界
-  - 這表示 RBF 核成功捕捉到數據中的非線性模式
-- **泛化能力**：訓練集與測試集差異 4.25%，略大於線性核但仍在合理範圍
-- **化工意義**：
-  - RBF 核能夠模擬化學反應條件之間的非線性交互作用
-  - 例如：溫度與壓力的協同效應、催化劑濃度的最優窗口等
+- **準確率提升**：測試集由 80.00%（Linear）提升至 **81.00%**（RBF 預設值），訓練集達 85.25%，成功捕捉反應條件間的非線性交互作用。
+- **支持向量數量**：190 個（47.50%），較線性核多 17 個，用於刻畫曲面決策邊界。
+- **少數類檢出警訊**：在預設未加權設定下，Success 召回率高達 95.89%，但 Failure 召回率僅 **40.74%**（11 / 27），顯示類別不平衡造成邊界偏向多數類。
 
 ### 6.6 模型訓練：多項式核
 
 ```python
-print("\n" + "="*60)
+print("="*60)
 print("多項式核 (degree=2) SVC 訓練")
 print("="*60)
 
-# 創建多項式核 SVC
-svc_poly = SVC(
-    kernel='poly',
-    degree=2,
-    C=1.0,
-    gamma='scale',
-    random_state=42
-)
-
-# 訓練模型
+svc_poly = SVC(kernel='poly', degree=2, C=1.0, gamma='scale', random_state=42)
 svc_poly.fit(X_train_scaled, y_train)
-
-# 預測
-y_train_pred_poly = svc_poly.predict(X_train_scaled)
-y_test_pred_poly = svc_poly.predict(X_test_scaled)
-
-# 評估
-train_acc_poly = accuracy_score(y_train, y_train_pred_poly)
-test_acc_poly = accuracy_score(y_test, y_test_pred_poly)
-
-print(f"訓練集準確率: {train_acc_poly:.4f}")
-print(f"測試集準確率: {test_acc_poly:.4f}")
-print(f"支持向量數量: {len(svc_poly.support_)}")
-print(f"支持向量比例: {len(svc_poly.support_)/len(X_train):.2%}")
 ```
 
 **執行結果**：
@@ -923,170 +879,60 @@ print(f"支持向量比例: {len(svc_poly.support_)/len(X_train):.2%}")
 ============================================================
 多項式核 (degree=2) SVC 訓練
 ============================================================
-訓練集準確率: 0.7300
-測試集準確率: 0.7300
-支持向量數量: 246
-支持向量比例: 61.50%
+訓練集準確率 : 0.7300
+測試集準確率 : 0.7300
+Failure 召回率: 0.00%
+Success 召回率: 100.00%
+ROC-AUC      : 0.3658
+支持向量數量 : 246 (61.50%)
+測試集預測為 Success 的筆數: 100 / 100
 ```
 
 **結果分析**：
 
-- **準確率**：73.0%，顯著低於線性核 (80%) 和 RBF 核 (81%)
-  - 訓練集與測試集完全相同，表示模型可能過於簡單（欠擬合）
-  - 二次多項式核無法充分捕捉數據的複雜模式
-- **支持向量數量**：246 個 (61.5%)，是三個核中最高的
-  - 高達 61.5% 的樣本成為支持向量，表示模型難以找到清晰的決策邊界
-  - 模型在努力擬合數據但效果不佳
-- **為何表現不佳？**
-  - 數據的非線性模式可能不符合二次多項式形式
-  - RBF 核的靈活性更適合捕捉任意非線性關係
-  - 多項式核對特徵尺度更敏感，可能需要更細緻的標準化
-- **實務建議**：在化工應用中，如無特定理由（如已知物理模型為多項式形式），**優先選擇 RBF 核**
+- **退化為多數類預測**：測試集 100 筆樣本全數被預測為 Success（Failure 召回率 **0.00%**、Macro F1 僅 **0.4220**、ROC-AUC 僅 **0.3658**），73.00% 準確率僅等於資料集基準成功率！
+- **數學機制解讀**：`SVC(kernel='poly', degree=2)` 預設 `coef0=0.0`，核函數為齊次二次多項式 $K(\mathbf{x}_i, \mathbf{x}_j) = (\gamma \mathbf{x}_i^T \mathbf{x}_j)^2$ ，滿足偶對稱性 $K(-\mathbf{x}_i, \mathbf{x}_j) = K(\mathbf{x}_i, \mathbf{x}_j)$ ，**完全不含一次線性項**！在經 `StandardScaler` 零中心化的座標中，本案例中催化劑濃度、壓力、溫度的強一次正線性效應（決定正負號方向）因而被抹除，導致高達 61.50%（246 個）樣本成為支持向量仍無法切開兩類。
+- **實務建議**：使用多項式核時應調整 `coef0 > 0`（引入低階線性項）或優先採用通配性更強的 **RBF 核**。
 
-### 6.7 模型比較
+### 6.7 模型完整比較與 2D 決策邊界視覺化
 
-```python
-# 額外訓練 RBF 類別平衡模型（處理不平衡問題）
-svc_rbf_balanced = SVC(
-    kernel='rbf',
-    C=1.0,
-    gamma='scale',
-    class_weight='balanced',
-    random_state=42
-)
-svc_rbf_balanced.fit(X_train_scaled, y_train)
-y_test_pred_rbf_balanced = svc_rbf_balanced.predict(X_test_scaled)
-test_acc_rbf_balanced = accuracy_score(y_test, y_test_pred_rbf_balanced)
+為解決類別不平衡導致 Failure 漏檢率過高的問題，額外訓練 `class_weight='balanced'` 的 RBF 模型（`svc_rbf_balanced`），並彙整四種基準模型的完整評估指標：
 
-# 彙整四種模型的表現
-results = pd.DataFrame({
-    'Model': ['Linear', 'RBF', 'RBF (Balanced)', 'Polynomial'],
-    'Test Accuracy': [test_acc_linear, test_acc_rbf, test_acc_rbf_balanced, test_acc_poly],
-    'Support Vectors': [
-        len(svc_linear.support_),
-        len(svc_rbf.support_),
-        len(svc_rbf_balanced.support_),
-        len(svc_poly.support_)
-    ]
-})
-
-print("\n" + "="*60)
-print("模型性能比較（含類別權重平衡）")
-print("="*60)
-print(results)
-
-# Failure 類別召回率比較
-cm_rbf = confusion_matrix(y_test, y_test_pred_rbf)
-cm_rbf_bal = confusion_matrix(y_test, y_test_pred_rbf_balanced)
-recall_rbf = cm_rbf[0, 0] / cm_rbf[0, :].sum()
-recall_rbf_bal = cm_rbf_bal[0, 0] / cm_rbf_bal[0, :].sum()
-print(f"\n【Failure 類別召回率比較】")
-print(f"RBF (原始):   {recall_rbf:.2%}")
-print(f"RBF (平衡):   {recall_rbf_bal:.2%}")
-print(f"改善幅度:     {(recall_rbf_bal - recall_rbf):.2%}")
-
-# 可視化比較（三核函數，含訓練/測試準確率）
-results_viz = pd.DataFrame({
-    'Kernel': ['Linear', 'RBF', 'Polynomial'],
-    'Train Accuracy': [train_acc_linear, train_acc_rbf, train_acc_poly],
-    'Test Accuracy': [test_acc_linear, test_acc_rbf, test_acc_poly],
-    'Support Vectors': [
-        len(svc_linear.support_),
-        len(svc_rbf.support_),
-        len(svc_poly.support_)
-    ]
-})
-
-fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-
-# 準確率比較（訓練集與測試集）
-results_viz.plot(x='Kernel', y=['Train Accuracy', 'Test Accuracy'],
-             kind='bar', ax=axes[0], rot=0)
-axes[0].set_ylabel('Accuracy')
-axes[0].set_title('Accuracy Comparison')
-axes[0].legend(['Train', 'Test'])
-axes[0].set_ylim([0.7, 1.0])
-axes[0].grid(alpha=0.3)
-
-# 支持向量數量比較
-results_viz.plot(x='Kernel', y='Support Vectors', kind='bar', ax=axes[1], 
-             rot=0, legend=False, color='orange')
-axes[1].set_ylabel('Number of Support Vectors')
-axes[1].set_title('Support Vectors Comparison')
-axes[1].grid(alpha=0.3)
-
-plt.tight_layout()
-plt.savefig(FIG_DIR / 'kernel_comparison.png', dpi=300, bbox_inches='tight')
-plt.show()
-```
-
-**執行結果**：
-
-```
-============================================================
-模型性能比較（含類別權重平衡）
-============================================================
-            Model  Test Accuracy  Support Vectors
-0          Linear           0.80              173
-1             RBF           0.81              190
-2  RBF (Balanced)           0.79              209
-3      Polynomial           0.73              246
-
-【Failure 類別召回率比較】
-RBF (原始):   40.74%
-RBF (平衡):   59.26%
-改善幅度:     18.52%
-```
+| 模型 | Train Acc | Test Acc | Failure Precision | Failure Recall | Failure F1 | Success Recall | Macro F1 | ROC-AUC | 支持向量數 (比例) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Linear** (`C=1.0`) | 0.8225 | 0.8000 | 0.7059 | 44.44% | 0.5455 | 93.15% | 0.7086 | 0.8407 | 173 (43.25%) |
+| **RBF** (`C=1.0, scale`) | 0.8525 | **0.8100** | **0.7857** | 40.74% | 0.5366 | 95.89% | 0.7085 | 0.8204 | 190 (47.50%) |
+| **RBF (Balanced)** | 0.8250 | 0.7900 | 0.6154 | **59.26%** | **0.6038** | 86.30% | **0.7305** | **0.8716** | 209 (52.25%) |
+| **Polynomial** (`deg=2`) | 0.7300 | 0.7300 | 0.0000 | 0.00% | 0.0000 | 100.00% | 0.4220 | 0.3658 | 246 (61.50%) |
 
 **關鍵發現**：
 
-1. **準確率排名**：
-   - **RBF 核表現最佳** (81.0%)
-   - 線性核次之 (80.0%)
-   - RBF Balanced 略低 (79.0%)
-   - 多項式核最差 (73.0%)
-
-2. **類別不平衡處理的重要性**：
-   - 使用 `class_weight='balanced'` 後，**Failure 類別召回率**從 40.74% → **59.26%**
-   - **提升 18.52 個百分點**，接近 50% 的相對改善
-   - 僅犧牲 2% 整體準確率 (81% → 79%)
-
-3. **支持向量數量變化**：
-   - 線性核：173 (43.25%)
-   - RBF 核：190 (47.50%)
-   - RBF Balanced：209 (52.25%)
-   - 多項式核：246 (61.50%)
-   - 越複雜的模型需要越多支持向量來定義決策邊界
+1. **整體準確率 vs 少數類偵測**：
+   - 標準 **RBF 核** 測試準確率最高（**81.00%**），但 Failure 召回率僅 40.74%。
+   - 啟用 `class_weight='balanced'` 後，**Failure 召回率由 40.74% 躍升至 59.26%**（**+18.52 個百分點**，相對提升 45.5%），同時 **Macro F1 升至 0.7305、ROC-AUC 躍居全場最高 0.8716**，僅犧牲 2% 整體準確率（79.00%）。
+2. **支持向量比例與邊界複雜度**：
+   - 支持向量數依序為 Linear (173, 43.25%) < RBF (190, 47.50%) < RBF Balanced (209, 52.25%) < Polynomial (246, 61.50%)。
 
 ![核函數性能比較](outputs/P3_Unit12_Support_Vector_Classification/figs/kernel_comparison.png)
 
-**圖表解釋**：
+**三聯比較圖解釋**：
+- **左圖（Train vs Test Accuracy）**：Linear、RBF 與 RBF Balanced 訓練與測試差距均小於 4.3%，泛化平穩；Polynomial 則停滯於 0.730 基準線。
+- **中圖（Minority Class Detection）**：RBF (Balanced) 在 Failure Recall（59.26%）與 Macro F1（0.730）雙雙領先，Polynomial 的 Failure Recall 歸零（0.00%）。
+- **右圖（Support Vectors Comparison）**：Polynomial 動用 61.5% 樣本仍無法有效分離類別，印證核函數選擇失當的徵兆。
 
-- **左圖 - 準確率比較**：
-  - **RBF 核表現最佳**：訓練集 85.25%、測試集 81.0%
-  - 線性核次之：訓練集 82.25%、測試集 80.0%；差距僅 2.25%，泛化良好
-  - 多項式核訓練集與測試集均 73.0%，欠擬合，不適合本數據集
-  - 所有模型測試集與訓練集準確率差距均在合理範圍內
+進一步選取與目標 `success` 相關性最強的兩個關鍵操作變數——**催化劑濃度 (`catalyst_concentration`, $r = +0.3692$ )** 與 **壓力 (`pressure`, $r = +0.3087$ )**——建立 2D 示範 SVC，視覺化各核函數之決策邊界（實線 $f(\mathbf{x}) = 0$ ）、軟間隔邊界（虛線 $f(\mathbf{x}) = \pm 1$ ）與支持向量（黑圈）：
 
-- **右圖 - 支持向量數量**：
-  - 支持向量數量從少到多：Linear (173) < RBF (190) < Polynomial (246)
-  - 支持向量越多表示決策邊界越複雜或數據更難分離
-  - **最佳平衡**：RBF 核使用中等數量的支持向量 (47.5%) 達到最高準確率
+![2D SVC 決策邊界與支持向量分佈](outputs/P3_Unit12_Support_Vector_Classification/figs/svc_decision_boundary_2d.png)
+
+**2D 決策邊界物理直覺解讀**：
+- **Linear SVC（左上，2D Acc 76.00%，SV=199）**：以一條斜直線分隔「低催化劑＋低壓」失敗區與「高催化劑＋高壓」成功區，軟間隔為平行等寬帶。
+- **RBF SVC（右上，2D Acc 80.00%，SV=190）**：形成平滑弧形封閉失敗區，準確刻畫低催化劑濃度（< 0.05 mol/L）且低壓（< 16 bar）的反應熄滅區，僅用雙特徵即達 80% 測試準確率。
+- **RBF SVC Balanced（左下，2D Acc 73.00%，SV=234）**：因提高 Failure 誤分類懲罰，紅色失敗判定區顯著向外擴張以涵蓋邊界不確定條件，大幅降低漏報風險。
+- **Polynomial deg=2（右下，2D Acc 73.00%，SV=224）**：整個平面幾乎完全呈綠色、連 $f(\mathbf{x}) = 0$ 實線決策邊界均未出現，直觀印證齊次二次核因缺一次線性項而完全退化的現象。
 
 **化工領域實務建議**：
-
-1. **模型選擇**：
-   - 在追求整體準確率時，選擇 **RBF 核** (81%)
-   - 在需要避免漏檢 Failure 案例時，選擇 **RBF Balanced** (Failure 召回率 59.26%)
-
-2. **成本考量**：
-   - 如果反應失敗（FN）的成本遠高於誤報（FP）的損失，優先使用 Balanced 模型
-   - 如果誤判成功為失敗的成本很高，使用標準 RBF 模型
-
-3. **增加 Failure 召回率的方法**：
-   - 使用 `class_weight='balanced'` 參數
-   - 調整決策閾值（如果使用機率預測）
-   - 收集更多 Failure 樣本進行訓練
+- 若反應失敗（FN）造成批次報廢或工安危害的成本遠高於誤報（FP），應優先選擇 **RBF (Balanced)** 或搭配高閾值策略。
+- 建模初期發現模型準確率恰等於多數類比例且支持向量過半（> 60%），應立即檢視混淆矩陣確認是否退化為單一類別預測。
 
 ### 6.8 詳細評估（使用最佳模型 - RBF 核）
 
@@ -1213,311 +1059,162 @@ weighted avg       0.81      0.81      0.79       100
    - 如果 **FP 成本 >> FN 成本**：優先提升 Precision，接受較低的 Recall
    - 在大多數化工場景中，**Recall 更重要**（避免安全風險、設備損壞）
 
-### 6.9 決策函數可視化
+### 6.9 決策函數與間隔區視覺化
 
 ```python
-# 獲取決策函數值
+# 取得決策函數值並統計間隔帶內外準確率
 decision_scores = svc_rbf.decision_function(X_test_scaled)
-
-# 可視化決策分數分佈
-plt.figure(figsize=(10, 6))
-
-plt.hist(decision_scores[y_test==0], bins=30, alpha=0.6, 
-         label='Actual Failure', color='red', edgecolor='black')
-plt.hist(decision_scores[y_test==1], bins=30, alpha=0.6, 
-         label='Actual Success', color='green', edgecolor='black')
-
-plt.axvline(x=0, color='black', linestyle='--', linewidth=2, 
-            label='Decision Boundary')
-plt.xlabel('Decision Function Score')
-plt.ylabel('Frequency')
-plt.title('Distribution of Decision Scores (RBF Kernel)')
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig(FIG_DIR / 'decision_scores.png', dpi=300, bbox_inches='tight')
-plt.show()
-```
-
-![決策函數分數分佈](outputs/P3_Unit12_Support_Vector_Classification/figs/decision_scores.png)
-
-**決策函數分析**：
-
-1. **分數分佈特徵**：
-   - **Failure (紅色)**: 主要分佈在負分區域，但有明顯重疊到正分區
-   - **Success (綠色)**: 集中在正分區域，只有少量延伸到負分區
-   - **決策邊界** (黑色虛線): x = 0
-
-2. **模型信心度讀法**：
-   - **分數 > 1**: 模型很確信是 Success
-   - **0 < 分數 < 1**: 傾向 Success，但信心度不高
-   - **-1 < 分數 < 0**: 傾向 Failure，但信心度不高
-   - **分數 < -1**: 模型很確信是 Failure
-
-3. **重疊區域分析** (約 -1 到 +1 範圍)：
-   - 兩類別有明顯重疊，表示存在難以分類的邊界案例
-   - 這些案例是模型不確定性的主要來源
-   - 對應到化學反應：某些條件介於成功與失敗的臨界點
-
-4. **實務應用建議**：
-   - **高信心度區域** (|score| > 1)：可以直接使用模型預測
-   - **低信心度區域** (|score| < 1)：建議進行實驗驗證或專家審查
-   - **決策閾值調整**：可以透過調整決策閾值來平衡 Precision 和 Recall
-
----
-
-### 6.10 機率預測與閾值調整
-
-在實務應用中，有時我們需要獲取模型的**機率預測**而非僅僅是類別標籤。SVC 預設不輸出機率，但可以透過設置 `probability=True` 來啟用機率估計（使用 Platt Scaling 方法）。
-
-#### 機率預測
-
-```python
-# 訓練支持機率預測的 SVC（使用 Grid Search 最佳參數）
-svc_proba = SVC(
-    kernel='rbf',
-    C=10,
-    gamma=0.01,
-    probability=True,  # 啟用機率預測
-    random_state=42
-)
-
-svc_proba.fit(X_train_scaled, y_train)
-
-# 獲取機率預測
-y_proba = svc_proba.predict_proba(X_test_scaled)
-print("機率預測範例（前5個樣本）:")
-print("樣本  | P(Failure) | P(Success)")
-print("-" * 35)
-for i in range(5):
-    print(f"{i+1:3d}   | {y_proba[i,0]:.4f}     | {y_proba[i,1]:.4f}")
-```
-
-#### 閾值調整實驗
-
-預設情況下，SVC 使用 0.5 作為決策閾值。在類別不平衡或成本不對稱的情況下，我們可以調整閾值來優化特定指標。
-
-```python
-print("\n" + "="*60)
-print("機率預測與閾值調整")
-print("="*60)
-
-# 測試不同閾值
-thresholds = [0.3, 0.5, 0.7]
-
-print("\n不同閾值下的 Failure 召回率:\n")
-for threshold in thresholds:
-    # 根據機率和閾值進行預測
-    y_pred_threshold = (y_proba[:, 1] >= threshold).astype(int)
-    
-    # 計算混淆矩陣
-    cm_threshold = confusion_matrix(y_test, y_pred_threshold)
-    
-    # 計算召回率
-    accuracy = accuracy_score(y_test, y_pred_threshold)
-    failure_recall = cm_threshold[0,0] / cm_threshold[0,:].sum() if cm_threshold[0,:].sum() > 0 else 0
-    success_recall = cm_threshold[1,1] / cm_threshold[1,:].sum() if cm_threshold[1,:].sum() > 0 else 0
-    
-    print(f"閾值 {threshold}:")
-    print(f"  整體準確率:     {accuracy:.2%}")
-    print(f"  Failure 召回率: {failure_recall:.2%}")
-    print(f"  Success 召回率: {success_recall:.2%}\n")
+in_margin = np.abs(decision_scores) <= 1.0
+out_margin = ~in_margin
+print(f"間隔帶內 (|score| <= 1.0): {in_margin.sum()} 筆樣本，準確率 = {accuracy_score(y_test[in_margin], y_test_pred_rbf[in_margin]):.2%}")
+print(f"間隔帶外 (|score| >  1.0): {out_margin.sum()} 筆樣本，準確率 = {accuracy_score(y_test[out_margin], y_test_pred_rbf[out_margin]):.2%}")
 ```
 
 **執行結果**：
 
 ```
-============================================================
-機率預測與閾值調整
-============================================================
-
-不同閾值下的 Failure 召回率:
-
-閾值 0.3:
-  整體準確率:     77.00%
-  Failure 召回率: 18.52%
-  Success 召回率: 98.63%
-
-閾值 0.5:
-  整體準確率:     81.00%
-  Failure 召回率: 44.44%
-  Success 召回率: 94.52%
-
-閾值 0.7:
-  整體準確率:     80.00%
-  Failure 召回率: 62.96%
-  Success 召回率: 86.30%
+間隔帶內 (|score| <= 1.0): 33 筆樣本，準確率 = 72.73%
+間隔帶外 (|score| >  1.0): 67 筆樣本，準確率 = 85.07%
 ```
 
-**閾值調整分析**：
+![決策函數分數分佈](outputs/P3_Unit12_Support_Vector_Classification/figs/decision_scores.png)
 
-> 📝 **注意**：此處使用 `svc_proba`（超參數為 C=10, gamma=0.01，啟用 Platt Scaling 機率校準），與 Section 5.8 的 `svc_rbf`（C=1.0, gamma='scale'，未啟用機率）為不同模型。`svc_proba` 採用 Grid Search 最佳參數以提供更精確的機率估計，且 Platt Scaling 有額外的機率校準步驟，因此閾值 0.5 下的 Failure 召回率為 44.44%（vs `svc_rbf` 的 40.74%）。
+**決策函數與間隔帶定量分析**：
 
-1. **閾值 = 0.3** (降低閾值，更容易預測為 Success)：
-   - **效果**：Success 召回率極高 (98.63%)，但 Failure 召回率極低 (18.52%)
-   - **意義**：幾乎所有樣本都被預測為 Success
-   - **適用場景**：當誤判 Success 為 Failure 的成本極高時使用
+1. **間隔帶內外準確率對比（實測驗證）**：
+   - **高信心區（ $|f(\mathbf{x})| > 1$ ）**：共 67 筆測試樣本，分類準確率高達 **85.07%**。
+   - **間隔緩衝帶內（ $|f(\mathbf{x})| \le 1$ ，圖中淺黃色區間）**：共 33 筆臨界樣本，準確率驟降至 **72.73%**（差距達 **12.34 個百分點**）。
+2. **模型信心度讀法**：
+   - $f(\mathbf{x}) > +1$ ：高信心判定為 Success； $f(\mathbf{x}) < -1$ ：高信心判定為 Failure。
+   - $-1 \le f(\mathbf{x}) \le +1$ ：位於軟間隔內，屬於反應條件介於成功與失敗的臨界不確定區。
+3. **化工實務應用**：
+   - 落在 $|f(\mathbf{x})| > 1$ 的條件可直接交由自動推薦系統採納；落在 $|f(\mathbf{x})| \le 1$ 的臨界工況則建議轉交工程師複核或補做小試驗證。
 
-2. **閾值 = 0.5** (預設值)：
-   - **效果**：平衡的性能，整體準確率最高 (81%)
-   - **Failure 召回率**：44.44%，仍然偏低
-   - **適用場景**：標準應用，無特殊成本考量
+---
 
-3. **閾值 = 0.7** (提高閾值，更容易預測為 Failure)：
-   - **效果**：Failure 召回率顯著提升 (62.96%)
-   - **代價**：Success 召回率下降 (86.30%)，整體準確率略降 (80%)
-   - **適用場景**：當漏檢 Failure 的成本很高時使用（化工安全應用）
+### 6.10 機率預測與閾值調整
 
-**化工實務建議**：
+在實務應用中，若需要輸出連續機率並依風險成本微調決策門檻，可設定 `probability=True` 啟用 **Platt Scaling（5-fold 內部交叉校準）**。以下採用後續 Section 6.11 網格搜索所得之最佳超參數（`C=10, gamma=0.01`）建立機率校準模型 `svc_proba`，並進行關鍵閾值（ $\tau = 0.3, 0.5, 0.7$ ）與 0.10–0.90 連續掃描實驗：
 
-1. **安全優先場景** (閾值 = 0.7 或更高)：
-   - 反應失敗可能導致設備損壞、安全事故
-   - 接受較低的整體準確率，優先避免漏檢失敗案例
-   - 寧可多做實驗驗證，也不要冒險執行可能失敗的條件
+**執行結果（測試集前 5 筆機率預測與關鍵閾值對照）**：
 
-2. **效率優先場景** (閾值 = 0.3 或更低)：
-   - 反應失敗的成本相對較低，可快速重試
-   - 優先確保成功案例不被錯過
-   - 適合高通量篩選、初步探索階段
+```
+============================================================
+機率預測與閾值調整 (Platt Scaling, C=10, gamma=0.01)
+============================================================
 
-3. **平衡場景** (閾值 = 0.5)：
-   - 失敗和誤判的成本相當
-   - 追求整體準確率最大化
-   - 適合成熟製程的優化改進
+機率預測範例（測試集前 5 筆樣本）:
+樣本 | P(Failure) | P(Success) | 實際標籤
+--------------------------------------------
+   1 |   0.8293   |   0.1707   | Failure
+   2 |   0.0590   |   0.9410   | Success
+   3 |   0.2065   |   0.7935   | Success
+   4 |   0.6539   |   0.3461   | Failure
+   5 |   0.6409   |   0.3591   | Failure
 
-4. **閾值選擇策略**：
-   ```python
-   # 基於成本的閾值選擇
-   cost_FN = 10000  # 漏檢 Failure 的成本（設備損壞）
-   cost_FP = 1000   # 誤判 Success 的成本（機會成本）
-   
-   # 如果 cost_FN >> cost_FP，提高閾值（如 0.7）
-   # 如果 cost_FP >> cost_FN，降低閾值（如 0.3）
-   # 如果 cost_FN ≈ cost_FP，使用預設閾值（0.5）
-   ```
+不同閾值下的模型表現:
 
-5. **與 class_weight='balanced' 的比較**：
-   - **閾值調整**：在預測階段調整，靈活但需要機率預測（增加訓練時間）
-   - **class_weight**：在訓練階段調整，模型直接學習不平衡，但不可後續調整
-   - **建議**：先使用 `class_weight='balanced'` 訓練，再根據實際需求微調閾值
+閾值 0.3:
+  整體準確率     : 77.00%
+  Failure 召回率 : 18.52% (檢出 5/27 筆失敗)
+  Success 召回率 : 98.63% (檢出 72/73 筆成功)
+  Failure F1     : 0.3030
 
-### 6.11 超參數調整
+閾值 0.5:
+  整體準確率     : 81.00%
+  Failure 召回率 : 44.44% (檢出 12/27 筆失敗)
+  Success 召回率 : 94.52% (檢出 69/73 筆成功)
+  Failure F1     : 0.5581
+
+閾值 0.7:
+  整體準確率     : 80.00%
+  Failure 召回率 : 62.96% (檢出 17/27 筆失敗)
+  Success 召回率 : 86.30% (檢出 63/73 筆成功)
+  Failure F1     : 0.6296
+```
+
+![機率閾值調整權衡曲線](outputs/P3_Unit12_Support_Vector_Classification/figs/threshold_analysis.png)
+
+**閾值調整深度分析**：
+
+> 📝 **注意**：此處 `svc_proba` 採用 Grid Search 最佳超參數（`C=10, gamma=0.01`）並啟用 Platt Scaling 校準，與 Section 6.8 的預設 `svc_rbf`（`C=1.0, gamma='scale'`）為不同模型，因此在 $\tau = 0.5$ 下 Failure 召回率即由 40.74% 提升至 **44.44%**。
+
+1. **效率優先場景（ $\tau = 0.3$ ）**：Success 召回率高達 **98.63%**（72 / 73），幾乎不錯過可行條件，但 Failure 召回率僅 18.52%，僅適用低成本高通量初篩。
+2. **平衡基準場景（ $\tau = 0.5$ ）**：整體準確率達 **81.00%**，Failure 召回率 44.44%，Failure F1 為 0.5581。
+3. **化工安全優先場景（ $\tau = 0.7$ ）**：Failure 召回率大幅躍升至 **62.96%**（17 / 27）、Failure F1 升至 **0.6296**，而整體準確率仍維持 **80.00%**（僅降 1%）。
+4. **極端安全區間（由連續掃描曲線觀察）**：在 $\tau = 0.86$ 處 Failure F1 達到峰值 **0.6667**（Failure 召回率 **88.89%**，整體準確率 76.00%）；超過 0.88 後 Success 召回率與整體準確率則急遽崩落。
+
+### 6.11 超參數調整 (5-Fold Grid Search)
 
 ```python
-print("\n" + "="*60)
-print("超參數調整 (Grid Search)")
-print("="*60)
-
-# 定義參數網格
 param_grid = {
     'C': [0.1, 1, 10, 100],
     'gamma': ['scale', 'auto', 0.001, 0.01, 0.1, 1],
     'kernel': ['rbf']
 }
 
-# 創建 Grid Search
 grid_search = GridSearchCV(
-    SVC(random_state=42),
-    param_grid,
-    cv=5,
-    scoring='accuracy',
-    n_jobs=-1,
-    verbose=1
+    SVC(random_state=42), param_grid, cv=5, scoring='accuracy', n_jobs=-1, verbose=1
 )
-
-# 執行 Grid Search
 grid_search.fit(X_train_scaled, y_train)
-
-# 最佳參數
-print(f"\n最佳參數: {grid_search.best_params_}")
-print(f"最佳交叉驗證準確率: {grid_search.best_score_:.4f}")
-
-# 使用最佳模型評估
-best_model = grid_search.best_estimator_
-y_test_pred_best = best_model.predict(X_test_scaled)
-
-test_accuracy_best = accuracy_score(y_test, y_test_pred_best)
-print(f"\n最佳模型在測試集上的表現:")
-print(f"準確率: {test_accuracy_best:.4f}")
-
-# 比較 C 和 gamma 的影響
-cv_results = pd.DataFrame(grid_search.cv_results_)
-pivot_table = cv_results.pivot_table(
-    values='mean_test_score',
-    index='param_gamma',
-    columns='param_C'
-)
-
-plt.figure(figsize=(10, 6))
-sns.heatmap(pivot_table, annot=True, fmt='.3f', cmap='YlGnBu')
-plt.title('Grid Search: Accuracy Heatmap (C vs gamma)')
-plt.xlabel('C')
-plt.ylabel('gamma')
-plt.tight_layout()
-plt.savefig(FIG_DIR / 'grid_search_heatmap.png', dpi=300, bbox_inches='tight')
-plt.show()
 ```
 
 **執行結果**：
 
 ```
 ============================================================
-超參數調整 (Grid Search)
+超參數調整 (5-Fold Grid Search)
 ============================================================
 Fitting 5 folds for each of 24 candidates, totalling 120 fits
 
-最佳參數: {'C': 10, 'gamma': 0.01, 'kernel': 'rbf'}
-最佳交叉驗證準確率: 0.8200
+最佳參數組合         : {'C': 10, 'gamma': 0.01, 'kernel': 'rbf'}
+最佳 5-fold CV 準確率: 0.8200
 
 最佳模型在測試集上的表現:
-準確率: 0.8100
+  測試集準確率   : 0.8100
+  Failure 召回率 : 44.44%
+  Success 召回率 : 94.52%
+  ROC-AUC        : 0.8671
+  支持向量數量   : 179 (44.75%)
 ```
 
 ![超參數調整熱圖](outputs/P3_Unit12_Support_Vector_Classification/figs/grid_search_heatmap.png)
 
 **超參數分析**：
 
-1. **最佳參數組合**：
-   - **C = 10**: 中等懲罰強度，平衡間隔最大化與誤分類
-   - **gamma = 0.01**: 中等影響範圍，避免過於局部或過於全域
-   - **交叉驗證準確率**: 82.0%
-   - **測試集準確率**: 81.0%
-   - CV 與測試集接近，表示模型泛化能力良好
+1. **最佳參數配置與對預設模型之提升**：
+   - `C = 10`、`gamma = 0.01` 達成 5-fold CV 準確率 **82.00%**、測試集準確率 **81.00%**。
+   - 雖然測試準確率與預設 RBF（`C=1.0, gamma='scale'`）同為 81.00%，但最佳模型的 **ROC-AUC 由 0.8204 大幅躍升至 0.8671（+0.0467）**、Failure 召回率由 40.74% 升至 **44.44%**，且支持向量由 190 個精簡為 **179 個（44.75%）**，泛化與排序品質全面升級！
+2. **熱圖對角線「最佳脊線」規律（ $C$ 與 $\gamma$ 交互作用）**：
+   - **雙峰值最佳點**：`(C=10, gamma=0.01)` 與 `(C=100, gamma=0.001)` 同達 **0.820**，沿熱圖由右上往左下方呈斜對角高分帶——代表 **較小 $\gamma$ （較平滑核）需搭配較大 $C$ （較強懲罰）** 以維持適當模型複雜度。
+   - **欠擬合區**：最左欄 `C=0.1`（全列 0.730–0.740）與 `(C=1.0, gamma=0.001)`（0.730）因過於平滑而欠擬合。
+   - **過擬合區**：右下區域（高 `C=100` 搭配高 `gamma=1 / scale / auto`）交叉驗證準確率跌回 0.755–0.765，呈現典型過擬合。
+   - **三種狀態對照**：高 $C$ ＋高 $\gamma$ → 過擬合；低 $C$ ＋低 $\gamma$ → 欠擬合；適度 $C$ 搭配適度 $\gamma$ → 最佳平衡。
+3. **實務建議**：
+   - 採「先對數網格粗調（如 $10^{-1} \sim 10^{2}$ ）、再於最佳脊線附近細調」兩階段策略；若資料量大，改用 `RandomizedSearchCV` 加速。
 
-2. **熱圖讀法** (C vs gamma)：
-   - **顏色深 (藍色)**：性能較好 (0.80-0.82)
-   - **顏色淺 (黃色)**：性能較差 (0.73-0.76)
-   - **最佳區域**：(C=1-10, gamma=0.01) 或 (C=100, gamma=0.001)，準確率均達 0.820
-   - **相對低效區域**：左半側 (C=0.1) 或右下角 (C=100, gamma=1)，表示欠擬合或過擬合
-   - **欠擬合區域**：最左列 (C=0.1，各 gamma 均約 0.730-0.740)
+### 6.12 實作產物總覽
 
-3. **C 參數影響**：
-   - **C = 0.1**: 性能較差 (0.730-0.740)，模型過於簡單
-   - **C = 1**: 性能良好 (0.79-0.81)，是預設值
-   - **C = 10**: 最佳性能 (0.81-0.82)
-   - **C = 100**: 性能差異大(0.755-0.820)，配合 gamma=0.001 可達最佳；配合大 gamma 或 scale/auto 時可能過擬合
-   - **結論**：本數據集需要中等懲罰強度 (C=10)
+執行完整 Notebook 後，所有圖表、數據表與已訓練模型檔案皆自動保存於 `outputs/P3_Unit12_Support_Vector_Classification/` 目錄下：
 
-4. **gamma 參數影響**：
-   - **gamma = 'scale' / 'auto'**: 性能中等 (0.78-0.80)
-   - **gamma = 0.001**: 性能差異大 (0.730-0.820)，需配合大 C 値（C=100）才能表現良好；當 C 小時決策邊界過於平滑而欠擬合
-   - **gamma = 0.01**: 最佳性能 (0.81-0.82)
-   - **gamma = 0.1**: 性能良好 (0.79-0.81)
-   - **gamma = 1.0**: 性能下降 (0.74-0.78)，影響範圍過小，過擬合
-   - **結論**：gamma=0.01 提供最佳的局部-全域平衡
-
-5. **參數交互作用**：
-   - **C 與 gamma 之間存在交互作用**：
-     - 高 C + 高 gamma → 過擬合
-     - 低 C + 低 gamma → 欠擬合
-     - 中 C + 中 gamma → 最佳表現
-   - 需要同時調整兩個參數以達到最佳平衡
-
-6. **實務建議**：
-   - **粗調策略**：先在大範圍內快速搜索 (C: [0.1, 1, 10, 100], gamma: ['scale', 0.001, 0.01, 0.1, 1])
-   - **細調策略**：在最佳區域附近精細搜索 (C: [5, 10, 20], gamma: [0.005, 0.01, 0.02])
-   - **時間考量**：Grid Search 需要 120 次訓練 (24 組合 × 5 folds)，大數據集可使用 RandomizedSearchCV
-   - **化工應用**：建立參數資料庫，記錄不同化學系統的最佳參數，加速未來建模
+| 類別 | 檔案相對路徑 | 說明 |
+| :--- | :--- | :--- |
+| **圖表** | `figs/feature_distributions.png` | 5 項操作特徵依成敗分層直方圖與類別比例圓餅圖 |
+| **圖表** | `figs/correlation_heatmap.png` | 操作特徵與目標變數 `success` 之 Pearson 相關性熱圖 |
+| **圖表** | `figs/kernel_comparison.png` | Linear / RBF / RBF Balanced / Poly 三聯效能與支持向量比較圖 |
+| **圖表** | `figs/svc_decision_boundary_2d.png` | 催化劑濃度 vs 壓力 2D 決策邊界、間隔帶與支持向量視覺化 |
+| **圖表** | `figs/confusion_matrix.png` | RBF SVC 原始數量與正規化混淆矩陣雙聯圖 |
+| **圖表** | `figs/decision_scores.png` | RBF SVC 決策分數分佈與軟間隔緩衝帶（ $|f(\mathbf{x})| \le 1$ ）圖 |
+| **圖表** | `figs/threshold_analysis.png` | Platt Scaling 機率閾值（0.10–0.90）準確率／召回率／F1 權衡曲線 |
+| **圖表** | `figs/grid_search_heatmap.png` | 5-Fold Grid Search（ $C$ vs $\gamma$ ）交叉驗證準確率熱圖 |
+| **數據表** | `simulated_reaction_data.csv` | 500 筆模擬化學反應操作條件與結果數據集 |
+| **數據表** | `model_comparison.csv` | 4 種基準模型完整評估指標對照表 |
+| **數據表** | `grid_search_results.csv` | 24 組超參數網格搜索 5-fold CV 完整成績表 |
+| **結構摘要** | `svc_summary.json` | 完整實測數據與校準模型參數摘要（供互動教學網頁同步推論） |
+| **模型檔** | `models/svc_best_rbf.joblib` | Grid Search 最佳 RBF SVC 模型（`C=10, gamma=0.01`） |
+| **模型檔** | `models/svc_rbf_balanced.joblib` | 類別權重平衡 RBF SVC 模型（`class_weight='balanced'`） |
+| **模型檔** | `models/svc_proba_calibrated.joblib` | Platt Scaling 機率校準 RBF SVC 模型 |
+| **前處理器** | `models/standard_scaler.joblib` | 僅以訓練集擬合之 `StandardScaler` 標準化器 |
 
 ---
 
@@ -1538,8 +1235,8 @@ Fitting 5 folds for each of 24 candidates, totalling 120 fits
    - 只有支持向量影響決策邊界
 
 4. **理論基礎完善**
-   - 基於統計學習理論（VC維、結構風險最小化）
-   - 凸優化問題，保證找到全局最優解
+   - 基於統計學習理論（VC 維度、結構風險最小化）
+   - 凸優化問題，保證找到全域最佳解
 
 5. **記憶高效**
    - 只需儲存支持向量（通常遠少於訓練樣本）
@@ -1548,30 +1245,30 @@ Fitting 5 folds for each of 24 candidates, totalling 120 fits
 
 1. **計算成本高**
    - 訓練時間複雜度： $O(n^2)$ 到 $O(n^3)$
-   - 大數據集（n > 10,000）訓練緩慢
+   - 大數據集（ $n > 10{,}000$ ）訓練緩慢
    - 解決方案：使用 `LinearSVC` 或 SGD 優化
 
 2. **參數調整敏感**
-   - C 和 gamma 需要仔細調整
+   - $C$ 與 $\gamma$ 需要仔細調整
    - 網格搜索耗時（尤其大數據集）
    - 需要領域知識選擇合適的核函數
 
 3. **機率輸出不直接**
-   - 預設不輸出機率，需要 `probability=True`
-   - 機率估計使用交叉驗證校準，增加計算成本
-   - 機率準確性不如直接輸出機率的模型（如邏輯迴歸）
+   - 預設不輸出機率，需要設定 `probability=True`
+   - 機率估計使用 5-fold 交叉驗證（Platt Scaling）校準，增加計算成本
+   - 機率校準準確性通常不如直接輸出機率的模型（如邏輯迴歸）
 
 4. **對特徵尺度敏感**
-   - 必須進行特徵標準化
-   - 未標準化會導致某些特徵主導決策
+   - 必須進行特徵標準化（僅以訓練集擬合 `StandardScaler`）
+   - 未標準化會導致大尺度特徵主導核距離計算
 
 5. **解釋性相對較弱**
-   - 難以像線性模型那樣直接解釋特徵重要性
-   - 支持向量的意義不如決策樹清晰
+   - 難以像線性模型那樣直接解釋各特徵係數的重要性
+   - 支持向量的物理直覺不如決策樹規則清晰
 
 6. **多分類效率較低**
    - One-vs-One 策略需要 $\frac{k(k-1)}{2}$ 個分類器
-   - k 類別較多時計算量大
+   - 類別數 $k$ 較多時計算量大
 
 ### 7.3 適用場景
 
@@ -1583,8 +1280,8 @@ Fitting 5 folds for each of 24 candidates, totalling 120 fits
 - 有足夠的時間進行參數調整
 
 **考慮其他模型的情況**：
-- 超大數據集（n > 100,000）→ 使用 SGDClassifier、邏輯迴歸
-- 需要機率輸出且實時預測 → 邏輯迴歸、隨機森林
+- 超大數據集（ $n > 100{,}000$ ）→ 使用 `SGDClassifier`、邏輯迴歸
+- 需要機率輸出且即時預測 → 邏輯迴歸、隨機森林
 - 需要模型可解釋性 → 決策樹、邏輯迴歸
 - 計算資源有限 → 線性模型、樸素貝葉斯
 
@@ -1595,35 +1292,43 @@ Fitting 5 folds for each of 24 candidates, totalling 120 fits
 ### 8.1 特徵工程
 
 ```python
-# 1. 特徵標準化（必須）
+# 1. 特徵標準化（必須：先切分資料，再僅以訓練集 fit 避免資料洩漏）
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-scaler = StandardScaler()
-X_scaled = scaler.fit_transform(X)
 
-# 2. 移除低方差特徵
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 2. 移除低變異數特徵（僅以訓練集擬合）
 from sklearn.feature_selection import VarianceThreshold
 selector = VarianceThreshold(threshold=0.01)
-X_selected = selector.fit_transform(X_scaled)
+X_train_sel = selector.fit_transform(X_train_scaled)
+X_test_sel = selector.transform(X_test_scaled)
 
-# 3. 降維（高維數據）
+# 3. 降維（高維光譜等數據，僅以訓練集擬合）
 from sklearn.decomposition import PCA
-pca = PCA(n_components=0.95)  # 保留95%方差
-X_pca = pca.fit_transform(X_scaled)
+pca = PCA(n_components=0.95)  # 保留 95% 變異數
+X_train_pca = pca.fit_transform(X_train_sel)
+X_test_pca = pca.transform(X_test_sel)
 ```
 
 ### 8.2 核函數選擇策略
 
 ```python
-# 策略1：先嘗試線性核
-svc_linear = SVC(kernel='linear')
-svc_linear.fit(X_train, y_train)
-score_linear = svc_linear.score(X_test, y_test)
+# 策略 1：先於標準化特徵上嘗試線性核作為基準
+svc_linear = SVC(kernel='linear', random_state=42)
+svc_linear.fit(X_train_scaled, y_train)
+score_linear = svc_linear.score(X_test_scaled, y_test)
 
-# 策略2：如果線性核效果不佳，嘗試 RBF 核
-if score_linear < 0.80:
-    svc_rbf = SVC(kernel='rbf', gamma='scale')
-    svc_rbf.fit(X_train, y_train)
-    score_rbf = svc_rbf.score(X_test, y_test)
+# 策略 2：若線性核未達預期或懷疑存在非線性交互作用，嘗試 RBF 核
+if score_linear < 0.85:
+    svc_rbf = SVC(kernel='rbf', gamma='scale', random_state=42)
+    svc_rbf.fit(X_train_scaled, y_train)
+    score_rbf = svc_rbf.score(X_test_scaled, y_test)
     print(f"Linear: {score_linear:.3f}, RBF: {score_rbf:.3f}")
 ```
 
@@ -1638,19 +1343,19 @@ param_grid_coarse = {
 
 # 細調：縮小範圍精細搜索
 param_grid_fine = {
-    'C': [0.5, 1, 2, 5],
+    'C': [5, 10, 20, 50],
     'gamma': [0.005, 0.01, 0.02, 0.05]
 }
 
 # 使用 RandomizedSearchCV 加速
 from sklearn.model_selection import RandomizedSearchCV
 random_search = RandomizedSearchCV(
-    SVC(),
+    SVC(random_state=42),
     param_distributions={
         'C': np.logspace(-2, 3, 20),
         'gamma': np.logspace(-4, 1, 20)
     },
-    n_iter=50,  # 隨機嘗試50組參數
+    n_iter=50,  # 隨機嘗試 50 組參數
     cv=5,
     random_state=42
 )
@@ -1659,39 +1364,39 @@ random_search = RandomizedSearchCV(
 ### 8.4 類別不平衡處理
 
 ```python
-# 方法1：設置 class_weight
-svc_balanced = SVC(kernel='rbf', class_weight='balanced')
+# 方法 1：設定 class_weight='balanced'
+svc_balanced = SVC(kernel='rbf', class_weight='balanced', random_state=42)
 
-# 方法2：手動設置權重
-class_weights = {0: 1, 1: 3}  # 類別1的權重是類別0的3倍
-svc_weighted = SVC(kernel='rbf', class_weight=class_weights)
+# 方法 2：手動設定類別權重（例如提高少數類 Failure=0 的懲罰權重）
+class_weights = {0: 3, 1: 1}  # 類別 0（Failure）的懲罰權重為類別 1 的 3 倍
+svc_weighted = SVC(kernel='rbf', class_weight=class_weights, random_state=42)
 
-# 方法3：重採樣（配合 imbalanced-learn）
+# 方法 3：重採樣（配合 imbalanced-learn，僅對訓練集進行 SMOTE）
 from imblearn.over_sampling import SMOTE
 smote = SMOTE(random_state=42)
-X_resampled, y_resampled = smote.fit_resample(X_train, y_train)
+X_resampled, y_resampled = smote.fit_resample(X_train_scaled, y_train)
 ```
 
 ### 8.5 加速訓練技巧
 
 ```python
-# 1. 使用 LinearSVC (大數據集)
+# 1. 使用 LinearSVC（大數據集線性分類）
 from sklearn.svm import LinearSVC
-linear_svc = LinearSVC(max_iter=10000)
+linear_svc = LinearSVC(max_iter=10000, random_state=42)
 
-# 2. 減少樣本數量（子採樣）
+# 2. 減少樣本數量（分層子採樣）
 from sklearn.model_selection import StratifiedShuffleSplit
 splitter = StratifiedShuffleSplit(n_splits=1, train_size=0.1, random_state=42)
 for train_idx, _ in splitter.split(X, y):
-    X_subset = X[train_idx]
-    y_subset = y[train_idx]
+    X_subset = X.iloc[train_idx]
+    y_subset = y.iloc[train_idx]
 
-# 3. 增加緩存大小
+# 3. 增加核矩陣快取大小
 svc = SVC(kernel='rbf', cache_size=500)  # 500 MB
 
-# 4. 並行化（對於 one-vs-rest 多分類）
+# 4. 平行化（對於 one-vs-rest 多分類）
 from sklearn.multiclass import OneVsRestClassifier
-ovr = OneVsRestClassifier(SVC(kernel='rbf'), n_jobs=-1)
+ovr = OneVsRestClassifier(SVC(kernel='rbf', random_state=42), n_jobs=-1)
 ```
 
 ---
@@ -1700,20 +1405,20 @@ ovr = OneVsRestClassifier(SVC(kernel='rbf'), n_jobs=-1)
 
 | 特性 | SVC | 邏輯迴歸 |
 |-----|-----|---------|
-| **決策邊界** | 線性或非線性（核函數） | 僅線性 |
+| **決策邊界** | 線性或非線性（核函數） | 僅線性（未加多項式特徵時） |
 | **訓練時間** | $O(n^2) \sim O(n^3)$ | $O(n \times m)$ |
 | **適合數據量** | 小到中型 (< 10,000) | 小到大型 |
-| **機率輸出** | 間接（需要校準） | 直接輸出 |
-| **可解釋性** | 弱（非線性核） | 強（係數意義明確） |
+| **機率輸出** | 間接（需 Platt Scaling 校準） | 直接輸出（Sigmoid） |
+| **可解釋性** | 弱（非線性核） | 強（係數與勝算比意義明確） |
 | **特徵縮放** | 必須標準化 | 建議標準化 |
-| **正則化** | C 參數（軟間隔） | L1/L2 正則化 |
+| **正則化** | $C$ 參數（軟間隔懲罰） | L1 / L2 正則化 |
 | **高維數據** | 表現優秀 | 表現良好 |
-| **過擬合控制** | 調整 C 和 gamma | 調整正則化參數 |
-| **在線學習** | 不支持 | 支持（SGD） |
+| **過擬合控制** | 調整 $C$ 與 $\gamma$ | 調整正則化參數 $C$ |
+| **線上學習** | 不支援 | 支援（SGD） |
 
 **選擇建議**：
-- **SVC**：數據有非線性模式，樣本數適中，追求高準確率
-- **邏輯迴歸**：需要機率輸出，大數據集，需要模型可解釋性
+- **SVC**：數據有非線性模式，樣本數適中，追求高準確率與穩健邊界
+- **邏輯迴歸**：需要直接機率校準、大數據集，或需要明確係數可解釋性
 
 ---
 
@@ -1725,48 +1430,46 @@ ovr = OneVsRestClassifier(SVC(kernel='rbf'), n_jobs=-1)
 
 1. **間隔最大化**：
    - SVC 尋找最大間隔的超平面分隔類別
-   - 支持向量決定決策邊界
+   - 支持向量決定決策邊界與間隔寬度 $\frac{2}{\|\mathbf{w}\|}$
 
 2. **核函數技巧**：
    - 線性核、RBF 核、多項式核、Sigmoid 核
-   - 將低維非線性問題轉換為高維線性問題
+   - 隱式將低維非線性問題映射至高維線性可分空間
 
 3. **軟間隔**：
-   - C 參數控制間隔與誤分類的權衡
-   - 允許部分樣本違反間隔約束
+   - $C$ 參數控制間隔最大化與誤分類懲罰的權衡
+   - 允許部分樣本以鬆弛變數 $\xi_i$ 違反間隔約束
 
-4. **sklearn 實現**：
-   - `SVC` 類提供完整功能
-   - 支持多種核函數和參數調整
+4. **scikit-learn 實作**：
+   - `SVC` 類別提供完整核函數、類別權重與 Platt Scaling 機率校準功能
+   - 搭配 `StandardScaler` 與 `GridSearchCV` 建立嚴謹建模流程
 
 5. **化工應用**：
-   - 產品品質分類
-   - 相態識別
-   - 設備故障診斷
-   - 反應路徑選擇
+   - 產品品質分類、多相態識別、設備故障診斷與反應路徑選擇
 
 ### 關鍵要點
 
-✅ **優勢**：強大的非線性能力、高維表現優異、理論基礎完善  
-⚠️ **限制**：計算成本高、參數調整敏感、大數據集緩慢  
-🎯 **適用**：非線性問題、中小型數據集、高準確率需求
+✅ **優勢**：強大的非線性能力、高維表現優異、理論基礎完善（凸最佳化無局部極值）  
+⚠️ **限制**：計算成本高、 $C$ 與 $\gamma$ 調參敏感、大數據集訓練較慢  
+🎯 **適用**：非線性問題、中小型數據集、高準確率與風險邊界控管需求
 
 ### 下一步學習
 
-完成 SVC 的學習後，建議繼續學習：
+完成 SVC 的學習後，建議繼續探索本單元其他分類模型：
 
-- **Unit12_Decision_Tree_Classifier**：可解釋的非線性分類
-- **Unit12_Random_Forest_Classifier**：集成學習提升性能
-- **Unit12_Gradient_Boosting_Classifier**：強大的梯度提升方法
+- **Unit12_Logistic_Regression**：機率校準與線性可解釋分類基準
+- **Unit12_Gaussian_Naive_Bayes**：基於條件獨立假設的快速機率分類器
+- **Unit12_Decision_Tree_Classifier**：可解釋的規則型非線性分類
+- **Unit12_Gradient_Boosting_Classifier**：高精度的梯度提升集成方法
 
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit12 Support Vector Classification 支持向量分類
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-05-21
+- 更新日期：2026-11-23
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

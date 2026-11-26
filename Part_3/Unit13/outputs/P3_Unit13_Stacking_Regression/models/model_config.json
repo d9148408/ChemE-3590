@@ -5,10 +5,22 @@
     "gbdt",
     "svr"
   ],
-  "meta_learner": "Ridge",
+  "meta_learner": "Ridge(alpha=0.5)",
   "cv_folds": 5,
-  "test_r2": 0.967032253613162,
-  "test_rmse": 6.6386163461825145,
-  "test_mae": 5.210951995970292,
-  "training_time_seconds": 5.148568153381348
+  "passthrough": false,
+  "meta_weights": {
+    "ridge": 0.216122,
+    "rf": -0.037333,
+    "gbdt": 0.625647,
+    "svr": 0.247824
+  },
+  "meta_intercept": -8.006523,
+  "cv_r2_mean": 0.965276,
+  "cv_r2_std": 0.005069,
+  "test_r2": 0.967031,
+  "test_rmse": 6.63874,
+  "test_mae": 5.211223,
+  "passthrough_test_r2": 0.967665,
+  "passthrough_test_rmse": 6.574629,
+  "training_time_seconds": 4.3624
 }

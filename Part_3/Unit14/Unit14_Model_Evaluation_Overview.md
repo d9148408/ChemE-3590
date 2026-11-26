@@ -1,8 +1,7 @@
 # Unit14 模型評估與選擇 | Model Evaluation and Selection
 
 **逢甲大學 化學工程學系**  
-**課程名稱**: AI在化工上之應用  
-**課程代碼**: CHE-AI-114  
+**課程名稱**: AI在化工上之應用 (ChemE 3590)  
 **授課教師**: 莊曜禎 助理教授
 
 ---
@@ -18,8 +17,10 @@
 7. [學習曲線與驗證曲線](#7-學習曲線與驗證曲線)
 8. [模型比較的統計檢定](#8-模型比較的統計檢定)
 9. [多目標模型選擇](#9-多目標模型選擇)
-10. [化工領域應用案例](#10-化工領域應用案例)
-11. [總結與最佳實踐](#11-總結與最佳實踐)
+10. [模型可解釋性基礎與實戰演練](#10-模型可解釋性基礎與實戰演練)
+11. [程式實作一：多模型全面評估、診斷與統計檢定](#11-程式實作一多模型全面評估診斷與統計檢定)
+12. [程式實作二：端到端模型選擇 Pipeline 與部署](#12-程式實作二端到端模型選擇-pipeline-與部署)
+13. [總結與最佳實踐](#13-總結與最佳實踐)
 
 ---
 
@@ -65,7 +66,7 @@
 |---------|---------|-----------------|
 | **安全性** | 涉及高溫、高壓、有毒物質 | 需要高可靠性模型，誤判代價極高 |
 | **可解釋性** | 工程師需理解模型邏輯 | 黑箱模型需額外解釋工具 |
-| **實時性** | 線上控制需即時回應 | 模型計算速度很重要 |
+| **即時性** | 線上控制需即時回應 | 模型計算速度很重要 |
 | **小樣本** | 實驗數據取得成本高 | 需要擅長處理小數據的模型 |
 | **多目標** | 產率、能耗、品質需平衡 | 單一指標不足以評估模型 |
 | **動態變化** | 程序條件隨時間改變 | 模型需具備穩健性 |
@@ -88,9 +89,10 @@ Unit14 模型評估與選擇
 │   ├── 統計檢定方法 (t-test, Wilcoxon test)
 │   └── 多目標決策框架
 │
-└── 第四部分：化工應用
-    ├── 催化劑篩選最佳化
-    └── 品質預測系統建置
+└── 第四部分：可解釋性與化工實作演練
+    ├── 模型可解釋性基礎 (Feature Importance, Permutation Importance, 1D/2D PDP)
+    ├── 多模型全面評估、診斷與統計檢定 (11 模型 × 10,000 筆反應器數據)
+    └── 端到端模型選擇 Pipeline 與持久化部署 (混合特徵與即時推論)
 ```
 
 ---
@@ -224,26 +226,35 @@ y_train, y_test = y[:split_point], y[split_point:]
 **標準評估流程 (5 步驟)**：
 
 ```python
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
+from sklearn.metrics import mean_absolute_error, r2_score
+
 # 步驟 1: 劃分數據集 (70% 訓練, 15% 驗證, 15% 測試)
 X_temp, X_test, y_temp, y_test = train_test_split(X, y, test_size=0.15, random_state=42)
 X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=0.176, random_state=42)
 
-# 步驟 2: 在訓練集上進行交叉驗證
-cv_scores = cross_val_score(model, X_train, y_train, cv=5, scoring='r2')
+# 步驟 2: 使用 Pipeline 封裝前處理與模型，在訓練集上進行交叉驗證（避免數據洩漏）
+pipe = Pipeline([
+    ('scaler', StandardScaler()),
+    ('model', model)
+])
+cv_scores = cross_val_score(pipe, X_train, y_train, cv=5, scoring='r2')
 print(f"CV R²: {cv_scores.mean():.3f} ± {cv_scores.std():.3f}")
 
-# 步驟 3: 在驗證集上調整超參數
-param_grid = {'alpha': [0.1, 1, 10]}
-grid_search = GridSearchCV(model, param_grid, cv=5)
+# 步驟 3: 透過內層交叉驗證於訓練集調整超參數
+param_grid = {'model__alpha': [0.1, 1.0, 10.0]}
+grid_search = GridSearchCV(pipe, param_grid, cv=5, scoring='r2')
 grid_search.fit(X_train, y_train)
 best_model = grid_search.best_estimator_
 
-# 步驟 4: 在驗證集上評估多種指標
+# 步驟 4: 在獨立驗證集上進行跨模型比較與多指標檢核
 y_val_pred = best_model.predict(X_val)
 print(f"Validation MAE: {mean_absolute_error(y_val, y_val_pred):.3f}")
 print(f"Validation R²: {r2_score(y_val, y_val_pred):.3f}")
 
-# 步驟 5: 最終在測試集上評估（只做一次！）
+# 步驟 5: 確認最終唯一候選模型後，在測試集上評估（只做一次！）
 y_test_pred = best_model.predict(X_test)
 print(f"Test R²: {r2_score(y_test, y_test_pred):.3f}")
 ```
@@ -282,7 +293,7 @@ $$
 
 ❌ **缺點**：
 - 無法區分高估和低估
-- 不可微分 (在某些優化算法中不適用)
+- 不可微分 (在某些梯度最佳化演算法中不適用)
 
 #### 適用場景
 
@@ -362,14 +373,16 @@ $$
 #### sklearn 實作
 
 ```python
-from sklearn.metrics import mean_squared_error
+from sklearn.metrics import mean_squared_error, root_mean_squared_error
 import numpy as np
 
-rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+# 方法 1：scikit-learn 1.4+ 推薦寫法
+rmse = root_mean_squared_error(y_true, y_pred)
 print(f"RMSE: {rmse:.3f}")
 
-# 或使用 squared=False 參數
-rmse = mean_squared_error(y_true, y_pred, squared=False)
+# 方法 2：跨版本相容寫法（避免舊版 squared=False 在 1.6+ 移除）
+rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+print(f"RMSE: {rmse:.3f}")
 ```
 
 ### 3.4 決定係數 (R² - Coefficient of Determination)
@@ -395,8 +408,8 @@ $$
 - 可跨問題比較
 
 ❌ **缺點**：
-- 添加更多特徵會導致 $R^2$ 單調增加 (過度擬合風險)
-- 不適用於非線性關係判斷
+- 在線性回歸訓練集上添加更多特徵會導致 $R^2$ 單調增加 (過度擬合風險)
+- 不能單獨判斷線性相關性，且於測試集上可能出現負值（表示預測劣於均值基準）；調整後 $R^2$ 的自由度公式 $n - p - 1$ 亦僅嚴格適用於線性模型
 - 訓練集上的 $R^2$ 可能過於樂觀
 
 #### 適用場景
@@ -463,9 +476,13 @@ $$
 
 ```python
 from sklearn.metrics import mean_absolute_percentage_error
+import numpy as np
 
-mape = mean_absolute_percentage_error(y_true, y_pred) * 100
-print(f"MAPE: {mape:.2f}%")
+# 注意：sklearn 回傳值為小數比率，須乘以 100 才為百分比 (%)
+# 若樣本中存在 y_true == 0，sklearn 會除以極小值 eps (~2.22e-16) 導致 MAPE 爆炸至 10^13
+mask = np.abs(y_true) > 1.0  # 濾除近零分母樣本
+safe_mape = mean_absolute_percentage_error(y_true[mask], y_pred[mask]) * 100
+print(f"Safe MAPE: {safe_mape:.2f}%")
 ```
 
 ### 3.6 指標比較與選擇
@@ -1015,13 +1032,21 @@ for train_index, test_index in tscv.split(X):
 #### sklearn 實作
 
 ```python
-from sklearn.model_selection import LeaveOneOut
+from sklearn.model_selection import LeaveOneOut, cross_val_score, cross_val_predict
+from sklearn.metrics import r2_score
 
 loo = LeaveOneOut()
-scores = cross_val_score(model, X, y, cv=loo, scoring='r2')
 
-print(f"LOOCV R²: {scores.mean():.3f} ± {scores.std():.3f}")
+# ✅ 方法 1：使用單點誤差指標 (MAE / MSE)，避免單樣本無法計算 R² 的 NaN 錯誤
+neg_mae_scores = cross_val_score(model, X, y, cv=loo, scoring='neg_mean_absolute_error')
+print(f"LOOCV MAE: {-neg_mae_scores.mean():.3f} ± {neg_mae_scores.std():.3f}")
+
+# ✅ 方法 2：彙整所有 N 筆留一預測值，再統一計算整體 LOOCV R²
+y_loo_pred = cross_val_predict(model, X, y, cv=loo)
+print(f"Overall LOOCV R²: {r2_score(y, y_loo_pred):.3f}")
 ```
+
+> ⚠️ **實作陷阱提醒**：切勿在 `LeaveOneOut()` 中直接設定 `scoring='r2'`！因每一折驗證集僅含 1 筆樣本，總平方和 $\text{SS}_{\text{tot}} = 0$ ，`sklearn` 會回傳 `NaN` 並發出 `UndefinedMetricWarning`。請改用 `neg_mean_absolute_error` 或透過 `cross_val_predict` 彙整全部預測後再計算整體 $R^2$ 。
 
 ### 5.5 Nested Cross-Validation (嵌套交叉驗證)
 
@@ -1220,18 +1245,18 @@ $$
 
 ```
 誤差
-│   
-│    Total Error
-│      /\
-│     /  \
-│    /    \____
-│   /          ──────── Variance
-│  /      ____/
-│ /______/
-│/────────────────── Bias²
-└────────────────────→ 模型複雜度
-  簡單          複雜
-(欠擬合)    (最佳)    (過擬合)
+│
+│ \      Total Error (U 型曲線)       /
+│  \                                 /
+│   \___                       _____/   Variance (隨複雜度遞增)
+│       \_____           _____/     ___/
+│             \_________/      ____/
+│ \              (最佳點)  ___/
+│  \_____              ___/
+│        \____________/─────────── Bias² (隨複雜度遞減)
+└──────────────────────────────────→ 模型複雜度
+  簡單            最佳           複雜
+ (欠擬合)       (平衡點)        (過擬合)
 ```
 
 ### 6.3 診斷欠擬合與過擬合
@@ -1247,14 +1272,15 @@ $$
 #### 定量指標
 
 **過擬合指數**：
+
 $$
 \text{Overfit Index} = \frac{\text{Train Score} - \text{Test Score}}{\text{Train Score}}
 $$
 
 **經驗法則**：
-- < 5%：輕微或無過擬合
-- 5-15%：中度過擬合
-- \> 15%：嚴重過擬合
+- $< 5\%$ ：輕微或無過擬合（狀態健康）
+- $5\text{--}15\%$ ：中度過擬合（建議調參或加強正則化）
+- $> 15\%$ ：嚴重過擬合（必須降低複雜度或增加樣本）
 
 **例子**：
 ```python
@@ -1304,11 +1330,11 @@ print(f"Overfit Index: {overfit_index:.1f}%")  # 21.1% → 嚴重過擬合
 
 | 模型 | 複雜度 | Train R² | Test R² | 診斷 |
 |------|--------|---------|---------|------|
-| **Linear Regression** | 低 | 0.72 | 0.68 | 輕微欠擬合 |
-| **Polynomial (degree=2)** | 中 | 0.86 | 0.82 | ✅ 平衡 |
-| **Polynomial (degree=5)** | 高 | 0.98 | 0.54 | 嚴重過擬合 |
-| **Random Forest (10 trees)** | 中 | 0.91 | 0.78 | 輕微過擬合 |
-| **Random Forest (100 trees)** | 高 | 0.99 | 0.65 | 過擬合 |
+| **Linear Regression** | 低階 | 0.72 | 0.68 | 輕微欠擬合 (高偏差) |
+| **Polynomial (degree=2)** | 適中 | 0.86 | 0.82 | ✅ 偏差方差平衡 |
+| **Polynomial (degree=5)** | 極高 | 0.98 | 0.54 | 嚴重過擬合 (高方差) |
+| **Random Forest (10 trees)** | 適中 | 0.91 | 0.78 | 輕微過擬合 (可控) |
+| **Random Forest (100 trees)** | 較高 | 0.99 | 0.65 | 過擬合 (樹深未限制) |
 
 #### 分析與決策
 
@@ -1837,65 +1863,66 @@ weights = {'accuracy': 0.4, 'speed': 0.3, 'interpretability': 0.2, 'robustness':
 # 標準化各指標到 0-1，計算加權和
 ```
 
-**決策**：若重視即時性和可解釋性 → **Random Forest**
+**決策**：
+- 若追求綜合權重最高（準確度 + 速度 + 穩健性）→ **XGBoost**
+- 若製程要求高透明度與工程解釋性（且可接受略增 1.4 ms 推理延遲）→ **Random Forest**
+- 若為毫秒級即時控制（如 PLC/DCS 迴路）→ **Linear Regression**
 
 ### 9.3 Pareto 最佳化 (多目標權衡)
 
-當無法同時優化所有目標時，尋找 **Pareto 前沿** (無法再改善任一目標而不犧牲其他)。
+當無法同時優化所有目標時，尋找 **Pareto 前沿** (無法再改善任一目標而不犧牲其他目標的非支配解集合)。
 
-**圖示**：準確度 vs 推理時間
+**圖示**：準確度 ( $R^2$ ，越高越好) vs 推理時間 (ms，越左越快越好)
 
 ```
-Accuracy
-│     ● XGBoost (Pareto 最佳)
-│   ●   ● RF (Pareto 最佳)
-│ ●       
-│   ●   Linear (Pareto 最佳)
-│     ●   (被支配)
-│       ● DNN (被支配，太慢)
-└────────────────→ Inference Time
+Accuracy (R²)
+  0.90 │                              ● DNN (0.89, 12.5ms) [Pareto 最佳]
+  0.87 │          ● XGBoost (0.87, 3.8ms) [Pareto 最佳]
+  0.83 │              ○ RF (0.83, 5.2ms) [在 2D 空間被 XGBoost 支配]
+       │
+  0.75 │  ● Linear (0.75, 0.1ms) [Pareto 最佳]
+       └──────────────────────────────────────────────→ Inference Time (ms)
+         0.1     3.8   5.2           12.5
 ```
 
-**Pareto 最佳模型**：Linear, RF, XGBoost (依場景選擇)
+**2D Pareto 前沿解（準度 × 速度）**：**Linear Regression**（極速基準）、**XGBoost**（高性價比轉折點）、**DNN**（極限準度但高延遲）；而 **Random Forest** 僅在導入第三維度（可解釋性）時才進入 3D Pareto 前沿。
 
----
+### 9.4 化工產業場景決策範例
 
-## 10. 化工領域應用案例
+#### 範例 1：催化劑篩選最佳化
 
-### 10.1 案例 1：催化劑篩選最佳化
-
-**目標**：預測新催化劑的反應轉化率，減少實驗次數
+**目標**：預測新催化劑的反應轉化率，減少實驗次數。
 
 **數據**：
 - 歷史數據：80 個催化劑實驗
-- 特徵：金屬組成 (Pt, Pd, Rh 含量)、載體 (Al2O3, SiO2)、焙燒溫度、比表面積
+- 特徵：金屬組成 (Pt, Pd, Rh 含量)、載體 ($\mathrm{Al_2O_3}$, $\mathrm{SiO_2}$)、焙燒溫度、比表面積
 - 目標：轉化率 (%)
 
 **評估策略**：
-- 指標：MAPE (業務易理解) + R² (統計評估)
+- 指標：MAPE (業務易理解) + $R^2$ (統計評估)
 - 驗證：5-Fold CV (數據量有限)
-- 關注：MAPE < 3% 為可接受 (實驗誤差約 ±2%)
+- 關注：MAPE $< 3\%$ 為可接受 (實驗誤差約 $\pm 2\%$ )
 
 **模型選擇流程**：
 1. 快速篩選：Linear, RF, XGBoost
 2. 學習曲線診斷：發現數據略不足，需正則化
 3. 超參數調整：Nested CV 避免過擬合
-4. 統計檢定：RF vs XGBoost (p=0.072, 不顯著)
-5. 最終決策：RF (MAPE 2.8%, 可解釋性佳)
+4. 統計檢定：RF vs XGBoost ( $p = 0.072$ ，無統計顯著差異)
+5. 最終決策：RF (MAPE $2.8\%$ ，可解釋性佳)
 
-### 10.2 案例 2：產品品質預測系統
+#### 範例 2：產品品質預測系統
 
-**目標**：即時預測產品品質等級 (A/B/C)
+**目標**：即時預測產品品質等級 (A/B/C)。
 
 **數據**：
-- 生產數據：5000 批次
-- 類別分佈：A=70%, B=25%, C=5% (不平衡)
-- 需求：即時預測 (< 100 ms)
+- 生產數據：5,000 批次
+- 類別分佈：A = 70%, B = 25%, C = 5% (高度不平衡)
+- 需求：即時預測 ($< 100\text{ ms}$)
 
 **評估策略**：
-- 指標：Macro F1 (平等對待各類別) + C 類 Recall (不能漏檢 C 級)
+- 指標：Macro $F_1$ (平等對待各類別) + C 類 Recall (不能漏檢不良品)
 - 驗證：Stratified 10-Fold CV
-- 關注：C 類 Recall > 90%
+- 關注：C 類 Recall $> 90\%$ 
 
 **模型比較**：
 
@@ -1906,22 +1933,241 @@ Accuracy
 | XGBoost | 0.85 | 0.92 | 12 ms | ✅ 符合需求 |
 | LightGBM | 0.84 | 0.91 | 6 ms | ✅ 速度更快 |
 
-**最終選擇**：**LightGBM**，並調整分類閾值進一步優化 C 類 Recall 到 94%
+**最終選擇**：**LightGBM**，並針對 C 類調整分類閾值進一步將 Recall 提升至 94%。
 
 ---
 
-## 11. 總結與最佳實踐
+## 10. 模型可解釋性基礎與實戰演練
 
-### 11.1 核心要點回顧
+在化工領域中，模型不僅要「預測得準」，更必須**符合物理化學原理並讓現場工程師信任**。本節整合對應實作 `Unit14_Model_Interpretability_Basics.ipynb`，系統介紹三大核心全局可解釋性方法與化工反應器實測結果。
 
-✅ **評估指標**：根據業務目標和數據特性選擇合適指標  
-✅ **交叉驗證**：使用 CV 評估泛化能力，避免過擬合  
-✅ **偏差-方差權衡**：診斷欠擬合/過擬合，平衡模型複雜度  
-✅ **學習曲線**：視覺化診斷，指導模型改進方向  
-✅ **統計檢定**：確保模型差異統計顯著  
-✅ **多目標決策**：綜合考量準確度、成本、可解釋性
+### 10.1 核心可解釋性方法原理與比較
 
-### 11.2 化工建模檢查清單
+1. **基於樹模型之內建特徵重要性 (MDI, Mean Decrease in Impurity)**：計算各特徵在所有決策樹節點分裂時對不純度（回歸為 MSE 減少量）的加權貢獻總和，並正規化為總和 $1$ 。優點為訓練即完成、成本極低；限制為僅限樹模型，且對高基數連續特徵或高度共線性特徵存在偏好。
+2. **排列重要性 (Permutation Importance)**：屬於**模型無關 (Model-Agnostic)** 方法。將獨立測試集中單一特徵欄位隨機洗牌 $K$ 次（本實作 $K = 10$ ），量測評分指標的下降量：
+
+$$
+\mathrm{PI}_j = s - \frac{1}{K} \sum_{k=1}^{K} s_{k, j}
+$$
+
+其中 $s$ 為原始測試集 $R^2$ ， $s_{k, j}$ 為第 $k$ 次打亂特徵 $j$ 後的測試集 $R^2$ 。若打亂某重要特徵導致預測大幅惡化（甚至 $R^2 < 0$ ），則 $\mathrm{PI}_j$ 可超過 $1.0$ 。
+3. **部分依賴圖 (Partial Dependence Plot, PDP)**：固定目標特徵子集 $x_S$ 於網格點，對其餘特徵 $X_C$ 的經驗分佈取期望值，直觀揭露單特徵非線性曲線（1D PDP）與雙特徵交互作用視窗（2D PDP）：
+
+$$
+\hat{f}_S(x_S) = \frac{1}{n} \sum_{i=1}^{n} \hat{f}\!\left(x_S, x_C^{(i)}\right)
+$$
+
+| 方法 | 模型限制 | 計算成本 | 全局/局部 | 揭露資訊 | 交互作用 | 化工核心應用 |
+|------|---------|---------|----------|---------|---------|-------------|
+| **Feature Importance (MDI)** | 僅樹模型 | 極低（訓練內建） | 全局 | 重要性排序 | 否 | 快速初篩關鍵操作變數 |
+| **Permutation Importance** | 模型無關 | 中（需重複推論） | 全局 | 重要性排序與 $\pm 1\sigma$ 誤差棒 | 否 | 跨模型穩健性驗證、偵測失效模型 |
+| **Partial Dependence Plot (PDP)** | 模型無關 | 中（掃描特徵網格） | 全局 | 邊際影響方向與曲線形態 | 是（2D PDP） | 驗證動力學合理性、界定最佳操作視窗 |
+
+### 10.2 反應器模擬數據與模型比較實測
+
+實作 `Unit14_Model_Interpretability_Basics.ipynb` 生成 $N = 500$ 筆反應器數據（80% 訓練集 400 筆、20% 測試集 100 筆），含 6 項物理特徵：**Temperature** (150–250 °C)、**Pressure** (1–10 bar)、**Flow\_Rate** (10–100 L/min)、**Concentration** (10–90%)、**Residence\_Time** (5–60 min) 與 **Catalyst\_Loading** (0.5–5.0 kg/m³)。真實反應機制刻意設計成**溫度在 $200\ ^\circ\mathrm{C}$ 與濃度在 $50\%$ 具二次倒 U 型最佳點**（ $-0.02(T - 200)^2 - 0.01(C - 50)^2$ ），搭配壓力／停留時間／催化劑正效應、流速負效應與 $\mathcal{N}(0, 3^2)$ 雜訊，並裁切於 $[40\%, 95\%]$ 。實測 Yield 平均 $48.37\%$ 、標準差 $10.03\%$ 、範圍 $40.00\text{--}83.13\%$ （其中 $45.6\%$ 樣本因遠離最佳溫度而觸及 $40\%$ 下限）。
+
+所有模型皆封裝於 `Pipeline([('scaler', StandardScaler()), ('model', ...)])` 並直接輸入**原始物理單位 DataFrame**，既確保 5-Fold CV 無數據洩漏，又讓後續 PDP 直接以真實化工單位顯示：
+
+| 模型 | Train $R^2$ | 5-Fold CV $R^2$ | Test $R^2$ | Test MAE (%) | Test RMSE (%) | 工程解讀 |
+|------|------------|-----------------|-----------|--------------|--------------|---------|
+| **Ridge** | 0.2184 | $0.1613 \pm 0.1400$ | 0.0198 | 8.08 | 9.62 | 無法擬合對稱二次拋物線，嚴重欠擬合 |
+| **Random Forest** | 0.9760 | $0.8413 \pm 0.0223$ | **0.8413** | **2.67** | **3.87** | 測試集表現最佳且與 CV 完全一致 |
+| **Gradient Boosting** | 0.9987 | **$0.8641 \pm 0.0221$** | 0.8332 | 2.71 | 3.97 | 訓練擬合度極高，CV 均值略勝 RF |
+
+### 10.3 特徵重要性與排列重要性實測解析
+
+![樹模型內建特徵重要性比較](outputs/P3_Unit14_Model_Interpretability_Basics/figs/feature_importance_tree_models.png)
+
+![三類模型排列重要性跨模型比較](outputs/P3_Unit14_Model_Interpretability_Basics/figs/permutation_importance_all_models.png)
+
+| 特徵變數 | RF MDI | GB MDI | Ridge PI ( $\Delta R^2$ ) | RF PI ( $\Delta R^2$ ) | GB PI ( $\Delta R^2$ ) |
+|---------|--------|--------|--------------------------|-----------------------|-----------------------|
+| **Temperature** | **0.6582** | **0.6859** | $0.0060 \pm 0.0078$ | **$1.2708 \pm 0.1055$** | **$1.2697 \pm 0.1101$** |
+| **Residence\_Time** | 0.1027 | 0.0923 | $0.0721 \pm 0.0338$ | $0.2099 \pm 0.0390$ | $0.2271 \pm 0.0430$ |
+| **Catalyst\_Loading** | 0.1007 | 0.0901 | **$0.1332 \pm 0.0595$** | $0.1506 \pm 0.0236$ | $0.1466 \pm 0.0292$ |
+| **Concentration** | 0.0895 | 0.0967 | $-0.0195 \pm 0.0098$ | $0.1283 \pm 0.0219$ | $0.1575 \pm 0.0357$ |
+| **Flow\_Rate** | 0.0340 | 0.0298 | $0.0957 \pm 0.0250$ | $0.0252 \pm 0.0058$ | $0.0461 \pm 0.0146$ |
+| **Pressure** | 0.0151 | 0.0052 | $0.0066 \pm 0.0043$ | $0.0025 \pm 0.0024$ | $0.0051 \pm 0.0026$ |
+
+**深度工程解讀**：
+1. **跨模型一致性驗證**：Random Forest 與 Gradient Boosting 在 MDI 與 Permutation Importance 上高度一致，均指出 **Temperature** 為壓倒性主導變數（MDI 佔 $65.8\%\text{--}68.6\%$ ；打亂溫度使測試 $R^2$ 劇降 $\approx 1.27$ ），其次為 **Residence\_Time**、**Catalyst\_Loading** 與 **Concentration**，而 **Pressure** 影響最微弱。
+2. **線性模型解釋失真警示**：Ridge 的 Permutation Importance 竟將最關鍵的 **Temperature** ($0.0060$) 與 **Concentration** ($-0.0195$) 排在最後兩名！原因在於此兩變數對產率呈**對稱倒 U 型二次關係**，線性斜率期望值接近 $0$ ，導致線性模型完全「看不見」其物理效應。這凸顯了**在欠擬合模型上做特徵解釋會得出完全錯誤的工程結論**！
+
+### 10.4 1D 與 2D 部分依賴圖（真實物理單位）操作視窗解析
+
+![Random Forest 六項操作變數 1D 部分依賴圖](outputs/P3_Unit14_Model_Interpretability_Basics/figs/partial_dependence_plot_all_features.png)
+
+![Random Forest 雙變數交互作用 2D 部分依賴圖](outputs/P3_Unit14_Model_Interpretability_Basics/figs/partial_dependence_plot_2d_interaction.png)
+
+- **1D PDP 驗證動力學規律**：紅色虛線精準對齊理論設計極值——**Temperature** 於 **$200\ ^\circ\mathrm{C}$** 達到峰值（預測產率 $\approx 57.5\%$ ），低於 $165\ ^\circ\mathrm{C}$ 或高於 $232\ ^\circ\mathrm{C}$ 均回落至 $40\%$ 下限平台；**Concentration** 於 **$50\%$** 達峰；**Residence\_Time** 與 **Catalyst\_Loading** 穩定單調遞增；**Flow\_Rate** 單調遞減；**Pressure** 縱軸跨度僅 $48.08\%\text{--}48.25\%$ （幾乎水平）。
+- **2D PDP 界定黃金操作視窗**：
+  - 左圖（**Temperature × Residence\_Time**）：最高產率等高線區（黃色 $> 60.86\%$ ）嚴格落於**溫度 $190\text{--}210\ ^\circ\mathrm{C}$ 搭配停留時間 $> 40\text{ min}$** 的窄帶內；若溫度偏離 $200\ ^\circ\mathrm{C}$ 超過 $\pm 25\ ^\circ\mathrm{C}$ ，即使拉長停留時間至 $55\text{ min}$ 產率仍低於 $46\%$ 。
+  - 右圖（**Catalyst\_Loading × Concentration**）：最高產率（ $> 51.77\%$ ）位於**高催化劑裝載量（ $> 4.5\text{ kg/m}^3$ ）搭配適中濃度（ $35\text{--}65\%$ ）**，直接為現場製程優化提供明確的操作參數建議。
+
+---
+
+## 11. 程式實作一：多模型全面評估、診斷與統計檢定
+
+本節完整同步 `Unit14_Model_Comparison.ipynb` 的實測結果，示範如何在一個**高複雜度、含異質性雜訊與異常值之大規模化學反應器數據集**上，系統性比較 Unit10–13 的 11 種監督式回歸模型，並完成 5-Fold 交叉驗證、學習曲線、驗證曲線、配對統計檢定、多目標綜合評分與最終測試集無偏評估。
+
+### 11.1 案例數據設計與分佈檢視
+
+- **樣本規模**： $N = 10{,}000$ 筆模擬反應器操作數據，依 **70% / 15% / 15%** 切分為訓練集（7,004 筆）、驗證集（1,496 筆）與獨立測試集（1,500 筆）。
+- **輸入特徵（5 項）**：`Temperature` (50–150 °C)、`Pressure` (1–10 bar)、`Catalyst_Loading` (0.1–5.0%)、`Residence_Time` (10–120 min)、`Feed_Concentration` (0.5–5.0 mol/L)。
+- **真實非線性與誤差結構**：結合 Arrhenius 溫度項、飽和／抑制催化劑項、對數停留時間、週期性三角項、二元與三元交互作用，並注入常態雜訊 $\mathcal{N}(0, 4.0^2)$ 、溫度異質雜訊 $\mathcal{N}(0, (0.02 T)^2)$ 與 $2\%$ 極端異常值 $\mathcal{U}(-25, 25)$ 。系統之**理論不可約誤差標準差**約為 $\sigma_{\text{noise}} \approx 4.95\%$ 。
+- **目標產率統計**：均值 $52.49\%$ 、標準差 $15.96\%$ 、中位數 $52.79\%$ 、範圍 $0.00\text{--}100.00\%$ （僅 5 筆觸及 $100\%$ 、3 筆觸及 $0\%$ ，整體分佈自然）。
+
+![高複雜度反應器數據集特徵與產率分佈圖](outputs/P3_Unit14_Model_Comparison/figs/01_data_distribution.png)
+
+> 💡 **安全 MAPE 計算機制**：由於訓練集含 3 筆 `Yield <= 1.0%`（含 0%）樣本，直接呼叫標準 `mean_absolute_percentage_error` 會因分母趨近 0 而爆炸至 $10^{13}$ 。本實作採用 `safe_mape_pct(y_true, y_pred, min_y=1.0)` 排除近零樣本並換算為百分比 (%)，精準呈現真實相對誤差。
+
+### 11.2 11 種模型驗證性能與過擬合分析
+
+下表完整彙整 11 種模型在相同劃分下之訓練集與驗證集指標（依驗證集 $R^2$ 排序）：
+
+| 排名 | 模型 | Train $R^2$ | Val $R^2$ | Val MAE (%) | Val RMSE (%) | Val MAPE (%) | 過擬合差距 ( $\Delta R^2$ ) | 訓練時間 (s) |
+|:---:|------|:-----------:|:---------:|:-----------:|:------------:|:------------:|:--------------------------:|:-----------:|
+| 1 | **CatBoost** | 0.9065 | **0.8994** | **3.871** | **4.975** | 9.32 | **0.0071** | 0.541 |
+| 2 | **SVR (RBF)** | 0.9093 | 0.8993 | 3.893 | 4.975 | **9.26** | 0.0100 | 13.760 |
+| 3 | **LightGBM** | 0.9270 | 0.8946 | 3.967 | 5.090 | 9.56 | 0.0323 | 5.356 |
+| 4 | **Gradient Boosting** | 0.9346 | 0.8938 | 3.979 | 5.110 | 9.56 | 0.0407 | 2.675 |
+| 5 | **XGBoost** | 0.9324 | 0.8935 | 3.983 | 5.118 | 9.57 | 0.0390 | 0.675 |
+| 6 | **Random Forest** | 0.9362 | 0.8762 | 4.355 | 5.517 | 10.39 | 0.0600 | 3.111 |
+| 7 | **Decision Tree** | 0.9158 | 0.8042 | 5.453 | 6.938 | 12.93 | **0.1116** | 0.067 |
+| 8 | **Ridge** | 0.6750 | 0.6647 | 7.445 | 9.080 | 18.64 | 0.0103 | 0.003 |
+| 9 | **Linear Regression** | 0.6750 | 0.6647 | 7.445 | 9.080 | 18.64 | 0.0103 | 0.017 |
+| 10 | **Lasso** | 0.6748 | 0.6646 | 7.447 | 9.082 | 18.73 | 0.0102 | 0.004 |
+| 11 | **ElasticNet** | 0.6730 | 0.6632 | 7.461 | 9.101 | 18.98 | 0.0099 | 0.002 |
+
+![11 種模型 R² 比較與過擬合分析](outputs/P3_Unit14_Model_Comparison/figs/02_r2_score_comparison.png)
+
+![11 種模型 MAE 與 RMSE 比較](outputs/P3_Unit14_Model_Comparison/figs/03_mae_rmse_comparison.png)
+
+![11 種模型訓練時間比較](outputs/P3_Unit14_Model_Comparison/figs/04_training_time_comparison.png)
+
+![前五強模型五維正規化雷達圖](outputs/P3_Unit14_Model_Comparison/figs/05_radar_chart_top5.png)
+
+**核心數據洞見**：
+1. **明確分層的三大梯隊**：
+   - **第一梯隊（CatBoost & SVR）**：驗證 $R^2 \approx 0.8993\text{--}0.8994$ 、RMSE $4.975\%$ （極度貼近理論雜訊下限 $4.95\%$ ），且過擬合差距低於 $0.010$ 。
+   - **第二梯隊（LightGBM / GB / XGBoost）**：驗證 $R^2 \approx 0.8935\text{--}0.8946$ ，過擬合差距略增至 $0.032\text{--}0.041$ 。
+   - **第三梯隊（線性模型群）**：受限於強非線性與交互項，訓練與驗證 $R^2$ 皆卡在 $0.663\text{--}0.675$ ，為典型**高偏差欠擬合**；單一決策樹過擬合差距達 $0.1116 > 0.10$ （紅條警戒），展現高方差風險。
+2. **訓練效率的關鍵權衡**：核函數 **SVR** 在 7,004 筆訓練樣本下耗時 **13.760 s**（複雜度介於 $O(n^2)\text{--}O(n^3)$ ），而同級準確度的 **CatBoost** 僅需 **0.541 s**（快 **25.4 倍**！），**XGBoost** 亦僅需 **0.675 s**。五維雷達圖清楚顯示 CatBoost 在準確度、低誤差、低過擬合與速度五個維度構成面積最均衡的多邊形，而 SVR 則在「訓練速度」軸顯著內凹。
+
+### 11.3 無洩漏 5-Fold 交叉驗證、學習曲線與驗證曲線診斷
+
+為杜絕 fold 間標準化數據洩漏，本實作將 SVR 等縮放敏感模型封裝進 `Pipeline([('scaler', StandardScaler()), ('model', est)])`，並於全體 Top 5 模型使用**同一組共享 `KFold(n_splits=5, shuffle=True, random_state=42)`** 進行嚴格配對比較：
+
+| 模型 | 5-Fold CV Mean $R^2$ | CV Std | 5-Fold 範圍 $[\min, \max]$ | 學習曲線 Final Train / CV $R^2$ | 學習曲線 Gap |
+|------|:--------------------:|:------:|:--------------------------:|:-------------------------------:|:------------:|
+| **CatBoost** | **0.8995** | 0.0069 | $[0.8895, 0.9078]$ | $0.9078 \ /\ 0.8994$ | **0.0084** |
+| **SVR** | 0.8976 | 0.0068 | $[0.8893, 0.9077]$ | $0.9102 \ /\ 0.8976$ | 0.0127 |
+| **LightGBM** | 0.8938 | 0.0072 | $[0.8840, 0.9028]$ | $0.9301 \ /\ 0.8937$ | 0.0364 |
+| **XGBoost** | 0.8928 | 0.0067 | $[0.8829, 0.9002]$ | — | — |
+| **Gradient Boosting** | 0.8923 | **0.0064** | $[0.8826, 0.8999]$ | — | — |
+
+![前五強模型 5-Fold 交叉驗證分佈與誤差棒](outputs/P3_Unit14_Model_Comparison/figs/06_cv_results.png)
+
+![CatBoost 學習曲線診斷](outputs/P3_Unit14_Model_Comparison/figs/07_learning_curve_catboost.png)
+
+![SVR 學習曲線診斷](outputs/P3_Unit14_Model_Comparison/figs/07_learning_curve_svr.png)
+
+![LightGBM 學習曲線診斷](outputs/P3_Unit14_Model_Comparison/figs/07_learning_curve_lightgbm.png)
+
+![Random Forest 樹數量驗證曲線](outputs/P3_Unit14_Model_Comparison/figs/08_validation_curve_random_forest.png)
+
+- **學習曲線診斷**：三個頂尖模型在訓練樣本超過 3,000 筆後驗證曲線均趨於平穩，證實 7,004 筆訓練資料已相當充足；其中 CatBoost 收斂差距僅 $0.0084$ ，泛化最為穩健，而 LightGBM 在小樣本區間（ $< 1{,}500$ 筆）訓練分數高達 $0.96+$ ，呈現較高的方差傾向。
+- **驗證曲線診斷（Random Forest `n_estimators`）**：CV $R^2$ 由 10 棵樹的 $0.8656$ 快速爬升至 100 棵樹的 $0.8750$ ，此後進入平坦收斂區（150 棵 $0.8754$ 、300 棵 $0.8755$ 、500 棵 $0.8755$ ）——將樹量增加 5 倍（100 → 500）僅換取 $+0.0006$ 的微弱收益，證明 `n_estimators = 100` 為計算成本與精度的實務拐點。
+
+### 11.4 成對統計檢定、綜合評分與獨立測試集最終評估
+
+針對 CV 前三名進行配對 t 檢定與 Wilcoxon 符號秩檢定，並對 3 組兩兩比較套用 **Bonferroni 校正**（ $\alpha = 0.05 \Rightarrow \alpha' = 0.0167$ ）：
+
+| 模型配對比較 | 平均 $\Delta R^2$ | Paired t-test ( $t$ / $p$ ) | Wilcoxon ( $W$ / $p$ ) | 統計與工程結論 |
+|-------------|:-----------------:|:---------------------------:|:----------------------:|---------------|
+| **CatBoost vs SVR** | $+0.0020$ | $t = 2.6101,\ p = 0.0594$ | $W = 0.0,\ p = 0.0625$ | ⚠️ **無統計顯著差異**（ $p \ge 0.05$ ），改依速度與泛化決策 |
+| **CatBoost vs LightGBM** | $+0.0057$ | $t = 20.4212,\ p < 0.0001$ | $W = 0.0,\ p = 0.0625$ | ✅ **極顯著優於**（通過 Bonferroni 校正 $\alpha' = 0.0167$ ） |
+| **SVR vs LightGBM** | $+0.0037$ | $t = 5.5164,\ p = 0.0053$ | $W = 0.0,\ p = 0.0625$ | ✅ **顯著優於**（通過 Bonferroni 校正 $\alpha' = 0.0167$ ） |
+
+> 📌 **小樣本折數與 Wilcoxon 下限說明**：5-Fold 配對比較僅有 $k = 5$ 對樣本，即使某一模型 5 折全勝（ $W = 0$ ），雙尾 Wilcoxon 檢定所能達到的最小理論 $p$ 值為 $2 \times (1/2)^5 = 0.0625 > 0.05$ 。因此進行無母數檢定時，建議採用 **10-Fold CV**（全勝時最小 $p \approx 0.0020$ ）以具備充足檢定力。
+
+進一步採用**多目標綜合評分**（ $50\%$ 驗證 $R^2$ + $25\%$ 低 MAE + $15\%$ 低過擬合 + $10\%$ 訓練速度），**CatBoost** 以 **0.8065** 遙遙領先（XGBoost `0.7560`、Gradient Boosting `0.7394`、LightGBM `0.7320`、SVR `0.7058`）。將最終唯一獲選模型 CatBoost 送入**從未參與調參與決策的 1,500 筆獨立測試集**進行一次性無偏評估：
+
+![CatBoost 獨立測試集預測與殘差診斷圖](outputs/P3_Unit14_Model_Comparison/figs/09_test_set_evaluation.png)
+
+- **最終測試集實測指標**：**Test $R^2 = 0.8881$**、**Test MAE = $3.949\%$**、**Test RMSE = $5.203\%$**、**安全 MAPE = $8.96\%$**。
+- **殘差與不可約誤差對照**：殘差均值 $-0.416\%$ 居中無系統性偏移；殘差標準差 $5.187\%$ 僅為系統理論不可約誤差極限（ $\sigma_{\text{noise}} \approx 4.95\%$ ）的 **$1.05\times$**，證實模型幾乎已榨乾所有可學習之非線性製程訊號，少數零星落於 $\pm 20\%$ 外的離群點正對應資料生成時注入的 $2\%$ 感測器異常值。
+
+---
+
+## 12. 程式實作二：端到端模型選擇 Pipeline 與部署
+
+在工業現場中，數據往往同時包含連續數值與離散類別變數（如催化劑類型、操作模式），且模型必須打包為單一可重現物件供生產系統載入推論。本節同步 `Unit14_Model_Selection_Pipeline.ipynb` 的完整工程實作成果。
+
+### 12.1 混合特徵資料探索 (EDA) 與零洩漏 Pipeline 架構
+
+- **數據集**：儲存於 `data/reactor_simulation/reactor_data.csv`，共 $N = 500$ 筆反應器記錄（80% 訓練 400 筆 / 20% 測試 100 筆），包含 **5 項數值特徵**（`Temperature`, `Pressure`, `Flow_Rate`, `Concentration`, `Residence_Time`）與 **2 項類別特徵**（`Catalyst_Type`：Type\_A 174 / Type\_B 165 / Type\_C 161；`Operation_Mode`：Continuous 174 / Semi-Batch 170 / Batch 156）。目標產率均值 **$78.08\%$**、標準差 **$9.08\%$**、範圍 **$49.74\text{--}98.70\%$**。
+- **零洩漏前處理設計**：使用 `ColumnTransformer` 將數值欄位的 `StandardScaler()` 與類別欄位的 `OneHotEncoder(drop='first', sparse_output=False)` 封裝，再與各候選回歸模型串接為 `Pipeline([('preprocessor', preprocessor), ('regressor', model)])`，確保 5-Fold CV 每一折皆僅以該折訓練資料學習縮放與編碼參數。
+
+![端到端反應器混合特徵資料探索分析圖](outputs/P3_Unit14_Model_Selection_Pipeline/figs/eda_analysis.png)
+
+### 12.2 11 模型自動化評估與「嚴守 CV 選模」關鍵示範
+
+所有 11 個模型 Pipeline 在同一組共享 5-Fold CV（`KFold(n_splits=5, shuffle=True, random_state=42)`）下自動化評估，**嚴格依照 `CV R² (mean)` 進行模型排序與決策，杜絕偷看測試集（Test-Set Snooping）**：
+
+| 排名 (依 CV) | 模型 Pipeline | 5-Fold CV $R^2$ | Train $R^2$ | Test $R^2$ | Test MAE (%) | Test RMSE (%) | Test MAPE (%) | 訓練時間 (s) |
+|:---:|------|:---------------:|:-----------:|:----------:|:------------:|:-------------:|:-------------:|:-----------:|
+| **1 (獲選)** | **CatBoost** | **$0.8174 \pm 0.0539$** | 0.9372 | 0.8580 | 2.7404 | 3.4157 | 3.66 | 0.4072 |
+| 2 | **SVR (RBF)** | $0.8167 \pm 0.0595$ | 0.9229 | **0.8684** | **2.6481** | **3.2891** | **3.45** | 0.0261 |
+| 3 | **LightGBM** | $0.7962 \pm 0.0628$ | 0.9644 | 0.8380 | 2.9062 | 3.6493 | 3.86 | 0.1130 |
+| 4 | **XGBoost** | $0.7623 \pm 0.0633$ | 0.9899 | 0.8213 | 3.0525 | 3.8324 | 4.04 | 0.1591 |
+| 5 | **Ridge** | $0.7552 \pm 0.0753$ | 0.7826 | 0.7945 | 3.3340 | 4.1091 | 4.43 | 0.0115 |
+| 6 | **Linear Regression** | $0.7552 \pm 0.0759$ | 0.7826 | 0.7948 | 3.3334 | 4.1067 | 4.42 | 0.0232 |
+| 7 | **Lasso** | $0.7501 \pm 0.0714$ | 0.7776 | 0.7873 | 3.3599 | 4.1811 | 4.47 | 0.0107 |
+| 8 | **Gradient Boosting** | $0.7493 \pm 0.0650$ | 0.9957 | 0.7876 | 3.2927 | 4.1780 | 4.40 | 0.2074 |
+| 9 | **ElasticNet** | $0.7432 \pm 0.0683$ | 0.7702 | 0.7769 | 3.4375 | 4.2820 | 4.61 | 0.0105 |
+| 10 | **Random Forest** | $0.7142 \pm 0.0642$ | 0.9583 | 0.7513 | 3.6690 | 4.5205 | 4.95 | 0.2051 |
+| 11 | **Decision Tree** | $0.4195 \pm 0.1711$ | 0.9843 | 0.3630 | 5.7136 | 7.2351 | 7.59 | 0.0135 |
+
+![11 種 Pipeline 模型交叉驗證、誤差、泛化一致性與時間權衡分析](outputs/P3_Unit14_Model_Selection_Pipeline/figs/model_comparison.png)
+
+![最佳 Pipeline (CatBoost) 測試集 Parity 與殘差分析圖](outputs/P3_Unit14_Model_Selection_Pipeline/figs/best_model_CatBoost_prediction.png)
+
+> ⚠️ **教科書級防洩漏紀律示範**：在 5-Fold CV 階段，**CatBoost** 以略高的平均分（ $0.8174$ vs $0.8167$ ）與更小的跨折標準差（ $0.0539$ vs $0.0595$ ）勝出成為選定模型；事後在獨立測試集檢驗時，雖可見 SVR 在此 100 筆樣本測試集上巧合略高（ $0.8684$ vs $0.8580$ ），但我們**絕不可因偷看測試集而回頭改選 SVR**，否則即構成第 2.3 節所述之「過度擬合測試集」陷阱！CatBoost 在測試集之殘差標準差 $3.41\%$ 已相當貼近本案例所注入的 $\sigma = 3.0\%$ 隨機雜訊極限，展現極佳泛化表現。
+
+### 12.3 模型持久化驗證與新工況推論結果
+
+選定最佳 Pipeline 後，使用 `joblib.dump` 連同完整前處理器打包為 `best_model_CatBoost.pkl`，並輸出結構化元資訊（`best_model_metadata.json`）與特徵綱要（`feature_names.json`）。重新載入驗證結果顯示，載入模型與原模型在測試集 100 筆樣本上之**最大預測差異為 `0.0000000000`**（位元級完全一致）。對 3 組全新未見操作工況執行即時推論（已儲存至 `new_predictions.csv`）：
+
+| 新工況案例 | Temperature (°C) | Pressure (bar) | Flow\_Rate (L/min) | Concentration (mol/L) | Residence\_Time (min) | Catalyst\_Type | Operation\_Mode | 預測產率 (%) |
+|:---------:|:----------------:|:--------------:|:------------------:|:---------------------:|:---------------------:|:--------------:|:---------------:|:------------:|
+| **Case 1** | 180 | 5.0 | 50 | 2.5 | 30 | Type\_A | Continuous | **78.67%** |
+| **Case 2** | 220 | 7.5 | 70 | 3.5 | 25 | Type\_B | Batch | **89.72%** |
+| **Case 3** | 200 | 6.0 | 60 | 3.0 | 28 | Type\_C | Semi-Batch | **81.63%** |
+
+### 12.4 三份實作 Notebook 產物總覽
+
+| Notebook 實作 | 數據規模與特性 | 最佳選定模型與測試集戰績 | 輸出產物目錄 (`outputs/`) |
+|--------------|---------------|------------------------|--------------------------|
+| `Unit14_Model_Interpretability_Basics.ipynb` | $N = 500$ ，6 數值特徵（雙二次最佳點） | Random Forest (Test $R^2 = 0.8413$ , RMSE $3.87\%$ ) | `P3_Unit14_Model_Interpretability_Basics/`（4 圖 + 2 CSV） |
+| `Unit14_Model_Comparison.ipynb` | $N = 10{,}000$ ，5 數值特徵（高複雜＋異質雜訊＋2% 異常值） | CatBoost (綜合評分 $0.8065$ ，Test $R^2 = 0.8881$ , RMSE $5.20\%$ ) | `P3_Unit14_Model_Comparison/`（11 圖 + 1 CSV） |
+| `Unit14_Model_Selection_Pipeline.ipynb` | $N = 500$ ，5 數值 + 2 類別混合特徵 | CatBoost Pipeline (CV $R^2 = 0.8174$ ，Test $R^2 = 0.8580$ , MAPE $3.66\%$ ) | `P3_Unit14_Model_Selection_Pipeline/`（3 圖 + 2 CSV + `.pkl` + 2 JSON） |
+
+---
+
+## 13. 總結與最佳實踐
+
+### 13.1 核心要點回顧
+
+✅ **評估指標**：根據業務目標與數據特性選擇合適指標（注意 MAPE 除零陷阱與不平衡分類之 Accuracy 盲點）  
+✅ **交叉驗證**：使用無數據洩漏之 Pipeline + CV 評估泛化能力，LOOCV 避免單樣本 $R^2$ 計算錯誤  
+✅ **偏差-方差權衡**：診斷欠擬合／過擬合，平衡模型複雜度與正則化強度  
+✅ **學習曲線與驗證曲線**：以視覺化曲線指導收集數據或設定超參數收斂點  
+✅ **統計檢定**：透過配對 t 檢定、Wilcoxon 檢定與 Bonferroni 校正確認優勢是否顯著  
+✅ **可解釋性與多目標決策**：結合 MDI / Permutation / 物理單位 PDP 驗證製程合理性，於準度、速度、穩健性間達成工程最佳平衡
+
+### 13.2 化工建模檢查清單
 
 **數據準備階段**：
 - [ ] 檢查是否有數據洩漏
@@ -1945,7 +2191,7 @@ Accuracy
 - [ ] 準備模型監控指標
 - [ ] 建立模型更新機制
 
-### 11.3 常見錯誤總結
+### 13.3 常見錯誤總結
 
 | 錯誤 | 後果 | 正確做法 |
 |------|------|---------|
@@ -1955,7 +2201,7 @@ Accuracy
 | 過度調參 | 過擬合驗證集 | Nested CV |
 | 忽略計算成本 | 無法部署 | 綜合評估多目標 |
 
-### 11.4 進階學習資源
+### 13.4 進階學習資源
 
 **書籍**：
 - *An Introduction to Statistical Learning* (James et al.)
@@ -1965,24 +2211,35 @@ Accuracy
 - Andrew Ng - Machine Learning (Coursera)
 - Fast.ai - Practical Deep Learning
 
-**sklearn 官方文檔**：
+**sklearn 官方文件**：
 - [Model Evaluation](https://scikit-learn.org/stable/modules/model_evaluation.html)
 - [Cross-validation](https://scikit-learn.org/stable/modules/cross_validation.html)
+- [Inspection & Interpretability](https://scikit-learn.org/stable/inspection.html)
 
 ---
 
-**版權聲明**：本教材由逢甲大學化學工程學系莊曜禎助理教授編寫，僅供教學使用。
+### 配套檔案與實作輸出總覽
 
-**課程代碼**：CHE-AI-114  
-**更新日期**：2026 年 1 月
+| 檔案類型 | 檔案名稱 | 核心涵蓋內容與產物路徑 |
+|---------|---------|----------------------|
+| **教學講義** | `Unit14_Model_Evaluation_Overview.md` | 完整評估指標、CV 技巧、偏差-方差、統計檢定、可解釋性與三份實作完整解讀 |
+| **實作 Notebook 1** | `Unit14_Model_Comparison.ipynb` | 11 模型 × 10,000 筆反應器數據比較、學習／驗證曲線與統計檢定（輸出：`outputs/P3_Unit14_Model_Comparison/`） |
+| **實作 Notebook 2** | `Unit14_Model_Interpretability_Basics.ipynb` | 樹特徵重要性、Permutation Importance、1D/2D 物理單位 PDP（輸出：`outputs/P3_Unit14_Model_Interpretability_Basics/`） |
+| **實作 Notebook 3** | `Unit14_Model_Selection_Pipeline.ipynb` | `ColumnTransformer` + `Pipeline` 零洩漏建模、模型持久化與新工況推論（輸出：`outputs/P3_Unit14_Model_Selection_Pipeline/`） |
+| **超參數調優專題** | `Unit14_Hyperparameter_Tuning.md` | 搭配 GridSearch / GridSearch_v2 / Bayesian (Optuna) Notebooks 延伸學習 |
+| **課堂作業** | `Unit14_Homework.ipynb` | 綜合模型評估、調參、統計檢定與模型選擇報告實作 |
 
 ---
 
-**配套檔案**：
-- 講義檔案：`Unit14_Model_Evaluation_Overview.md`
-- 程式碼檔案：`Unit14_Model_Comparison.ipynb`, `Unit14_Hyperparameter_Tuning_GridSearch.ipynb`, `Unit14_Hyperparameter_Tuning_Bayesian.ipynb`, `Unit14_Model_Selection_Pipeline.ipynb`, `Unit14_Model_Interpretability_Basics.ipynb`
-- 作業檔案：`Unit14_Homework.ipynb`
-- 輸出資料夾：`outputs/P3_Unit14_Model_Evaluation/`
+**課程資訊**
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
+- 課程單元：Unit14 模型評估與選擇 (Model Evaluation and Selection)
+- 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
+- 授課教師：莊曜禎 助理教授
+- 更新日期：2026-11-26
+
+**課程授權 [CC BY-NC-SA 4.0]**
+ - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。
 
 ---
 

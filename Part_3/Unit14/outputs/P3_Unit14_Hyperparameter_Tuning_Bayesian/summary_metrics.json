@@ -1,0 +1,67 @@
+{
+  "dataset": "distillation_purity",
+  "n_samples": 600,
+  "split": {
+    "train": 360,
+    "val": 120,
+    "test": 120
+  },
+  "clip_stats": {
+    "min_clipped": 13,
+    "max_clipped": 18,
+    "clip_pct": 5.17
+  },
+  "optuna": {
+    "n_trials": 100,
+    "elapsed_seconds": 48.58,
+    "avg_sec_per_trial": 0.4858,
+    "best_trial_number": 82,
+    "best_cv_r2": 0.5822,
+    "best_params": {
+      "n_estimators": 183,
+      "max_depth": 16,
+      "min_samples_split": 6,
+      "min_samples_leaf": 2,
+      "max_features": null,
+      "min_impurity_decrease": 2.3e-05,
+      "max_samples": 0.647343
+    },
+    "param_importances": {
+      "min_samples_leaf": 0.5244,
+      "max_samples": 0.2062,
+      "max_features": 0.1704,
+      "min_samples_split": 0.0359,
+      "n_estimators": 0.0299,
+      "max_depth": 0.022,
+      "min_impurity_decrease": 0.0112
+    }
+  },
+  "grid_comparison": {
+    "discrete_grid_combinations": 8064,
+    "discrete_grid_total_fits": 40320,
+    "estimated_grid_seconds": 3917.2,
+    "estimated_grid_minutes": 65.3,
+    "speedup_factor": 80.6,
+    "time_saving_pct": 98.76
+  },
+  "baseline": {
+    "train_r2": 0.9435,
+    "val_r2": 0.6388,
+    "test_r2": 0.6,
+    "val_mae": 3.8975,
+    "test_mae": 3.5282,
+    "val_rmse": 4.9516,
+    "test_rmse": 4.3,
+    "overfit_gap": 0.3047
+  },
+  "optimized": {
+    "train_r2": 0.8454,
+    "val_r2": 0.6467,
+    "test_r2": 0.608,
+    "val_mae": 3.89,
+    "test_mae": 3.4716,
+    "val_rmse": 4.897,
+    "test_rmse": 4.2569,
+    "overfit_gap": 0.1987
+  }
+}

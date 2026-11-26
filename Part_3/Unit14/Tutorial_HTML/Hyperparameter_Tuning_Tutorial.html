@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式教學：超參數調整與貝氏最佳化實驗室 | ChemE 3590</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f1f5f9;
+            background-image:
+                linear-gradient(to right, rgba(203, 213, 225, 0.35) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(203, 213, 225, 0.35) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: #1e293b;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #cbd5e1; border-radius: 999px; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; height: 18px; width: 18px; border-radius: 50%;
+            background: #0f3460; cursor: pointer; margin-top: -6px; border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(15, 23, 42, 0.3);
+        }
+        input[type=range].slider-orange::-webkit-slider-thumb { background: #ea580c; }
+        input[type=range].slider-emerald::-webkit-slider-thumb { background: #059669; }
+        input[type=range].slider-rose::-webkit-slider-thumb { background: #e11d48; }
+        input[type=range].slider-purple::-webkit-slider-thumb { background: #7c3aed; }
+        input[type=range].slider-sky::-webkit-slider-thumb { background: #0284c7; }
+        .step-tab-active {
+            background: linear-gradient(135deg, #0f3460 0%, #1d4ed8 60%, #0284c7 100%);
+            color: #ffffff !important; box-shadow: 0 6px 16px -3px rgba(15, 52, 96, 0.38); border-color: transparent !important;
+        }
+        .step-tab-active .tab-num { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+        .canvas-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 4px 14px rgba(15, 52, 96, 0.05); }
+    </style>
+</head>
+<body class="min-h-screen py-6 px-3 md:px-8">
+<div class="max-w-7xl mx-auto">
+
+    <!-- ==================== 頂部課程橫幅 ==================== -->
+    <header class="bg-gradient-to-r from-[#0F3460] via-[#164E87] to-[#1E6091] text-white rounded-2xl shadow-xl p-6 md:p-8 mb-6 relative overflow-hidden border border-sky-400/20">
+        <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-sky-400/20 border border-sky-300/40 text-sky-100 text-xs font-semibold px-3 py-1 rounded-full mb-3">
+                    <span>ChemE 3590 · AI 在化工上之應用</span>
+                    <span>｜</span>
+                    <span>Unit 14 超參數調整互動式原理實驗室</span>
+                </div>
+                <h1 class="text-2xl md:text-4xl font-extrabold tracking-tight mb-2">
+                    🎛️ 超參數調整：從 Grid / Random Search 到 Optuna 貝氏最佳化
+                </h1>
+                <p class="text-slate-100/95 text-sm md:text-base max-w-3xl leading-relaxed">
+                    透過以下 <strong>6 個循序漸進互動實驗</strong>，親手體驗<strong>正則化超參數如何馴服過擬合</strong>、見證 <strong>Bergstra–Bengio 高維隨機搜索優勢</strong>與<strong>即時高斯過程 (GP) 獲取函數步進選點</strong>，並探索 100% 同步自三份 Unit14 Notebook 的 <strong>300 組真實 Grid 熱力圖</strong>與 <strong>100 次 Optuna 蒸餾塔試驗回放</strong>！
+                </p>
+            </div>
+            <div class="bg-slate-900/65 border border-sky-300/30 rounded-xl p-4 lg:w-[500px] shrink-0 backdrop-blur-sm">
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider mb-2">⚡ Unit 14 超參數調整三大實作戰績</div>
+                <div class="grid grid-cols-3 gap-2 text-xs">
+                    <div class="bg-sky-950/70 p-2.5 rounded-lg border border-sky-400/55">
+                        <div class="font-bold text-sky-300 mb-1">📊 Grid v1 (N=5000)</div>
+                        <p class="text-sky-100/95 leading-snug">Test $R^2$ <strong>0.8781</strong>；驗證預設值近極限（+0.09%）</p>
+                    </div>
+                    <div class="bg-emerald-950/70 p-2.5 rounded-lg border border-emerald-400/60">
+                        <div class="font-bold text-emerald-300 mb-1">🧪 Grid v2 (N=500)</div>
+                        <p class="text-emerald-100/95 leading-snug">Val $R^2$ <strong>+11.66%</strong>；過擬合差距暴降 <strong>-44.9%</strong>！</p>
+                    </div>
+                    <div class="bg-amber-950/70 p-2.5 rounded-lg border border-amber-400/55">
+                        <div class="font-bold text-amber-300 mb-1">🧠 Optuna (7 維)</div>
+                        <p class="text-amber-100/95 leading-snug">較 Grid 快 <strong>80.6×</strong>；Gap <strong>-34.8%</strong>（48.6 秒）</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 6 階段 Sticky 導覽列 ==================== -->
+    <nav class="bg-white/95 backdrop-blur rounded-xl shadow-sm border border-slate-200 p-3 mb-6 sticky top-2 z-30">
+        <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 flex-1">
+                <button onclick="switchStage(0)" id="tabBtn0" class="step-tab-btn step-tab-active flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">0</span>
+                    <div><div class="text-[11px] opacity-80 font-medium">Step 0 · 直覺入門</div><div class="text-xs md:text-sm font-bold leading-tight">正則化與過擬合譜系</div></div>
+                </button>
+                <button onclick="switchStage(1)" id="tabBtn1" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">1</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 1 · 維度直覺</div><div class="text-xs md:text-sm font-bold leading-tight">Grid vs Random 實境秀</div></div>
+                </button>
+                <button onclick="switchStage(2)" id="tabBtn2" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">2</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 2 · 機制演繹</div><div class="text-xs md:text-sm font-bold leading-tight">GP 貝氏最佳化步進</div></div>
+                </button>
+                <button onclick="switchStage(3)" id="tabBtn3" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">3</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 3 · 跨場景實測</div><div class="text-xs md:text-sm font-bold leading-tight">Grid v1 vs v2 熱力圖</div></div>
+                </button>
+                <button onclick="switchStage(4)" id="tabBtn4" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">4</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 4 · Optuna 實戰</div><div class="text-xs md:text-sm font-bold leading-tight">蒸餾塔 TPE 與純度推論</div></div>
+                </button>
+                <button onclick="switchStage(5)" id="tabBtn5" class="step-tab-btn bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-slate-200 text-left">
+                    <span class="tab-num w-6 h-6 rounded-full bg-slate-200 text-slate-700 text-xs font-extrabold flex items-center justify-center shrink-0">5</span>
+                    <div><div class="text-[11px] opacity-75 font-medium">Step 5 · 觀念驗收</div><div class="text-xs md:text-sm font-bold leading-tight">測驗與五大調參守則</div></div>
+                </button>
+            </div>
+            <button onclick="toggleAllStages()" id="showAllBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 shrink-0">
+                📖 展開全部單元
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== STEP 0: 直覺入門（正則化超參數與過擬合譜系） ==================== -->
+    <section id="stage0" class="stage-section mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">STEP 0 · 直覺入門</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">超參數如何控制「過擬合 — 最佳平衡 — 欠擬合」譜系？</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">調整樹葉節點最小樣本數 <code>min_samples_leaf</code>（正則化強度）與感測器雜訊 $\sigma$，並<strong>直接點擊右側催化劑反應畫布新增實驗點或異常突波點</strong>，觀察小樣本為何迫切需要正則化調參！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="s0ModeBtn" onclick="toggleS0Mode()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-300 hover:bg-sky-100">🖱️ 點擊模式：新增正常點</button>
+                    <button onclick="setS0Preset('small')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100">🧪 小樣本高噪聲 (N=28)</button>
+                    <button onclick="setS0Preset('large')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-300 hover:bg-indigo-100">🏭 大樣本穩定 (N=72)</button>
+                    <button onclick="resetStage0()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200">↺ 重設數據</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 space-y-3.5">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>正則化超參數 <code>min_samples_leaf</code></span>
+                                <span id="s0LeafVal" class="font-mono-code text-sky-700">leaf = 4 (平衡)</span>
+                            </div>
+                            <input type="range" id="s0Leaf" min="1" max="15" step="1" value="4" oninput="updateStage0()">
+                            <div class="flex justify-between text-[11px] text-slate-400"><span>1 (過擬合)</span><span>4–6 (甜區)</span><span>15 (欠擬合)</span></div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>實驗測量雜訊 $\sigma$ (%)</span>
+                                <span id="s0NoiseVal" class="font-mono-code text-orange-700">5.5 %</span>
+                            </div>
+                            <input type="range" id="s0Noise" min="1.5" max="10.0" step="0.5" value="5.5" class="slider-orange" oninput="regenerateS0()">
+                        </div>
+                        <div class="pt-1 border-t border-slate-200 space-y-1.5 text-xs font-semibold text-slate-700">
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="s0ShowTrue" checked onchange="updateStage0()"> <span>顯示真實動力學曲線（灰虛線）</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="s0ShowVal" checked onchange="updateStage0()"> <span class="text-emerald-700">顯示獨立驗證集點位與殘差</span></label>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-800">即時泛化與過擬合診斷</span>
+                            <span id="s0DiagBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">最佳平衡 ✅</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-center">
+                            <div class="bg-sky-50 border border-sky-200 rounded-lg p-2">
+                                <div class="text-[11px] text-sky-700 font-semibold">Train $R^2$</div>
+                                <div id="s0TrainR2" class="text-lg font-extrabold font-mono-code text-sky-900">0.000</div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                                <div class="text-[11px] text-emerald-700 font-semibold">Validation $R^2$</div>
+                                <div id="s0ValR2" class="text-lg font-extrabold font-mono-code text-emerald-900">0.000</div>
+                            </div>
+                            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                                <div class="text-[11px] text-slate-600 font-semibold">Val MAE / RMSE</div>
+                                <div id="s0Err" class="text-sm font-extrabold font-mono-code text-slate-900">0.0 / 0.0%</div>
+                            </div>
+                            <div class="bg-amber-50 border border-amber-200 rounded-lg p-2">
+                                <div class="text-[11px] text-amber-800 font-semibold">Overfit Gap</div>
+                                <div id="s0Gap" class="text-sm font-extrabold font-mono-code text-amber-900">0.000</div>
+                            </div>
+                        </div>
+                        <div id="s0Insight" class="text-xs p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed"></div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8 flex flex-col gap-3">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                        <canvas id="canvasS0" width="820" height="390" class="w-full h-auto cursor-crosshair rounded-lg bg-white"></canvas>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div class="bg-sky-50/80 border border-sky-200 rounded-xl p-3">
+                            <div class="font-bold text-sky-900 mb-1">📐 化工多目標調參準則</div>
+                            <div class="text-slate-700">$$\mathrm{Score} = w_1 \cdot \mathrm{Val\ } R^2 - w_2 \cdot \mathrm{TrainTime} - w_3 \cdot \mathrm{OverfitGap}$$</div>
+                        </div>
+                        <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3">
+                            <div class="font-bold text-emerald-900 mb-1">💡 實驗引導</div>
+                            <p class="text-emerald-950/90 leading-relaxed">先將 <code>min_samples_leaf</code> 拉到 <strong>1</strong> 觀察曲線劇烈鋸齒追逐雜訊，再拉到 <strong>15</strong> 感受欠擬合平滑過度，最後切回 <strong>4–6</strong> 見證驗證分數達峰！</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 1: Grid Search vs Random Search + 對數尺度 ==================== -->
+    <section id="stage1" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">STEP 1 · 維度直覺</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">Grid Search vs Random Search (Bergstra–Bengio 定理) 與對數尺度</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">相同試驗預算下，對比「網格窮舉」與「隨機抽樣」在主導維度 $\theta_1$ 上的投影覆蓋密度，並體驗 <code>linspace</code> 與 <code>logspace</code> 跨數量級採樣的巨大差異！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="resampleS1()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-purple-600 text-white hover:bg-purple-700 shadow-sm">🎲 重新隨機抽樣</button>
+                    <button onclick="setS1Mode('low_eff')" id="s1ModeLow" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white">⚡ 單維主導（實務常態）</button>
+                    <button onclick="setS1Mode('coupled')" id="s1ModeCpl" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">🔀 雙維強交互地形</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 space-y-3.5">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>網格邊長 $m$（總預算 $N = m^2$ 次）</span>
+                                <span id="s1BudgetVal" class="font-mono-code text-purple-700">4 × 4 = 16 次</span>
+                            </div>
+                            <input type="range" id="s1GridM" min="3" max="7" step="1" value="4" class="slider-purple" oninput="updateStage1()">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>重要超參數 $\theta_1$ 權重比例</span>
+                                <span id="s1WeightVal" class="font-mono-code text-sky-700">92 %</span>
+                            </div>
+                            <input type="range" id="s1Weight" min="50" max="98" step="2" value="92" class="slider-sky" oninput="updateStage1()">
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="text-xs font-extrabold text-slate-800">同預算即時對決成績單（真實峰值 = 1.000）</div>
+                        <div class="grid grid-cols-2 gap-2 text-center">
+                            <div class="bg-rose-50 border border-rose-200 rounded-lg p-2.5">
+                                <div class="text-[11px] font-bold text-rose-700">Grid Search 最佳</div>
+                                <div id="s1GridBest" class="text-xl font-extrabold font-mono-code text-rose-900">0.000</div>
+                                <div id="s1GridUniq" class="text-[11px] text-rose-700 mt-0.5">θ₁ 僅測 4 點</div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
+                                <div class="text-[11px] font-bold text-emerald-700">Random Search 最佳</div>
+                                <div id="s1RandBest" class="text-xl font-extrabold font-mono-code text-emerald-900">0.000</div>
+                                <div id="s1RandUniq" class="text-[11px] text-emerald-700 mt-0.5">θ₁ 測得 16 點！</div>
+                            </div>
+                        </div>
+                        <div id="s1Verdict" class="text-xs p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-medium leading-relaxed"></div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-800">📏 對數刻度 vs 線性刻度 ($\alpha \in [10^{-3}, 10^2]$)</span>
+                            <span id="s1ScaleCnt" class="text-[11px] font-mono-code font-bold text-orange-700">6 個點</span>
+                        </div>
+                        <canvas id="canvasS1Scale" width="380" height="110" class="w-full h-auto rounded bg-slate-50 border border-slate-200"></canvas>
+                        <p class="text-[11px] text-slate-600 leading-snug">線性刻度將 83% 採樣浪費在 $[20, 100]$；對數刻度每跨越 10 倍均勻取點，完整涵蓋小正則化黃金區！</p>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8 flex flex-col gap-3">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                        <canvas id="canvasS1" width="840" height="440" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-slate-700 leading-relaxed">
+                        <strong>Bergstra &amp; Bengio (2012) 核心結論：</strong>在 $k$ 維空間中若高分區佔體積比例 $p = 5\%$，執行 $N$ 次隨機試驗至少命中一次的機率為 $1 - (1 - p)^N$ ；當 $N = 60$ 時即達 <strong>95.4%</strong>！實務經驗預算為 $n_{\mathrm{iter}} \approx 10 \times k^{1.5}$ 。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 2: 貝氏最佳化 GP 代理模型與獲取函數步進動畫 ==================== -->
+    <section id="stage2" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">STEP 2 · 演算法演繹</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">貝氏最佳化核心引擎：真實 1D 高斯過程 (GP) 與 EI / UCB 步進動畫</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">瀏覽器即時執行 <strong>RBF 核矩陣求逆</strong> 計算 GP 後驗均值 $\mu_t(\theta)$ 與信賴區間 $\pm 2\sigma_t(\theta)$！按下「下一步」觀察演算法如何自動平衡<strong>探索</strong>與<strong>利用</strong>，用最少次數鎖定全域最高點！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="s2Reset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重設 (3 初始點)</button>
+                    <button onclick="s2Step()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">⏭️ 下一步選點</button>
+                    <button onclick="s2TogglePlay()" id="s2PlayBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm">▶️ 自動演繹</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 space-y-3.5">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div>
+                            <div class="text-xs font-bold text-slate-700 mb-1.5">獲取函數 (Acquisition Function)</div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button id="s2AcqEI" onclick="setS2Acq('EI')" class="py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white">EI (期望改進)</button>
+                                <button id="s2AcqUCB" onclick="setS2Acq('UCB')" class="py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300">UCB (信賴上界)</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>探索權重 $\kappa$（UCB）／邊際 $\xi$（EI）</span>
+                                <span id="s2KappaVal" class="font-mono-code text-orange-700">κ = 2.0</span>
+                            </div>
+                            <input type="range" id="s2Kappa" min="0.2" max="4.5" step="0.1" value="2.0" class="slider-orange" oninput="updateStage2()">
+                            <div class="flex justify-between text-[11px] text-slate-400"><span>0.2 (純開發)</span><span>2.0 (平衡)</span><span>4.5 (強探索)</span></div>
+                        </div>
+                        <div class="pt-1 border-t border-slate-200 text-xs font-semibold text-slate-700">
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" id="s2ShowTrue" checked onchange="updateStage2()"> <span>揭露隱藏黑盒真實曲線（虛線）</span></label>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-800">即時 GP 計算拆解板</span>
+                            <span id="s2StepBadge" class="text-[11px] font-mono-code font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">Iteration 3 / 15</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-center">
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                                <div class="text-[11px] text-emerald-700 font-semibold">當前最佳 $f^*$</div>
+                                <div id="s2BestF" class="text-lg font-extrabold font-mono-code text-emerald-900">0.000</div>
+                            </div>
+                            <div class="bg-orange-50 border border-orange-200 rounded-lg p-2">
+                                <div class="text-[11px] text-orange-700 font-semibold">下個選點 $\theta_{\mathrm{next}}$</div>
+                                <div id="s2NextX" class="text-lg font-extrabold font-mono-code text-orange-900">0.000</div>
+                            </div>
+                        </div>
+                        <div id="s2FormulaDetail" class="text-xs font-mono-code bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-800 leading-relaxed"></div>
+                        <div id="s2ModeDesc" class="text-xs p-2.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-950 leading-relaxed"></div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8 flex flex-col gap-3">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-2">
+                        <canvas id="canvasS2Top" width="840" height="275" class="w-full h-auto rounded-lg bg-white"></canvas>
+                        <canvas id="canvasS2Bot" width="840" height="145" class="w-full h-auto rounded-lg bg-white"></canvas>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3">
+                            <div class="font-bold text-sky-900 mb-1">📐 獲取函數公式</div>
+                            <div>$$\mathrm{UCB}(\theta) = \mu_t(\theta) + \kappa \sigma_t(\theta), \quad \mathrm{EI}(\theta) = \mathbb{E}[\max(f(\theta) - f^*, 0)]$$</div>
+                        </div>
+                        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                            <div class="font-bold text-amber-900 mb-1">💡 觀察重點</div>
+                            <p class="text-amber-950/90 leading-relaxed">注意當 $\kappa$ 設為 <strong>0.3</strong> 時演算法易死守局部山頭（過度利用）；調高至 <strong>2.0–2.5</strong> 則會先往不確定度寬大區探索，迅速發現真正的全域高峰！</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 3: GridSearch v1 vs v2 實測熱力圖與 ROI 實驗室 ==================== -->
+    <section id="stage3" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">STEP 3 · 跨場景實測同步</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">Notebook 實測熱力圖探針：大樣本反應器 (v1) vs 小樣本催化劑 (v2)</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">本頁 <strong>100% 同步嵌入</strong> <code>GridSearch.ipynb</code> (108 組) 與 <code>GridSearch_v2.ipynb</code> (192 組) 真實 5-Fold CV 數據！切換場景與固定切面參數，點擊任意格子檢視精確 CV 分數、過擬合差距與演算法等價性！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="s3BtnV1" onclick="setS3Scenario('v1')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white shadow-sm">🏭 實作一：大樣本反應器 (N=5,000)</button>
+                    <button id="s3BtnV2" onclick="setS3Scenario('v2')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300">🧪 實作二：小樣本催化劑 (N=500)</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 space-y-3.5">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div class="text-xs font-extrabold text-slate-800">切面固定超參數控制（2D 熱力圖：<code>min_samples_leaf</code> × <code>min_samples_split</code>）</div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>固定 <code>n_estimators</code></span>
+                                <span id="s3NVal" class="font-mono-code text-sky-700">250</span>
+                            </div>
+                            <select id="s3NSel" onchange="updateStage3()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono-code font-bold text-slate-800"></select>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                                <span>固定 <code>max_depth</code></span>
+                                <span id="s3DVal" class="font-mono-code text-emerald-700">None</span>
+                            </div>
+                            <select id="s3DSel" onchange="updateStage3()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono-code font-bold text-slate-800"></select>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-slate-800">🔍 選定格點實測詳情</span>
+                            <span id="s3RankBadge" class="text-[11px] font-mono-code font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Rank #1</span>
+                        </div>
+                        <div id="s3CellParams" class="text-xs font-mono-code bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-800"></div>
+                        <div class="grid grid-cols-2 gap-2 text-center">
+                            <div class="bg-sky-50 border border-sky-200 rounded-lg p-2">
+                                <div class="text-[10px] text-sky-700 font-semibold">5-Fold CV $R^2$</div>
+                                <div id="s3CellCv" class="text-lg font-extrabold font-mono-code text-sky-900">0.0000</div>
+                            </div>
+                            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2">
+                                <div class="text-[10px] text-slate-600 font-semibold">Train $R^2$ / Gap</div>
+                                <div id="s3CellGap" class="text-sm font-extrabold font-mono-code text-slate-900">0.000 / 0.000</div>
+                            </div>
+                        </div>
+                        <div id="s3EquivNote" class="text-xs p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed"></div>
+                    </div>
+
+                    <div class="bg-slate-900 text-white p-4 rounded-xl space-y-2">
+                        <div class="text-xs font-bold text-amber-300">⚡ V1 vs V2 跨場景 ROI 對照實測</div>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="bg-white/10 rounded-lg p-2">
+                                <div class="text-sky-300 font-bold">V1 大樣本 (62.8s)</div>
+                                <div class="font-mono-code mt-0.5">Val R²: +0.09%</div>
+                                <div class="font-mono-code text-slate-300">全距: 0.0021</div>
+                            </div>
+                            <div class="bg-emerald-500/20 border border-emerald-400/50 rounded-lg p-2">
+                                <div class="text-emerald-300 font-bold">V2 小樣本 (20.1s)</div>
+                                <div class="font-mono-code mt-0.5">Val R²: <strong>+11.66%</strong></div>
+                                <div class="font-mono-code text-emerald-200">Gap: <strong>-44.9%</strong></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-8 flex flex-col gap-3">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                        <canvas id="canvasS3Heat" width="840" height="350" class="w-full h-auto cursor-pointer rounded-lg bg-white"></canvas>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-xl p-3">
+                        <div class="text-xs font-extrabold text-slate-800 mb-2">📊 Baseline vs Grid Search 最佳化實測對比（Train / Validation / Unbiased Test $R^2$）</div>
+                        <canvas id="canvasS3Bar" width="840" height="150" class="w-full h-auto rounded bg-slate-50"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 4: Optuna 蒸餾塔純度 100 Trials 互動診斷與推論模擬器 ==================== -->
+    <section id="stage4" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-orange-800 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full">STEP 4 · OPTUNA 實戰模擬器</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">蒸餾塔產品純度：Optuna TPE 100 Trials 回放與化工操作推論台</h2>
+                    <p class="text-sm text-slate-600 mt-0.5"><strong>100% 嵌入真實 100 次 Optuna 試驗與 fANOVA 結果</strong>：拖動試驗進度條回放 TPE 如何集中探索左下角高分區（較 Grid 快 <strong>80.6×</strong>），並親手操作下方蒸餾塔 5 項變數預測純度與觸發物理域邊界警報！</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="s4PlayReplay()" id="s4PlayBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white shadow-sm">▶️ 回放 100 Trials 收斂</button>
+                    <button onclick="setS4TowerPreset('optimal')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100">✅ 高純度穩態工況</button>
+                    <button onclick="setS4TowerPreset('extrap')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100">⚠️ 測試外推越界工況</button>
+                </div>
+            </div>
+
+            <!-- 上半部：Optuna 100 Trials 回放與三合一診斷 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-5">
+                <div class="lg:col-span-12 bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col md:flex-row md:items-center gap-4">
+                    <div class="flex-1">
+                        <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                            <span>Optuna TPE 試驗回放進度（<code>TPESampler(seed=42)</code>）</span>
+                            <span id="s4TrialLbl" class="font-mono-code text-orange-700">顯示前 100 / 100 Trials（最佳 Trial #82, CV R² = 0.5822）</span>
+                        </div>
+                        <input type="range" id="s4TrialSlider" min="5" max="100" step="1" value="100" class="slider-orange" oninput="updateStage4Replay()">
+                    </div>
+                    <div class="flex gap-2 shrink-0 text-center text-xs">
+                        <div class="bg-white border border-slate-200 rounded-lg px-3 py-1.5"><div class="text-[10px] text-slate-500">Optuna 實測耗時</div><div class="font-mono-code font-extrabold text-emerald-700">48.58 s</div></div>
+                        <div class="bg-white border border-slate-200 rounded-lg px-3 py-1.5"><div class="text-[10px] text-slate-500">粗 Grid (8,064 組)</div><div class="font-mono-code font-extrabold text-rose-700">65.3 min</div></div>
+                        <div class="bg-orange-50 border border-orange-300 rounded-lg px-3 py-1.5"><div class="text-[10px] text-orange-700 font-bold">加速倍率</div><div class="font-mono-code font-extrabold text-orange-900">80.6× (省 98.8%)</div></div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                    <canvas id="canvasS4Hist" width="520" height="270" class="w-full h-auto rounded-lg bg-white"></canvas>
+                </div>
+                <div class="lg:col-span-4 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                    <canvas id="canvasS4Scatter" width="430" height="270" class="w-full h-auto rounded-lg bg-white"></canvas>
+                </div>
+                <div class="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-3 flex flex-col justify-between">
+                    <div>
+                        <div class="text-xs font-extrabold text-slate-800 mb-2">📊 fANOVA 超參數重要性 (seed=42)</div>
+                        <div id="s4ImpBars" class="space-y-2 text-xs"></div>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-600 leading-snug">
+                        前三名（<code>leaf</code> + <code>max_samples</code> + <code>max_features</code>）貢獻 <strong>90.1%</strong> 變異解釋力！
+                    </div>
+                </div>
+            </div>
+
+            <!-- 下半部：蒸餾塔 5 操縱變數純度即時模擬器與物理邊界紅線警報 -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+                    <div class="text-sm font-extrabold text-slate-900">🏭 蒸餾塔產品純度操作模擬器（8 項非線性物理效應 + 設計操作域防呆邊界檢查）</div>
+                    <span id="s4BoundBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">✅ 所有操作變數落於訓練設計域內</span>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                            <div class="flex justify-between font-bold mb-1"><span>回流比 Reflux Ratio [1.5–5.0]</span><span id="tRefVal" class="font-mono-code text-sky-700">3.80</span></div>
+                            <input type="range" id="tRef" min="1.0" max="6.0" step="0.05" value="3.80" class="slider-sky" oninput="updateTowerSim()">
+                        </div>
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                            <div class="flex justify-between font-bold mb-1"><span>塔頂溫度 Top Temp [60–90 °C]</span><span id="tTopVal" class="font-mono-code text-sky-700">68.0 °C</span></div>
+                            <input type="range" id="tTop" min="50" max="100" step="0.5" value="68.0" class="slider-sky" oninput="updateTowerSim()">
+                        </div>
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                            <div class="flex justify-between font-bold mb-1"><span>塔底溫度 Bottom Temp [100–140 °C]</span><span id="tBotVal" class="font-mono-code text-orange-700">122.0 °C</span></div>
+                            <input type="range" id="tBot" min="90" max="155" step="0.5" value="122.0" class="slider-orange" oninput="updateTowerSim()">
+                        </div>
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                            <div class="flex justify-between font-bold mb-1"><span>進料流量 Feed Flow [50–150 kg/h]</span><span id="tFlowVal" class="font-mono-code text-emerald-700">100.0 kg/h</span></div>
+                            <input type="range" id="tFlow" min="35" max="170" step="1" value="100" class="slider-emerald" oninput="updateTowerSim()">
+                        </div>
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200 md:col-span-2">
+                            <div class="flex justify-between font-bold mb-1"><span>進料組成 Feed Composition [0.30–0.70 mol frac]</span><span id="tCompVal" class="font-mono-code text-purple-700">0.60</span></div>
+                            <input type="range" id="tComp" min="0.20" max="0.80" step="0.01" value="0.60" class="slider-purple" oninput="updateTowerSim()">
+                        </div>
+                    </div>
+
+                    <div id="s4PredCard" class="lg:col-span-4 bg-white border-2 border-emerald-400 rounded-xl p-4 text-center space-y-2">
+                        <div class="text-xs font-bold text-slate-500">蒸餾塔預測產品純度 (Purity)</div>
+                        <div id="s4PurityVal" class="text-4xl font-black font-mono-code text-emerald-700">94.8 %</div>
+                        <div id="s4PuritySub" class="text-xs text-slate-600">模型測試集 RMSE = ±4.26% ｜ 溫差 ΔT = 54.0 °C</div>
+                        <div id="s4AlertBox" class="hidden text-xs p-2.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 font-semibold text-left leading-snug"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== STEP 5: 互動隨堂測驗與五大黃金守則 ==================== -->
+    <section id="stage5" class="stage-section hidden mb-8">
+        <div class="canvas-card p-5 md:p-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-200">
+                <div>
+                    <span class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">STEP 5 · 觀念驗收</span>
+                    <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 mt-1">隨堂觀念挑戰 (6 題) 與化工超參數調整五大黃金守則</h2>
+                    <p class="text-sm text-slate-600 mt-0.5">點擊任一選項立即批改並檢視繁體詳解，檢驗你對本單元理論與三份實作數據的掌握度！</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-[#0F3460] text-white px-4 py-2 rounded-xl text-sm font-extrabold font-mono-code">得分：<span id="quizScore">0</span> / 6</div>
+                    <button onclick="resetQuiz()" class="px-3 py-2 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">↺ 重新作答</button>
+                </div>
+            </div>
+
+            <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6"></div>
+
+            <!-- 五大黃金守則速查卡 -->
+            <div class="bg-gradient-to-br from-[#0F3460] to-[#1A4B84] text-white rounded-2xl p-5">
+                <div class="text-sm font-extrabold text-amber-300 tracking-wide mb-3">🏆 化工超參數調整五大黃金守則速查卡</div>
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                        <div class="font-extrabold text-sky-300 mb-1">1. 先評估 ROI 再調參</div>
+                        <p class="text-slate-100/90 leading-relaxed">數據品質 &gt; 特徵工程 &gt; 模型選擇 &gt; 超參數。大樣本 RF 預設值已近極限（v1 僅 +0.09%），小樣本高噪聲正則化收益最大（v2 +11.66%）。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                        <div class="font-extrabold text-emerald-300 mb-1">2. 跨數量級必用對數</div>
+                        <p class="text-slate-100/90 leading-relaxed">對 <code>learning_rate</code>、<code>C</code>、<code>alpha</code> 一律使用 <code>logspace</code> 或 <code>suggest_float(..., log=True)</code>，避免線性刻度漏掉小值甜區。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                        <div class="font-extrabold text-amber-300 mb-1">3. 依維度與成本選法</div>
+                        <p class="text-slate-100/90 leading-relaxed">≤ 3 維用 Grid Search；4–6 維快模型用 Random／Halving；高維混合或昂貴實驗改採 Optuna TPE / GP（實測省 98.8% 算力）。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                        <div class="font-extrabold text-purple-300 mb-1">4. 善用 fANOVA 降維</div>
+                        <p class="text-slate-100/90 leading-relaxed">少數關鍵參數通常主導 90% 變異（如 <code>min_samples_leaf</code> 佔 52.4%）；固定無關參數與納入物理約束可大幅縮短第二輪精搜。</p>
+                    </div>
+                    <div class="bg-white/10 border border-white/20 rounded-xl p-3">
+                        <div class="font-extrabold text-rose-300 mb-1">5. 嚴守零洩漏鐵律</div>
+                        <p class="text-slate-100/90 leading-relaxed">前處理全程封裝於 <code>Pipeline</code>，時序製程必用 <code>TimeSeriesSplit</code>，獨立測試集鎖定至最終僅評估一次！</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 標準頁尾 ==================== -->
+    <footer class="text-center text-xs text-slate-500 py-4 border-t border-slate-300/70">
+        <div class="font-bold text-slate-700">ChemE 3590 · AI 在化工上之應用 ｜ Unit 14 超參數調整 (Hyperparameter Tuning)</div>
+        <div class="mt-1">逢甲大學 化工系 智慧程序系統工程實驗室 (PSE Lab) · 莊曜禎 助理教授 ｜ 授權：CC BY-NC-SA 4.0</div>
+    </footer>
+</div>
+
+<script>
+const REAL_DATA = {"meta":{"v1":{"dataset":"reactor_simulation_large","n_samples":5000,"split":{"train":3502,"val":748,"test":750},"total_combinations":108,"total_fits":540,"elapsed_seconds":62.75,"best_cv_r2":0.8731,"cv_r2_min":0.871,"cv_r2_max":0.8731,"best_params":{"max_depth":30,"min_samples_leaf":2,"min_samples_split":2,"n_estimators":250},"baseline":{"train_r2":0.9824,"val_r2":0.8714,"test_r2":0.8785,"train_mae":1.6276,"val_mae":4.5066,"test_mae":4.323,"test_rmse":5.5114,"overfit_gap_r2":0.111},"optimized":{"train_r2":0.9726,"val_r2":0.8722,"test_r2":0.8781,"train_mae":1.9622,"val_mae":4.4752,"test_mae":4.3363,"train_rmse":2.675,"val_rmse":5.7806,"test_rmse":5.5215,"overfit_gap_r2":0.1005}},"v2":{"dataset":"catalyst_screening_small_noisy","n_samples":500,"split":{"train":300,"val":100,"test":100},"total_combinations":192,"total_fits":960,"elapsed_seconds":20.06,"best_cv_r2":0.4862,"cv_r2_min":0.4118,"cv_r2_max":0.4862,"best_params":{"max_depth":15,"min_samples_leaf":5,"min_samples_split":5,"n_estimators":100},"baseline":{"train_r2":0.9297,"val_r2":0.4708,"test_r2":0.4368,"train_mae":2.0833,"val_mae":5.4801,"test_mae":5.1219,"test_rmse":6.3235,"overfit_gap_r2":0.4589,"overfit_gap_mae":3.3968},"optimized":{"train_r2":0.7784,"val_r2":0.5257,"test_r2":0.4432,"train_mae":3.7059,"val_mae":5.2641,"test_mae":5.0472,"test_rmse":6.2877,"overfit_gap_r2":0.2527,"overfit_gap_mae":1.5582},"improvements":{"val_r2_rel_pct":11.66,"val_mae_rel_pct":3.94,"overfit_gap_reduction_pct":44.93}},"bayes":{"dataset":"distillation_purity","n_samples":600,"split":{"train":360,"val":120,"test":120},"clip_stats":{"min_clipped":13,"max_clipped":18,"clip_pct":5.17},"optuna":{"n_trials":100,"elapsed_seconds":48.58,"avg_sec_per_trial":0.4858,"best_trial_number":82,"best_cv_r2":0.5822,"best_params":{"n_estimators":183,"max_depth":16,"min_samples_split":6,"min_samples_leaf":2,"max_features":null,"min_impurity_decrease":2.3e-05,"max_samples":0.647343},"param_importances":{"min_samples_leaf":0.5244,"max_samples":0.2062,"max_features":0.1704,"min_samples_split":0.0359,"n_estimators":0.0299,"max_depth":0.022,"min_impurity_decrease":0.0112}},"grid_comparison":{"discrete_grid_combinations":8064,"discrete_grid_total_fits":40320,"estimated_grid_seconds":3917.2,"estimated_grid_minutes":65.3,"speedup_factor":80.6,"time_saving_pct":98.76},"baseline":{"train_r2":0.9435,"val_r2":0.6388,"test_r2":0.6,"val_mae":3.8975,"test_mae":3.5282,"val_rmse":4.9516,"test_rmse":4.3,"overfit_gap":0.3047},"optimized":{"train_r2":0.8454,"val_r2":0.6467,"test_r2":0.608,"val_mae":3.89,"test_mae":3.4716,"val_rmse":4.897,"test_rmse":4.2569,"overfit_gap":0.1987}}},"g1":[{"d":"None","l":2,"s":3,"n":250,"tr":0.9721,"cv":0.8731,"sd":0.0074,"rk":1,"ft":4.71},{"d":"None","l":2,"s":2,"n":250,"tr":0.9721,"cv":0.8731,"sd":0.0074,"rk":1,"ft":4.51},{"d":"30","l":2,"s":3,"n":250,"tr":0.9721,"cv":0.8731,"sd":0.0074,"rk":1,"ft":4.71},{"d":"30","l":2,"s":2,"n":250,"tr":0.9721,"cv":0.8731,"sd":0.0074,"rk":1,"ft":4.62},{"d":"20","l":2,"s":3,"n":250,"tr":0.9721,"cv":0.8731,"sd":0.0074,"rk":5,"ft":4.67},{"d":"20","l":2,"s":2,"n":250,"tr":0.9721,"cv":0.8731,"sd":0.0074,"rk":5,"ft":4.75},{"d":"20","l":2,"s":5,"n":250,"tr":0.9691,"cv":0.8731,"sd":0.0074,"rk":7,"ft":4.94},{"d":"None","l":2,"s":5,"n":250,"tr":0.9691,"cv":0.8731,"sd":0.0074,"rk":8,"ft":4.48},{"d":"30","l":2,"s":5,"n":250,"tr":0.9691,"cv":0.8731,"sd":0.0074,"rk":8,"ft":4.55},{"d":"30","l":2,"s":2,"n":200,"tr":0.972,"cv":0.8729,"sd":0.0075,"rk":10,"ft":3.75},{"d":"30","l":2,"s":3,"n":200,"tr":0.972,"cv":0.8729,"sd":0.0075,"rk":10,"ft":3.59},{"d":"None","l":2,"s":3,"n":200,"tr":0.972,"cv":0.8729,"sd":0.0075,"rk":10,"ft":3.68},{"d":"None","l":2,"s":2,"n":200,"tr":0.972,"cv":0.8729,"sd":0.0075,"rk":10,"ft":3.68},{"d":"20","l":2,"s":3,"n":200,"tr":0.972,"cv":0.8729,"sd":0.0076,"rk":14,"ft":3.51},{"d":"20","l":2,"s":2,"n":200,"tr":0.972,"cv":0.8729,"sd":0.0076,"rk":14,"ft":3.59},{"d":"30","l":2,"s":5,"n":200,"tr":0.969,"cv":0.8729,"sd":0.0076,"rk":16,"ft":3.78},{"d":"None","l":2,"s":5,"n":200,"tr":0.969,"cv":0.8729,"sd":0.0076,"rk":16,"ft":3.74},{"d":"20","l":2,"s":5,"n":200,"tr":0.969,"cv":0.8729,"sd":0.0076,"rk":18,"ft":3.54},{"d":"20","l":2,"s":2,"n":150,"tr":0.9718,"cv":0.8728,"sd":0.0076,"rk":19,"ft":2.82},{"d":"20","l":2,"s":3,"n":150,"tr":0.9718,"cv":0.8728,"sd":0.0076,"rk":19,"ft":2.69},{"d":"None","l":2,"s":2,"n":150,"tr":0.9718,"cv":0.8728,"sd":0.0076,"rk":21,"ft":2.79},{"d":"30","l":2,"s":2,"n":150,"tr":0.9718,"cv":0.8728,"sd":0.0076,"rk":21,"ft":2.8},{"d":"None","l":2,"s":3,"n":150,"tr":0.9718,"cv":0.8728,"sd":0.0076,"rk":21,"ft":2.93},{"d":"30","l":2,"s":3,"n":150,"tr":0.9718,"cv":0.8728,"sd":0.0076,"rk":21,"ft":2.99},{"d":"None","l":2,"s":5,"n":150,"tr":0.9689,"cv":0.8728,"sd":0.0076,"rk":25,"ft":2.83},{"d":"30","l":2,"s":5,"n":150,"tr":0.9689,"cv":0.8728,"sd":0.0076,"rk":25,"ft":2.89},{"d":"20","l":2,"s":5,"n":150,"tr":0.9689,"cv":0.8728,"sd":0.0076,"rk":27,"ft":2.9},{"d":"20","l":1,"s":5,"n":250,"tr":0.9749,"cv":0.8727,"sd":0.007,"rk":28,"ft":5.03},{"d":"None","l":1,"s":2,"n":250,"tr":0.9826,"cv":0.8727,"sd":0.0071,"rk":29,"ft":5.48},{"d":"30","l":1,"s":2,"n":250,"tr":0.9826,"cv":0.8727,"sd":0.0071,"rk":30,"ft":5.65},{"d":"30","l":1,"s":5,"n":250,"tr":0.9749,"cv":0.8727,"sd":0.007,"rk":31,"ft":4.72},{"d":"None","l":1,"s":5,"n":250,"tr":0.9749,"cv":0.8727,"sd":0.007,"rk":31,"ft":4.7},{"d":"20","l":1,"s":5,"n":200,"tr":0.9748,"cv":0.8726,"sd":0.007,"rk":33,"ft":3.8},{"d":"20","l":1,"s":2,"n":250,"tr":0.9826,"cv":0.8726,"sd":0.007,"rk":34,"ft":5.68},{"d":"30","l":1,"s":5,"n":200,"tr":0.9748,"cv":0.8726,"sd":0.007,"rk":35,"ft":3.78},{"d":"None","l":1,"s":5,"n":200,"tr":0.9748,"cv":0.8726,"sd":0.007,"rk":35,"ft":3.99},{"d":"30","l":1,"s":3,"n":250,"tr":0.9808,"cv":0.8726,"sd":0.007,"rk":37,"ft":5.26},{"d":"None","l":1,"s":3,"n":250,"tr":0.9808,"cv":0.8726,"sd":0.007,"rk":38,"ft":5.64},{"d":"None","l":1,"s":2,"n":200,"tr":0.9825,"cv":0.8725,"sd":0.007,"rk":39,"ft":4.35},{"d":"30","l":1,"s":2,"n":200,"tr":0.9825,"cv":0.8725,"sd":0.007,"rk":40,"ft":4.51},{"d":"30","l":1,"s":3,"n":200,"tr":0.9807,"cv":0.8725,"sd":0.007,"rk":41,"ft":4.62},{"d":"None","l":1,"s":3,"n":200,"tr":0.9807,"cv":0.8725,"sd":0.007,"rk":42,"ft":4.2},{"d":"20","l":1,"s":3,"n":250,"tr":0.9807,"cv":0.8724,"sd":0.0072,"rk":43,"ft":5.48},{"d":"20","l":1,"s":2,"n":200,"tr":0.9825,"cv":0.8724,"sd":0.0069,"rk":44,"ft":4.58},{"d":"20","l":1,"s":5,"n":150,"tr":0.9746,"cv":0.8724,"sd":0.0072,"rk":45,"ft":2.8},{"d":"20","l":1,"s":3,"n":200,"tr":0.9806,"cv":0.8723,"sd":0.0072,"rk":46,"ft":4.65},{"d":"None","l":1,"s":5,"n":150,"tr":0.9747,"cv":0.8723,"sd":0.0071,"rk":47,"ft":2.91},{"d":"30","l":1,"s":5,"n":150,"tr":0.9747,"cv":0.8723,"sd":0.0071,"rk":47,"ft":2.92},{"d":"None","l":1,"s":2,"n":150,"tr":0.9823,"cv":0.8722,"sd":0.0074,"rk":49,"ft":3.63},{"d":"30","l":1,"s":2,"n":150,"tr":0.9823,"cv":0.8722,"sd":0.0074,"rk":50,"ft":3.33},{"d":"30","l":1,"s":3,"n":150,"tr":0.9805,"cv":0.8722,"sd":0.0072,"rk":51,"ft":3.15},{"d":"None","l":1,"s":3,"n":150,"tr":0.9805,"cv":0.8722,"sd":0.0072,"rk":52,"ft":3.01},{"d":"20","l":1,"s":2,"n":150,"tr":0.9823,"cv":0.8721,"sd":0.0073,"rk":53,"ft":3.27},{"d":"20","l":2,"s":5,"n":100,"tr":0.9686,"cv":0.8721,"sd":0.0074,"rk":54,"ft":1.75},{"d":"20","l":2,"s":2,"n":100,"tr":0.9715,"cv":0.8721,"sd":0.0075,"rk":55,"ft":1.94},{"d":"20","l":2,"s":3,"n":100,"tr":0.9715,"cv":0.8721,"sd":0.0075,"rk":55,"ft":1.77},{"d":"30","l":2,"s":5,"n":100,"tr":0.9686,"cv":0.8721,"sd":0.0074,"rk":57,"ft":1.89},{"d":"None","l":2,"s":5,"n":100,"tr":0.9686,"cv":0.8721,"sd":0.0074,"rk":57,"ft":1.87},{"d":"30","l":2,"s":2,"n":100,"tr":0.9715,"cv":0.872,"sd":0.0074,"rk":59,"ft":1.91},{"d":"None","l":2,"s":2,"n":100,"tr":0.9715,"cv":0.872,"sd":0.0074,"rk":59,"ft":1.98},{"d":"None","l":2,"s":3,"n":100,"tr":0.9715,"cv":0.872,"sd":0.0074,"rk":59,"ft":1.88},{"d":"30","l":2,"s":3,"n":100,"tr":0.9715,"cv":0.872,"sd":0.0074,"rk":59,"ft":2.02},{"d":"None","l":3,"s":3,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":63,"ft":4.07},{"d":"None","l":3,"s":2,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":63,"ft":4.14},{"d":"30","l":3,"s":5,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":63,"ft":4.1},{"d":"30","l":3,"s":3,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":63,"ft":4.22},{"d":"None","l":3,"s":5,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":63,"ft":3.4},{"d":"30","l":3,"s":2,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":63,"ft":4.25},{"d":"20","l":3,"s":3,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":69,"ft":4.25},{"d":"20","l":3,"s":2,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":69,"ft":4.29},{"d":"20","l":3,"s":5,"n":250,"tr":0.96,"cv":0.872,"sd":0.0075,"rk":69,"ft":4.08},{"d":"20","l":1,"s":3,"n":150,"tr":0.9805,"cv":0.872,"sd":0.0074,"rk":72,"ft":3.25},{"d":"None","l":3,"s":5,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":73,"ft":2.39},{"d":"None","l":3,"s":3,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":73,"ft":2.54},{"d":"None","l":3,"s":2,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":73,"ft":2.69},{"d":"30","l":3,"s":3,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":73,"ft":2.53},{"d":"30","l":3,"s":5,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":73,"ft":2.53},{"d":"30","l":3,"s":2,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":73,"ft":2.74},{"d":"20","l":3,"s":3,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":79,"ft":2.69},{"d":"20","l":3,"s":2,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":79,"ft":2.54},{"d":"20","l":3,"s":5,"n":150,"tr":0.9598,"cv":0.8719,"sd":0.0075,"rk":79,"ft":2.57},{"d":"None","l":3,"s":5,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":82,"ft":2.97},{"d":"30","l":3,"s":5,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":82,"ft":3.64},{"d":"None","l":3,"s":2,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":82,"ft":3.63},{"d":"None","l":3,"s":3,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":82,"ft":3.46},{"d":"30","l":3,"s":2,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":82,"ft":3.48},{"d":"30","l":3,"s":3,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":82,"ft":3.49},{"d":"20","l":3,"s":3,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":88,"ft":3.41},{"d":"20","l":3,"s":5,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":88,"ft":3.57},{"d":"20","l":3,"s":2,"n":200,"tr":0.9599,"cv":0.8719,"sd":0.0075,"rk":88,"ft":3.36},{"d":"30","l":3,"s":3,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":91,"ft":1.75},{"d":"None","l":3,"s":3,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":91,"ft":1.8},{"d":"None","l":3,"s":2,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":91,"ft":1.77},{"d":"None","l":3,"s":5,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":91,"ft":1.91},{"d":"30","l":3,"s":5,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":91,"ft":1.79},{"d":"30","l":3,"s":2,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":91,"ft":1.74},{"d":"20","l":3,"s":2,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":97,"ft":1.83},{"d":"20","l":3,"s":5,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":97,"ft":1.76},{"d":"20","l":3,"s":3,"n":100,"tr":0.9595,"cv":0.8714,"sd":0.0075,"rk":97,"ft":1.68},{"d":"20","l":1,"s":5,"n":100,"tr":0.9743,"cv":0.8714,"sd":0.0069,"rk":100,"ft":1.94},{"d":"None","l":1,"s":5,"n":100,"tr":0.9743,"cv":0.8713,"sd":0.0068,"rk":101,"ft":2.07},{"d":"30","l":1,"s":5,"n":100,"tr":0.9743,"cv":0.8713,"sd":0.0068,"rk":101,"ft":1.88},{"d":"30","l":1,"s":3,"n":100,"tr":0.9801,"cv":0.8712,"sd":0.0068,"rk":103,"ft":2.04},{"d":"None","l":1,"s":3,"n":100,"tr":0.9801,"cv":0.8712,"sd":0.0068,"rk":103,"ft":2.35},{"d":"None","l":1,"s":2,"n":100,"tr":0.9819,"cv":0.8712,"sd":0.0069,"rk":105,"ft":2.33},{"d":"30","l":1,"s":2,"n":100,"tr":0.9819,"cv":0.8711,"sd":0.0069,"rk":106,"ft":2.48},{"d":"20","l":1,"s":2,"n":100,"tr":0.9819,"cv":0.8711,"sd":0.007,"rk":107,"ft":2.18},{"d":"20","l":1,"s":3,"n":100,"tr":0.9801,"cv":0.871,"sd":0.007,"rk":108,"ft":2.09}],"g2":[{"d":"15","l":5,"s":5,"n":100,"tr":0.7715,"cv":0.4862,"sd":0.061,"rk":1,"ft":0.25},{"d":"20","l":5,"s":10,"n":100,"tr":0.7715,"cv":0.4862,"sd":0.061,"rk":1,"ft":0.26},{"d":"20","l":5,"s":5,"n":100,"tr":0.7715,"cv":0.4862,"sd":0.061,"rk":1,"ft":0.26},{"d":"15","l":5,"s":10,"n":100,"tr":0.7715,"cv":0.4862,"sd":0.061,"rk":1,"ft":0.25},{"d":"10","l":5,"s":5,"n":100,"tr":0.7715,"cv":0.4862,"sd":0.0608,"rk":5,"ft":0.25},{"d":"10","l":5,"s":10,"n":100,"tr":0.7715,"cv":0.4862,"sd":0.0608,"rk":5,"ft":0.3},{"d":"10","l":3,"s":5,"n":200,"tr":0.847,"cv":0.4857,"sd":0.0582,"rk":7,"ft":0.58},{"d":"15","l":3,"s":5,"n":200,"tr":0.8472,"cv":0.4857,"sd":0.0583,"rk":8,"ft":0.55},{"d":"20","l":3,"s":5,"n":200,"tr":0.8472,"cv":0.4857,"sd":0.0583,"rk":8,"ft":0.54},{"d":"20","l":3,"s":10,"n":200,"tr":0.8021,"cv":0.4847,"sd":0.0643,"rk":10,"ft":0.59},{"d":"15","l":3,"s":10,"n":200,"tr":0.8021,"cv":0.4847,"sd":0.0643,"rk":10,"ft":0.5},{"d":"10","l":3,"s":10,"n":200,"tr":0.8021,"cv":0.4847,"sd":0.0643,"rk":12,"ft":0.55},{"d":"20","l":3,"s":5,"n":300,"tr":0.8475,"cv":0.4833,"sd":0.0583,"rk":13,"ft":0.82},{"d":"15","l":3,"s":5,"n":300,"tr":0.8475,"cv":0.4833,"sd":0.0583,"rk":13,"ft":0.84},{"d":"10","l":3,"s":5,"n":300,"tr":0.8473,"cv":0.4833,"sd":0.0583,"rk":15,"ft":0.78},{"d":"5","l":5,"s":5,"n":100,"tr":0.7411,"cv":0.4828,"sd":0.0579,"rk":16,"ft":0.25},{"d":"5","l":5,"s":10,"n":100,"tr":0.7411,"cv":0.4828,"sd":0.0579,"rk":16,"ft":0.24},{"d":"15","l":3,"s":10,"n":100,"tr":0.803,"cv":0.4824,"sd":0.0621,"rk":18,"ft":0.28},{"d":"20","l":3,"s":10,"n":100,"tr":0.803,"cv":0.4824,"sd":0.0621,"rk":18,"ft":0.26},{"d":"10","l":3,"s":10,"n":100,"tr":0.803,"cv":0.4823,"sd":0.0621,"rk":20,"ft":0.27},{"d":"20","l":3,"s":10,"n":300,"tr":0.8023,"cv":0.4818,"sd":0.0639,"rk":21,"ft":0.75},{"d":"15","l":3,"s":10,"n":300,"tr":0.8023,"cv":0.4818,"sd":0.0639,"rk":21,"ft":0.77},{"d":"10","l":3,"s":10,"n":300,"tr":0.8023,"cv":0.4818,"sd":0.0639,"rk":23,"ft":0.78},{"d":"15","l":5,"s":5,"n":200,"tr":0.7708,"cv":0.4812,"sd":0.064,"rk":24,"ft":0.52},{"d":"15","l":5,"s":10,"n":200,"tr":0.7708,"cv":0.4812,"sd":0.064,"rk":24,"ft":0.5},{"d":"20","l":5,"s":10,"n":200,"tr":0.7708,"cv":0.4812,"sd":0.064,"rk":24,"ft":0.52},{"d":"20","l":5,"s":5,"n":200,"tr":0.7708,"cv":0.4812,"sd":0.064,"rk":24,"ft":0.57},{"d":"10","l":3,"s":5,"n":100,"tr":0.8473,"cv":0.4812,"sd":0.058,"rk":28,"ft":0.29},{"d":"20","l":3,"s":5,"n":100,"tr":0.8475,"cv":0.4812,"sd":0.0581,"rk":29,"ft":0.33},{"d":"15","l":3,"s":5,"n":100,"tr":0.8475,"cv":0.4812,"sd":0.0581,"rk":29,"ft":0.28},{"d":"10","l":5,"s":10,"n":200,"tr":0.7708,"cv":0.4812,"sd":0.0639,"rk":31,"ft":0.51},{"d":"10","l":5,"s":5,"n":200,"tr":0.7708,"cv":0.4812,"sd":0.0639,"rk":31,"ft":0.58},{"d":"5","l":3,"s":5,"n":200,"tr":0.7756,"cv":0.4792,"sd":0.0593,"rk":33,"ft":0.49},{"d":"5","l":3,"s":10,"n":200,"tr":0.7565,"cv":0.4786,"sd":0.0627,"rk":34,"ft":0.5},{"d":"5","l":5,"s":5,"n":200,"tr":0.7409,"cv":0.4785,"sd":0.0621,"rk":35,"ft":0.57},{"d":"5","l":5,"s":10,"n":200,"tr":0.7409,"cv":0.4785,"sd":0.0621,"rk":35,"ft":0.52},{"d":"20","l":5,"s":5,"n":300,"tr":0.7706,"cv":0.4783,"sd":0.0611,"rk":37,"ft":0.8},{"d":"20","l":5,"s":10,"n":300,"tr":0.7706,"cv":0.4783,"sd":0.0611,"rk":37,"ft":0.72},{"d":"15","l":5,"s":10,"n":300,"tr":0.7706,"cv":0.4783,"sd":0.0611,"rk":37,"ft":0.76},{"d":"15","l":5,"s":5,"n":300,"tr":0.7706,"cv":0.4783,"sd":0.0611,"rk":37,"ft":0.75},{"d":"10","l":5,"s":10,"n":300,"tr":0.7706,"cv":0.4782,"sd":0.061,"rk":41,"ft":0.8},{"d":"10","l":5,"s":5,"n":300,"tr":0.7706,"cv":0.4782,"sd":0.061,"rk":41,"ft":0.74},{"d":"5","l":3,"s":10,"n":100,"tr":0.7563,"cv":0.4781,"sd":0.0605,"rk":43,"ft":0.25},{"d":"5","l":3,"s":5,"n":100,"tr":0.7752,"cv":0.478,"sd":0.0585,"rk":44,"ft":0.26},{"d":"5","l":3,"s":5,"n":300,"tr":0.7759,"cv":0.477,"sd":0.0585,"rk":45,"ft":0.72},{"d":"5","l":3,"s":10,"n":300,"tr":0.7568,"cv":0.4765,"sd":0.0615,"rk":46,"ft":0.84},{"d":"5","l":5,"s":10,"n":300,"tr":0.7408,"cv":0.4761,"sd":0.0596,"rk":47,"ft":0.84},{"d":"5","l":5,"s":5,"n":300,"tr":0.7408,"cv":0.4761,"sd":0.0596,"rk":47,"ft":0.75},{"d":"20","l":3,"s":20,"n":100,"tr":0.7139,"cv":0.4754,"sd":0.0635,"rk":49,"ft":0.27},{"d":"15","l":3,"s":20,"n":100,"tr":0.7139,"cv":0.4754,"sd":0.0635,"rk":49,"ft":0.24},{"d":"10","l":3,"s":20,"n":100,"tr":0.7139,"cv":0.4754,"sd":0.0635,"rk":49,"ft":0.29},{"d":"15","l":5,"s":20,"n":100,"tr":0.7013,"cv":0.4751,"sd":0.0635,"rk":52,"ft":0.26},{"d":"10","l":5,"s":20,"n":100,"tr":0.7013,"cv":0.4751,"sd":0.0635,"rk":52,"ft":0.25},{"d":"20","l":5,"s":20,"n":100,"tr":0.7013,"cv":0.4751,"sd":0.0635,"rk":52,"ft":0.24},{"d":"15","l":3,"s":20,"n":200,"tr":0.7132,"cv":0.4748,"sd":0.0649,"rk":55,"ft":0.55},{"d":"10","l":3,"s":20,"n":200,"tr":0.7132,"cv":0.4748,"sd":0.0649,"rk":55,"ft":0.53},{"d":"20","l":3,"s":20,"n":200,"tr":0.7132,"cv":0.4748,"sd":0.0649,"rk":55,"ft":0.49},{"d":"5","l":5,"s":20,"n":100,"tr":0.6916,"cv":0.4727,"sd":0.0625,"rk":58,"ft":0.24},{"d":"5","l":3,"s":20,"n":100,"tr":0.6996,"cv":0.472,"sd":0.0638,"rk":59,"ft":0.28},{"d":"20","l":5,"s":20,"n":200,"tr":0.7007,"cv":0.4715,"sd":0.0652,"rk":60,"ft":0.45},{"d":"10","l":5,"s":20,"n":200,"tr":0.7007,"cv":0.4715,"sd":0.0652,"rk":60,"ft":0.5},{"d":"15","l":5,"s":20,"n":200,"tr":0.7007,"cv":0.4715,"sd":0.0652,"rk":60,"ft":0.49},{"d":"5","l":3,"s":20,"n":200,"tr":0.6999,"cv":0.4709,"sd":0.0648,"rk":63,"ft":0.49},{"d":"15","l":3,"s":20,"n":300,"tr":0.7136,"cv":0.4704,"sd":0.0649,"rk":64,"ft":0.73},{"d":"20","l":3,"s":20,"n":300,"tr":0.7136,"cv":0.4704,"sd":0.0649,"rk":64,"ft":0.73},{"d":"10","l":3,"s":20,"n":300,"tr":0.7136,"cv":0.4704,"sd":0.0649,"rk":64,"ft":0.74},{"d":"5","l":5,"s":20,"n":200,"tr":0.6915,"cv":0.4695,"sd":0.0646,"rk":67,"ft":0.5},{"d":"10","l":5,"s":20,"n":300,"tr":0.7005,"cv":0.4681,"sd":0.0652,"rk":68,"ft":0.75},{"d":"20","l":5,"s":20,"n":300,"tr":0.7005,"cv":0.4681,"sd":0.0652,"rk":68,"ft":0.71},{"d":"15","l":5,"s":20,"n":300,"tr":0.7005,"cv":0.4681,"sd":0.0652,"rk":68,"ft":0.79},{"d":"5","l":3,"s":20,"n":300,"tr":0.7006,"cv":0.4674,"sd":0.0646,"rk":71,"ft":0.74},{"d":"5","l":5,"s":20,"n":300,"tr":0.6918,"cv":0.4661,"sd":0.0645,"rk":72,"ft":0.79},{"d":"20","l":10,"s":5,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.23},{"d":"10","l":10,"s":20,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.24},{"d":"10","l":10,"s":10,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.23},{"d":"20","l":10,"s":20,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.25},{"d":"15","l":10,"s":5,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.25},{"d":"15","l":10,"s":10,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.24},{"d":"15","l":10,"s":20,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.24},{"d":"10","l":10,"s":5,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.29},{"d":"20","l":10,"s":10,"n":100,"tr":0.6573,"cv":0.453,"sd":0.0631,"rk":73,"ft":0.23},{"d":"20","l":10,"s":5,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.45},{"d":"15","l":10,"s":5,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.46},{"d":"15","l":10,"s":10,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.51},{"d":"15","l":10,"s":20,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.5},{"d":"10","l":10,"s":5,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.48},{"d":"20","l":10,"s":20,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.5},{"d":"20","l":10,"s":10,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.56},{"d":"10","l":10,"s":20,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.52},{"d":"10","l":10,"s":10,"n":200,"tr":0.6555,"cv":0.4524,"sd":0.0614,"rk":82,"ft":0.46},{"d":"10","l":3,"s":30,"n":200,"tr":0.6521,"cv":0.4524,"sd":0.0662,"rk":91,"ft":0.48},{"d":"20","l":3,"s":30,"n":200,"tr":0.6521,"cv":0.4524,"sd":0.0662,"rk":91,"ft":0.5},{"d":"15","l":3,"s":30,"n":200,"tr":0.6521,"cv":0.4524,"sd":0.0662,"rk":91,"ft":0.5},{"d":"20","l":3,"s":30,"n":100,"tr":0.6531,"cv":0.4522,"sd":0.0667,"rk":94,"ft":0.26},{"d":"10","l":3,"s":30,"n":100,"tr":0.6531,"cv":0.4522,"sd":0.0667,"rk":94,"ft":0.25},{"d":"15","l":3,"s":30,"n":100,"tr":0.6531,"cv":0.4522,"sd":0.0667,"rk":94,"ft":0.27},{"d":"5","l":10,"s":20,"n":100,"tr":0.6544,"cv":0.452,"sd":0.0623,"rk":97,"ft":0.25},{"d":"5","l":10,"s":10,"n":100,"tr":0.6544,"cv":0.452,"sd":0.0623,"rk":97,"ft":0.27},{"d":"5","l":10,"s":5,"n":100,"tr":0.6544,"cv":0.452,"sd":0.0623,"rk":97,"ft":0.24},{"d":"5","l":10,"s":20,"n":200,"tr":0.6528,"cv":0.4517,"sd":0.0608,"rk":100,"ft":0.47},{"d":"5","l":10,"s":10,"n":200,"tr":0.6528,"cv":0.4517,"sd":0.0608,"rk":100,"ft":0.51},{"d":"5","l":10,"s":5,"n":200,"tr":0.6528,"cv":0.4517,"sd":0.0608,"rk":100,"ft":0.5},{"d":"5","l":3,"s":30,"n":200,"tr":0.6488,"cv":0.4509,"sd":0.0667,"rk":103,"ft":0.48},{"d":"20","l":5,"s":30,"n":200,"tr":0.646,"cv":0.4509,"sd":0.0645,"rk":104,"ft":0.5},{"d":"15","l":5,"s":30,"n":200,"tr":0.646,"cv":0.4509,"sd":0.0645,"rk":104,"ft":0.56},{"d":"10","l":5,"s":30,"n":200,"tr":0.646,"cv":0.4509,"sd":0.0645,"rk":104,"ft":0.49},{"d":"5","l":3,"s":30,"n":100,"tr":0.6497,"cv":0.4506,"sd":0.0667,"rk":107,"ft":0.24},{"d":"10","l":5,"s":30,"n":100,"tr":0.6472,"cv":0.4504,"sd":0.0653,"rk":108,"ft":0.25},{"d":"20","l":5,"s":30,"n":100,"tr":0.6472,"cv":0.4504,"sd":0.0653,"rk":108,"ft":0.23},{"d":"15","l":5,"s":30,"n":100,"tr":0.6472,"cv":0.4504,"sd":0.0653,"rk":108,"ft":0.24},{"d":"5","l":5,"s":30,"n":200,"tr":0.6435,"cv":0.4499,"sd":0.0649,"rk":111,"ft":0.46},{"d":"10","l":10,"s":20,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.76},{"d":"10","l":10,"s":10,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.75},{"d":"20","l":10,"s":5,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.76},{"d":"10","l":10,"s":5,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.72},{"d":"20","l":10,"s":10,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.75},{"d":"15","l":10,"s":5,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.7},{"d":"15","l":10,"s":20,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.73},{"d":"15","l":10,"s":10,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.67},{"d":"20","l":10,"s":20,"n":300,"tr":0.6561,"cv":0.4495,"sd":0.0606,"rk":112,"ft":0.68},{"d":"5","l":5,"s":30,"n":100,"tr":0.6446,"cv":0.4493,"sd":0.0651,"rk":121,"ft":0.26},{"d":"5","l":10,"s":10,"n":300,"tr":0.6535,"cv":0.4489,"sd":0.0602,"rk":122,"ft":0.69},{"d":"5","l":10,"s":20,"n":300,"tr":0.6535,"cv":0.4489,"sd":0.0602,"rk":122,"ft":0.74},{"d":"5","l":10,"s":5,"n":300,"tr":0.6535,"cv":0.4489,"sd":0.0602,"rk":122,"ft":0.65},{"d":"20","l":3,"s":30,"n":300,"tr":0.6519,"cv":0.4481,"sd":0.065,"rk":125,"ft":0.73},{"d":"15","l":3,"s":30,"n":300,"tr":0.6519,"cv":0.4481,"sd":0.065,"rk":125,"ft":0.71},{"d":"10","l":3,"s":30,"n":300,"tr":0.6519,"cv":0.4481,"sd":0.065,"rk":125,"ft":0.76},{"d":"20","l":5,"s":30,"n":300,"tr":0.6457,"cv":0.4469,"sd":0.0636,"rk":128,"ft":0.75},{"d":"10","l":5,"s":30,"n":300,"tr":0.6457,"cv":0.4469,"sd":0.0636,"rk":128,"ft":0.69},{"d":"15","l":5,"s":30,"n":300,"tr":0.6457,"cv":0.4469,"sd":0.0636,"rk":128,"ft":0.7},{"d":"5","l":3,"s":30,"n":300,"tr":0.6487,"cv":0.4469,"sd":0.0651,"rk":131,"ft":0.68},{"d":"5","l":5,"s":30,"n":300,"tr":0.6434,"cv":0.446,"sd":0.0637,"rk":132,"ft":0.77},{"d":"15","l":10,"s":30,"n":100,"tr":0.6215,"cv":0.4363,"sd":0.0637,"rk":133,"ft":0.24},{"d":"20","l":10,"s":30,"n":100,"tr":0.6215,"cv":0.4363,"sd":0.0637,"rk":133,"ft":0.23},{"d":"10","l":10,"s":30,"n":100,"tr":0.6215,"cv":0.4363,"sd":0.0637,"rk":133,"ft":0.22},{"d":"5","l":10,"s":30,"n":100,"tr":0.6208,"cv":0.4359,"sd":0.063,"rk":136,"ft":0.23},{"d":"15","l":10,"s":30,"n":200,"tr":0.6185,"cv":0.4356,"sd":0.0599,"rk":137,"ft":0.47},{"d":"20","l":10,"s":30,"n":200,"tr":0.6185,"cv":0.4356,"sd":0.0599,"rk":137,"ft":0.47},{"d":"10","l":10,"s":30,"n":200,"tr":0.6185,"cv":0.4356,"sd":0.0599,"rk":137,"ft":0.47},{"d":"5","l":10,"s":30,"n":200,"tr":0.6179,"cv":0.4353,"sd":0.0596,"rk":140,"ft":0.47},{"d":"20","l":10,"s":30,"n":300,"tr":0.6187,"cv":0.4315,"sd":0.0599,"rk":141,"ft":0.7},{"d":"15","l":10,"s":30,"n":300,"tr":0.6187,"cv":0.4315,"sd":0.0599,"rk":141,"ft":0.71},{"d":"10","l":10,"s":30,"n":300,"tr":0.6187,"cv":0.4315,"sd":0.0599,"rk":141,"ft":0.69},{"d":"5","l":10,"s":30,"n":300,"tr":0.6182,"cv":0.4312,"sd":0.0597,"rk":144,"ft":0.67},{"d":"5","l":15,"s":10,"n":200,"tr":0.5867,"cv":0.4146,"sd":0.0557,"rk":145,"ft":0.49},{"d":"5","l":15,"s":5,"n":200,"tr":0.5867,"cv":0.4146,"sd":0.0557,"rk":145,"ft":0.46},{"d":"5","l":15,"s":30,"n":200,"tr":0.5867,"cv":0.4146,"sd":0.0557,"rk":145,"ft":0.5},{"d":"5","l":15,"s":20,"n":200,"tr":0.5867,"cv":0.4146,"sd":0.0557,"rk":145,"ft":0.49},{"d":"20","l":15,"s":5,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.44},{"d":"15","l":15,"s":30,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.46},{"d":"10","l":15,"s":20,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.46},{"d":"20","l":15,"s":20,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.41},{"d":"10","l":15,"s":30,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.51},{"d":"20","l":15,"s":30,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.4},{"d":"10","l":15,"s":5,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.45},{"d":"15","l":15,"s":5,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.47},{"d":"10","l":15,"s":10,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.5},{"d":"15","l":15,"s":10,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.42},{"d":"15","l":15,"s":20,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.45},{"d":"20","l":15,"s":10,"n":200,"tr":0.5867,"cv":0.4145,"sd":0.0557,"rk":149,"ft":0.52},{"d":"5","l":15,"s":20,"n":100,"tr":0.5902,"cv":0.4142,"sd":0.0578,"rk":161,"ft":0.22},{"d":"5","l":15,"s":10,"n":100,"tr":0.5902,"cv":0.4142,"sd":0.0578,"rk":161,"ft":0.23},{"d":"5","l":15,"s":5,"n":100,"tr":0.5902,"cv":0.4142,"sd":0.0578,"rk":161,"ft":0.25},{"d":"5","l":15,"s":30,"n":100,"tr":0.5902,"cv":0.4142,"sd":0.0578,"rk":161,"ft":0.22},{"d":"10","l":15,"s":10,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.24},{"d":"20","l":15,"s":30,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.22},{"d":"10","l":15,"s":5,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.23},{"d":"20","l":15,"s":5,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.24},{"d":"20","l":15,"s":10,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.21},{"d":"10","l":15,"s":30,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.28},{"d":"15","l":15,"s":5,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.22},{"d":"20","l":15,"s":20,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.22},{"d":"15","l":15,"s":10,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.22},{"d":"15","l":15,"s":20,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.28},{"d":"15","l":15,"s":30,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.23},{"d":"10","l":15,"s":20,"n":100,"tr":0.5902,"cv":0.4141,"sd":0.0577,"rk":165,"ft":0.23},{"d":"5","l":15,"s":30,"n":300,"tr":0.5864,"cv":0.4119,"sd":0.0557,"rk":177,"ft":0.69},{"d":"5","l":15,"s":20,"n":300,"tr":0.5864,"cv":0.4119,"sd":0.0557,"rk":177,"ft":0.69},{"d":"5","l":15,"s":10,"n":300,"tr":0.5864,"cv":0.4119,"sd":0.0557,"rk":177,"ft":0.74},{"d":"5","l":15,"s":5,"n":300,"tr":0.5864,"cv":0.4119,"sd":0.0557,"rk":177,"ft":0.66},{"d":"20","l":15,"s":10,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.7},{"d":"20","l":15,"s":20,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.61},{"d":"10","l":15,"s":30,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.7},{"d":"15","l":15,"s":30,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.66},{"d":"15","l":15,"s":20,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.68},{"d":"15","l":15,"s":10,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.67},{"d":"15","l":15,"s":5,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.77},{"d":"10","l":15,"s":20,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.66},{"d":"10","l":15,"s":10,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.7},{"d":"10","l":15,"s":5,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.65},{"d":"20","l":15,"s":5,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.7},{"d":"20","l":15,"s":30,"n":300,"tr":0.5864,"cv":0.4118,"sd":0.0557,"rk":181,"ft":0.5}],"opt":[{"t":0,"v":0.5596,"b":0.5596,"n":156,"d":25,"s":13,"l":6,"mf":"sqrt","imp":0.008662,"ms":0.8404},{"t":1,"v":0.557,"b":0.5596,"n":206,"d":8,"s":15,"l":7,"mf":"sqrt","imp":0.003042,"ms":0.8099},{"t":2,"v":0.5755,"b":0.5755,"n":165,"d":13,"s":11,"l":2,"mf":"None","imp":0.007852,"ms":0.6799},{"t":3,"v":0.5692,"b":0.5755,"n":177,"d":18,"s":5,"l":6,"mf":"None","imp":0.009656,"ms":0.9234},{"t":4,"v":0.5636,"b":0.5755,"n":145,"d":9,"s":12,"l":5,"mf":"log2","imp":0.009093,"ms":0.7035},{"t":5,"v":0.5672,"b":0.5755,"n":200,"d":13,"s":10,"l":5,"mf":"log2","imp":0.009395,"ms":0.9579},{"t":6,"v":0.5692,"b":0.5755,"n":190,"d":24,"s":5,"l":3,"mf":"None","imp":0.002713,"ms":0.9315},{"t":7,"v":0.5749,"b":0.5755,"n":153,"d":13,"s":10,"l":2,"mf":"None","imp":0.007722,"ms":0.6795},{"t":8,"v":0.5543,"b":0.5755,"n":100,"d":22,"s":12,"l":7,"mf":"sqrt","imp":0.001159,"ms":0.9452},{"t":9,"v":0.5674,"b":0.5755,"n":194,"d":13,"s":5,"l":4,"mf":"log2","imp":0.008872,"ms":0.7889},{"t":10,"v":0.5779,"b":0.5779,"n":242,"d":18,"s":8,"l":2,"mf":"None","imp":0.00583,"ms":0.6062},{"t":11,"v":0.5771,"b":0.5779,"n":245,"d":18,"s":8,"l":2,"mf":"None","imp":0.006496,"ms":0.6114},{"t":12,"v":0.5781,"b":0.5781,"n":250,"d":19,"s":8,"l":3,"mf":"None","imp":0.00552,"ms":0.618},{"t":13,"v":0.5796,"b":0.5796,"n":250,"d":21,"s":8,"l":3,"mf":"None","imp":0.00517,"ms":0.6073},{"t":14,"v":0.5733,"b":0.5796,"n":227,"d":21,"s":8,"l":4,"mf":"None","imp":0.004849,"ms":0.7293},{"t":15,"v":0.5794,"b":0.5796,"n":222,"d":21,"s":7,"l":3,"mf":"None","imp":0.004134,"ms":0.633},{"t":16,"v":0.5736,"b":0.5796,"n":221,"d":22,"s":7,"l":4,"mf":"None","imp":0.003854,"ms":0.7496},{"t":17,"v":0.5762,"b":0.5796,"n":223,"d":20,"s":7,"l":3,"mf":"None","imp":4.7e-05,"ms":0.6575},{"t":18,"v":0.5518,"b":0.5796,"n":127,"d":16,"s":6,"l":8,"mf":"sqrt","imp":0.004032,"ms":0.8666},{"t":19,"v":0.5674,"b":0.5796,"n":233,"d":23,"s":9,"l":3,"mf":"log2","imp":0.001704,"ms":0.648},{"t":20,"v":0.573,"b":0.5796,"n":213,"d":25,"s":6,"l":4,"mf":"None","imp":0.007062,"ms":0.7409},{"t":21,"v":0.578,"b":0.5796,"n":249,"d":20,"s":9,"l":3,"mf":"None","imp":0.00553,"ms":0.6324},{"t":22,"v":0.5792,"b":0.5796,"n":235,"d":20,"s":7,"l":3,"mf":"None","imp":0.004654,"ms":0.6143},{"t":23,"v":0.576,"b":0.5796,"n":236,"d":21,"s":7,"l":4,"mf":"None","imp":0.004548,"ms":0.6624},{"t":24,"v":0.5751,"b":0.5796,"n":216,"d":15,"s":6,"l":3,"mf":"None","imp":0.003148,"ms":0.7053},{"t":25,"v":0.5601,"b":0.5796,"n":235,"d":23,"s":7,"l":2,"mf":"None","imp":0.004004,"ms":0.9958},{"t":26,"v":0.575,"b":0.5796,"n":187,"d":16,"s":9,"l":5,"mf":"None","imp":0.006063,"ms":0.639},{"t":27,"v":0.5749,"b":0.5796,"n":208,"d":20,"s":6,"l":4,"mf":"None","imp":0.00214,"ms":0.6974},{"t":28,"v":0.5695,"b":0.5796,"n":228,"d":22,"s":9,"l":3,"mf":"log2","imp":0.004896,"ms":0.6046},{"t":29,"v":0.5578,"b":0.5796,"n":237,"d":25,"s":15,"l":5,"mf":"sqrt","imp":0.006792,"ms":0.7761},{"t":30,"v":0.5609,"b":0.5796,"n":250,"d":19,"s":11,"l":6,"mf":"sqrt","imp":0.004322,"ms":0.8631},{"t":31,"v":0.5772,"b":0.5796,"n":242,"d":19,"s":8,"l":3,"mf":"None","imp":0.005323,"ms":0.6226},{"t":32,"v":0.5791,"b":0.5796,"n":221,"d":19,"s":8,"l":3,"mf":"None","imp":0.003544,"ms":0.6005},{"t":33,"v":0.5798,"b":0.5798,"n":202,"d":17,"s":7,"l":2,"mf":"None","imp":0.003213,"ms":0.671},{"t":34,"v":0.5797,"b":0.5798,"n":178,"d":15,"s":7,"l":2,"mf":"None","imp":0.003214,"ms":0.6714},{"t":35,"v":0.5796,"b":0.5798,"n":178,"d":11,"s":6,"l":2,"mf":"None","imp":0.002591,"ms":0.6715},{"t":36,"v":0.5756,"b":0.5798,"n":173,"d":10,"s":5,"l":2,"mf":"None","imp":0.002367,"ms":0.6779},{"t":37,"v":0.5708,"b":0.5798,"n":179,"d":11,"s":6,"l":2,"mf":"sqrt","imp":0.000972,"ms":0.823},{"t":38,"v":0.5722,"b":0.5798,"n":164,"d":8,"s":5,"l":2,"mf":"log2","imp":0.003068,"ms":0.7174},{"t":39,"v":0.5728,"b":0.5798,"n":133,"d":14,"s":14,"l":2,"mf":"None","imp":0.003387,"ms":0.675},{"t":40,"v":0.5721,"b":0.5798,"n":201,"d":11,"s":10,"l":2,"mf":"None","imp":0.002463,"ms":0.7562},{"t":41,"v":0.5767,"b":0.5798,"n":179,"d":17,"s":7,"l":2,"mf":"None","imp":0.001923,"ms":0.6525},{"t":42,"v":0.5801,"b":0.5801,"n":196,"d":12,"s":6,"l":2,"mf":"None","imp":0.003096,"ms":0.6411},{"t":43,"v":0.5748,"b":0.5801,"n":166,"d":12,"s":6,"l":2,"mf":"None","imp":0.002812,"ms":0.6923},{"t":44,"v":0.5789,"b":0.5801,"n":187,"d":14,"s":5,"l":2,"mf":"None","imp":0.001391,"ms":0.6678},{"t":45,"v":0.5719,"b":0.5801,"n":152,"d":12,"s":6,"l":2,"mf":"None","imp":0.00363,"ms":0.7211},{"t":46,"v":0.5725,"b":0.5801,"n":201,"d":10,"s":5,"l":2,"mf":"None","imp":0.002748,"ms":0.6888},{"t":47,"v":0.5807,"b":0.5807,"n":191,"d":14,"s":8,"l":2,"mf":"None","imp":0.000686,"ms":0.6406},{"t":48,"v":0.5444,"b":0.5807,"n":195,"d":14,"s":7,"l":8,"mf":"log2","imp":0.000664,"ms":0.6422},{"t":49,"v":0.5746,"b":0.5807,"n":170,"d":15,"s":6,"l":2,"mf":"None","imp":0.000181,"ms":0.7048},{"t":50,"v":0.5706,"b":0.5807,"n":192,"d":17,"s":10,"l":2,"mf":"sqrt","imp":0.001588,"ms":0.7624},{"t":51,"v":0.5678,"b":0.5807,"n":183,"d":12,"s":8,"l":7,"mf":"None","imp":0.000595,"ms":0.6278},{"t":52,"v":0.5763,"b":0.5807,"n":196,"d":15,"s":8,"l":3,"mf":"None","imp":0.008218,"ms":0.6563},{"t":53,"v":0.5799,"b":0.5807,"n":159,"d":9,"s":7,"l":2,"mf":"None","imp":0.002135,"ms":0.6427},{"t":54,"v":0.5789,"b":0.5807,"n":160,"d":9,"s":7,"l":2,"mf":"None","imp":0.002054,"ms":0.6719},{"t":55,"v":0.581,"b":0.581,"n":147,"d":11,"s":6,"l":2,"mf":"None","imp":0.001089,"ms":0.6444},{"t":56,"v":0.5798,"b":0.581,"n":143,"d":13,"s":7,"l":3,"mf":"None","imp":0.001141,"ms":0.6428},{"t":57,"v":0.5798,"b":0.581,"n":143,"d":13,"s":7,"l":3,"mf":"None","imp":0.001136,"ms":0.6427},{"t":58,"v":0.5759,"b":0.581,"n":114,"d":9,"s":5,"l":3,"mf":"None","imp":0.000702,"ms":0.6217},{"t":59,"v":0.5732,"b":0.581,"n":138,"d":10,"s":8,"l":2,"mf":"log2","imp":0.000381,"ms":0.655},{"t":60,"v":0.5777,"b":0.581,"n":147,"d":9,"s":6,"l":4,"mf":"None","imp":0.00158,"ms":0.6329},{"t":61,"v":0.58,"b":0.581,"n":141,"d":13,"s":7,"l":3,"mf":"None","imp":0.001106,"ms":0.6417},{"t":62,"v":0.5664,"b":0.581,"n":126,"d":12,"s":7,"l":3,"mf":"None","imp":0.000944,"ms":0.9043},{"t":63,"v":0.5747,"b":0.581,"n":153,"d":13,"s":6,"l":2,"mf":"None","imp":0.001359,"ms":0.6866},{"t":64,"v":0.5698,"b":0.581,"n":134,"d":11,"s":7,"l":6,"mf":"None","imp":0.001748,"ms":0.6166},{"t":65,"v":0.5808,"b":0.581,"n":157,"d":8,"s":9,"l":3,"mf":"None","imp":4.3e-05,"ms":0.6447},{"t":66,"v":0.5756,"b":0.581,"n":158,"d":10,"s":9,"l":4,"mf":"None","imp":0.000504,"ms":0.6593},{"t":67,"v":0.5788,"b":0.581,"n":207,"d":8,"s":9,"l":3,"mf":"None","imp":3e-05,"ms":0.6309},{"t":68,"v":0.5672,"b":0.581,"n":150,"d":8,"s":8,"l":2,"mf":"sqrt","imp":0.002231,"ms":0.61},{"t":69,"v":0.5794,"b":0.581,"n":120,"d":9,"s":11,"l":2,"mf":"None","imp":0.000419,"ms":0.6466},{"t":70,"v":0.5775,"b":0.581,"n":162,"d":16,"s":9,"l":3,"mf":"None","imp":0.000841,"ms":0.6223},{"t":71,"v":0.5792,"b":0.581,"n":141,"d":13,"s":8,"l":3,"mf":"None","imp":0.001174,"ms":0.6396},{"t":72,"v":0.5771,"b":0.581,"n":156,"d":14,"s":7,"l":3,"mf":"None","imp":0.00135,"ms":0.6626},{"t":73,"v":0.5781,"b":0.581,"n":213,"d":12,"s":7,"l":2,"mf":"None","imp":0.001802,"ms":0.6004},{"t":74,"v":0.5795,"b":0.581,"n":145,"d":11,"s":8,"l":4,"mf":"None","imp":0.000234,"ms":0.649},{"t":75,"v":0.5791,"b":0.581,"n":168,"d":13,"s":6,"l":3,"mf":"None","imp":0.001045,"ms":0.632},{"t":76,"v":0.5681,"b":0.581,"n":135,"d":18,"s":6,"l":2,"mf":"None","imp":0.009681,"ms":0.7999},{"t":77,"v":0.5707,"b":0.581,"n":148,"d":10,"s":7,"l":3,"mf":"log2","imp":0.002028,"ms":0.6795},{"t":78,"v":0.5756,"b":0.581,"n":155,"d":8,"s":8,"l":2,"mf":"None","imp":0.002886,"ms":0.6196},{"t":79,"v":0.5761,"b":0.581,"n":129,"d":17,"s":9,"l":4,"mf":"None","imp":0.001484,"ms":0.6961},{"t":80,"v":0.5799,"b":0.581,"n":188,"d":14,"s":7,"l":2,"mf":"None","imp":0.000824,"ms":0.6665},{"t":81,"v":0.5742,"b":0.581,"n":188,"d":14,"s":7,"l":2,"mf":"None","imp":0.000752,"ms":0.7129},{"t":82,"v":0.5822,"b":0.5822,"n":183,"d":16,"s":6,"l":2,"mf":"None","imp":2.3e-05,"ms":0.6473},{"t":83,"v":0.5795,"b":0.5822,"n":173,"d":16,"s":6,"l":2,"mf":"None","imp":0.000203,"ms":0.6669},{"t":84,"v":0.5723,"b":0.5822,"n":204,"d":15,"s":5,"l":2,"mf":"None","imp":4.3e-05,"ms":0.7329},{"t":85,"v":0.5665,"b":0.5822,"n":184,"d":14,"s":12,"l":2,"mf":"sqrt","imp":0.000492,"ms":0.6866},{"t":86,"v":0.5779,"b":0.5822,"n":197,"d":12,"s":6,"l":2,"mf":"None","imp":0.000797,"ms":0.6516},{"t":87,"v":0.5766,"b":0.5822,"n":182,"d":15,"s":6,"l":2,"mf":"None","imp":0.002546,"ms":0.6634},{"t":88,"v":0.5773,"b":0.5822,"n":212,"d":17,"s":7,"l":2,"mf":"None","imp":0.002285,"ms":0.6118},{"t":89,"v":0.5761,"b":0.5822,"n":192,"d":18,"s":8,"l":2,"mf":"None","imp":0.00039,"ms":0.6824},{"t":90,"v":0.5751,"b":0.5822,"n":198,"d":16,"s":5,"l":2,"mf":"log2","imp":0.001269,"ms":0.6385},{"t":91,"v":0.5809,"b":0.5822,"n":174,"d":13,"s":7,"l":3,"mf":"None","imp":0.001091,"ms":0.6454},{"t":92,"v":0.5745,"b":0.5822,"n":173,"d":14,"s":7,"l":5,"mf":"None","imp":0.000909,"ms":0.6273},{"t":93,"v":0.5786,"b":0.5822,"n":191,"d":13,"s":6,"l":3,"mf":"None","imp":0.001855,"ms":0.6537},{"t":94,"v":0.5789,"b":0.5822,"n":204,"d":11,"s":8,"l":2,"mf":"None","imp":0.000696,"ms":0.6368},{"t":95,"v":0.5804,"b":0.5822,"n":187,"d":12,"s":7,"l":2,"mf":"None","imp":0.001582,"ms":0.6716},{"t":96,"v":0.5821,"b":0.5822,"n":185,"d":12,"s":6,"l":3,"mf":"None","imp":0.001614,"ms":0.6462},{"t":97,"v":0.5766,"b":0.5822,"n":185,"d":12,"s":6,"l":3,"mf":"None","imp":0.001022,"ms":0.6583},{"t":98,"v":0.5776,"b":0.5822,"n":180,"d":12,"s":5,"l":4,"mf":"None","imp":0.001554,"ms":0.6273},{"t":99,"v":0.5777,"b":0.5822,"n":188,"d":13,"s":6,"l":3,"mf":"None","imp":0.000281,"ms":0.6744}]};
+
+// ============================================================================
+// ChemE 3590 Unit14 Hyperparameter Tuning Interactive Lab Engine
+// ============================================================================
+
+let currentStage = 0;
+let showAllMode = false;
+
+function switchStage(idx) {
+    currentStage = idx;
+    if (showAllMode) toggleAllStages();
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        const btn = document.getElementById('tabBtn' + i);
+        if (sec) sec.classList.toggle('hidden', i !== idx);
+        if (btn) {
+            if (i === idx) {
+                btn.classList.add('step-tab-active');
+                btn.classList.remove('bg-slate-50', 'hover:bg-slate-100', 'text-slate-700');
+            } else {
+                btn.classList.remove('step-tab-active');
+                btn.classList.add('bg-slate-50', 'hover:bg-slate-100', 'text-slate-700');
+            }
+        }
+    }
+    redrawStage(idx);
+    window.scrollTo(0, 0);
+}
+
+function toggleAllStages() {
+    showAllMode = !showAllMode;
+    const btn = document.getElementById('showAllBtn');
+    btn.textContent = showAllMode ? '📑 切換單步模式' : '📖 展開全部單元';
+    for (let i = 0; i < 6; i++) {
+        const sec = document.getElementById('stage' + i);
+        if (sec) sec.classList.toggle('hidden', !showAllMode && i !== currentStage);
+    }
+    if (showAllMode) {
+        for (let i = 0; i < 6; i++) redrawStage(i);
+    } else {
+        redrawStage(currentStage);
+    }
+}
+
+function redrawStage(idx) {
+    if (idx === 0) updateStage0();
+    else if (idx === 1) updateStage1();
+    else if (idx === 2) updateStage2();
+    else if (idx === 3) updateStage3();
+    else if (idx === 4) { updateStage4Replay(); updateTowerSim(); }
+}
+
+// Seeded PRNG (Mulberry32)
+function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+function randNormal(rng) {
+    let u = 0, v = 0;
+    while (u === 0) u = rng();
+    while (v === 0) v = rng();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+}
+
+function drawBadge(ctx, text, x, y, bg, fg, border) {
+    ctx.save();
+    ctx.font = 'bold 11.5px "JetBrains Mono", "Noto Sans TC", sans-serif';
+    const w = ctx.measureText(text).width + 14;
+    const h = 21;
+    const bx = Math.max(6, Math.min(ctx.canvas.width - w - 6, x - w / 2));
+    const by = Math.max(6, Math.min(ctx.canvas.height - h - 6, y - h / 2));
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = border || bg;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 5);
+    else ctx.rect(bx, by, w, h);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + w / 2, by + h / 2 + 0.5);
+    ctx.restore();
+}
+
+// ============================================================================
+// STEP 0: Regularization min_samples_leaf & Overfit Spectrum
+// ============================================================================
+let s0Train = [], s0Val = [], s0ClickOutlier = false, s0SampleN = 28;
+
+function s0TrueCurve(x) {
+    // Catalyst temperature (150..300 C) -> Yield (%)
+    const t = (x - 225) / 75;
+    return 84 - 22 * t * t + 5 * Math.sin(3.2 * t) + 3.5 * t;
+}
+
+function generateS0Data(nTrain, noiseStd) {
+    const rng = mulberry32(42 + nTrain * 7 + Math.round(noiseStd * 10));
+    s0Train = [];
+    s0Val = [];
+    for (let i = 0; i < nTrain; i++) {
+        const x = 152 + (i + 0.25 + 0.5 * rng()) * (146 / nTrain);
+        let y = s0TrueCurve(x) + randNormal(rng) * noiseStd;
+        if (i === Math.floor(nTrain * 0.30) || i === Math.floor(nTrain * 0.72)) {
+            y += (i % 2 === 0 ? 8.5 : -9.0);
+        }
+        s0Train.push({ x, y: Math.max(35, Math.min(98, y)) });
+    }
+    for (let i = 0; i < 24; i++) {
+        const x = 154 + (i + 0.5) * (142 / 24);
+        const y = Math.max(35, Math.min(98, s0TrueCurve(x) + randNormal(rng) * noiseStd));
+        s0Val.push({ x, y });
+    }
+}
+
+// Bagged 1D Decision Tree Ensemble (true piecewise constant RF behavior)
+function fitTree1D(pts, minLeaf, depth, maxDepth) {
+    const n = pts.length;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += pts[i].y;
+    const mean = sum / n;
+    if (depth >= maxDepth || n < 2 * minLeaf) return { leaf: true, val: mean };
+
+    let bestScore = Infinity, bestIdx = -1;
+    let leftSum = 0, leftSq = 0;
+    let totalSq = 0;
+    for (let i = 0; i < n; i++) totalSq += pts[i].y * pts[i].y;
+
+    for (let i = 0; i < n - 1; i++) {
+        const y = pts[i].y;
+        leftSum += y;
+        leftSq += y * y;
+        const nL = i + 1;
+        const nR = n - nL;
+        if (nL < minLeaf || nR < minLeaf) continue;
+        if (pts[i].x === pts[i + 1].x) continue;
+        const rightSum = sum - leftSum;
+        const sse = (leftSq - leftSum * leftSum / nL) + ((totalSq - leftSq) - rightSum * rightSum / nR);
+        if (sse < bestScore) { bestScore = sse; bestIdx = i; }
+    }
+    if (bestIdx === -1) return { leaf: true, val: mean };
+    const thr = 0.5 * (pts[bestIdx].x + pts[bestIdx + 1].x);
+    return {
+        leaf: false,
+        thr,
+        left: fitTree1D(pts.slice(0, bestIdx + 1), minLeaf, depth + 1, maxDepth),
+        right: fitTree1D(pts.slice(bestIdx + 1), minLeaf, depth + 1, maxDepth)
+    };
+}
+
+function predTree1D(node, x) {
+    while (!node.leaf) node = x <= node.thr ? node.left : node.right;
+    return node.val;
+}
+
+function fitBaggedRF1D(trainPts, minLeaf) {
+    const trees = [];
+    const rng = mulberry32(4201);
+    const B = 28;
+    const n = trainPts.length;
+    for (let b = 0; b < B; b++) {
+        const boot = [];
+        for (let i = 0; i < n; i++) boot.push(trainPts[Math.floor(rng() * n)]);
+        boot.sort((a, b) => a.x - b.x);
+        trees.push(fitTree1D(boot, minLeaf, 0, 12));
+    }
+    return (x) => {
+        let s = 0;
+        for (let b = 0; b < trees.length; b++) s += predTree1D(trees[b], x);
+        return s / trees.length;
+    };
+}
+
+function calcMetrics(pts, predFn) {
+    const n = pts.length;
+    let yMean = 0;
+    for (let i = 0; i < n; i++) yMean += pts[i].y;
+    yMean /= n;
+    let ssRes = 0, ssTot = 0, mae = 0;
+    for (let i = 0; i < n; i++) {
+        const yh = predFn(pts[i].x);
+        const e = pts[i].y - yh;
+        ssRes += e * e;
+        ssTot += (pts[i].y - yMean) ** 2;
+        mae += Math.abs(e);
+    }
+    return {
+        r2: ssTot > 1e-9 ? 1 - ssRes / ssTot : 0,
+        mae: mae / n,
+        rmse: Math.sqrt(ssRes / n)
+    };
+}
+
+function toggleS0Mode() {
+    s0ClickOutlier = !s0ClickOutlier;
+    const btn = document.getElementById('s0ModeBtn');
+    if (s0ClickOutlier) {
+        btn.textContent = '💥 點擊模式：新增異常突波點';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100';
+    } else {
+        btn.textContent = '🖱️ 點擊模式：新增正常點';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-50 text-sky-800 border border-sky-300 hover:bg-sky-100';
+    }
+}
+
+function setS0Preset(mode) {
+    if (mode === 'small') {
+        s0SampleN = 28;
+        document.getElementById('s0Noise').value = 6.0;
+        document.getElementById('s0Leaf').value = 1;
+    } else {
+        s0SampleN = 72;
+        document.getElementById('s0Noise').value = 3.0;
+        document.getElementById('s0Leaf').value = 2;
+    }
+    regenerateS0();
+}
+
+function regenerateS0() {
+    const noise = parseFloat(document.getElementById('s0Noise').value);
+    document.getElementById('s0NoiseVal').textContent = noise.toFixed(1) + ' %';
+    generateS0Data(s0SampleN, noise);
+    updateStage0();
+}
+
+function resetStage0() {
+    s0SampleN = 34;
+    document.getElementById('s0Noise').value = 3.5;
+    document.getElementById('s0Leaf').value = 4;
+    regenerateS0();
+}
+
+function updateStage0() {
+    const minLeaf = parseInt(document.getElementById('s0Leaf').value, 10);
+    const showTrue = document.getElementById('s0ShowTrue').checked;
+    const showVal = document.getElementById('s0ShowVal').checked;
+    const tag = minLeaf <= 2 ? '低正則化/易過擬合' : (minLeaf <= 7 ? '平衡甜區' : '強正則化/易欠擬合');
+    document.getElementById('s0LeafVal').textContent = `leaf = ${minLeaf} (${tag})`;
+
+    const rfPred = fitBaggedRF1D(s0Train, minLeaf);
+    const mTr = calcMetrics(s0Train, rfPred);
+    const mVa = calcMetrics(s0Val, rfPred);
+    const gap = mTr.r2 - mVa.r2;
+
+    document.getElementById('s0TrainR2').textContent = mTr.r2.toFixed(3);
+    document.getElementById('s0ValR2').textContent = mVa.r2.toFixed(3);
+    document.getElementById('s0Err').textContent = `${mVa.mae.toFixed(1)} / ${mVa.rmse.toFixed(1)}%`;
+    document.getElementById('s0Gap').textContent = gap.toFixed(3);
+
+    const badge = document.getElementById('s0DiagBadge');
+    const insight = document.getElementById('s0Insight');
+    if (gap > 0.25 || (gap > 0.18 && minLeaf <= 2)) {
+        badge.textContent = '嚴重過擬合 ⚠️';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
+        insight.innerHTML = `<strong>過擬合診斷：</strong>訓練集高達 ${mTr.r2.toFixed(3)} 但驗證僅 ${mVa.r2.toFixed(3)}（Gap = ${gap.toFixed(3)}）。葉節點樣本過少使樹直接記住感測雜訊與異常點，請向右拉高 <code>min_samples_leaf</code>！`;
+    } else if (mTr.r2 < 0.55 && minLeaf >= 9) {
+        badge.textContent = '過度正則欠擬合 📉';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+        insight.innerHTML = `<strong>欠擬合診斷：</strong>葉節點要求過嚴（leaf = ${minLeaf}），樹幾乎無法分裂，將催化劑溫度峰值整個抹平，如同實作二熱力圖中 <code>leaf=15</code> 的紅色崩跌區！`;
+    } else {
+        badge.textContent = '泛化平衡佳 ✅';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        insight.innerHTML = `<strong>平衡狀態：</strong>目前 Train ${mTr.r2.toFixed(3)} vs Val ${mVa.r2.toFixed(3)}（Gap = ${gap.toFixed(3)}），有效平滑雜訊並保留核心反應溫度峰！`;
+    }
+
+    // Draw Canvas S0
+    const cvs = document.getElementById('canvasS0');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    const pad = { l: 58, r: 24, t: 28, b: 44 };
+    const x2px = x => pad.l + (x - 150) / 150 * (W - pad.l - pad.r);
+    const y2px = y => H - pad.b - (y - 35) / 65 * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    // Grid
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let x = 150; x <= 300; x += 25) {
+        const px = x2px(x);
+        ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, H - pad.b); ctx.stroke();
+        ctx.fillStyle = '#475569'; ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(x + '°C', px, H - pad.b + 16);
+    }
+    for (let y = 40; y <= 100; y += 10) {
+        const py = y2px(y);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+        ctx.fillStyle = '#475569'; ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(y + '%', pad.l - 8, py + 4);
+    }
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Reaction Temperature (°C) — 點擊畫布直接加入實驗數據點', (pad.l + W - pad.r) / 2, H - 8);
+    ctx.save(); ctx.translate(16, (pad.t + H - pad.b) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Catalyst Yield (%)', 0, 0); ctx.restore();
+
+    // True curve
+    if (showTrue) {
+        ctx.save();
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let i = 0; i <= 150; i++) {
+            const x = 150 + i;
+            const px = x2px(x), py = y2px(s0TrueCurve(x));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.restore();
+    }
+
+    // RF prediction curve
+    ctx.save();
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i <= 300; i++) {
+        const x = 150 + i * 0.5;
+        const px = x2px(x), py = y2px(rfPred(x));
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke(); ctx.restore();
+
+    // Validation residuals & points
+    if (showVal) {
+        ctx.strokeStyle = 'rgba(225, 29, 72, 0.35)'; ctx.lineWidth = 1.4;
+        for (const p of s0Val) {
+            ctx.beginPath(); ctx.moveTo(x2px(p.x), y2px(p.y)); ctx.lineTo(x2px(p.x), y2px(rfPred(p.x))); ctx.stroke();
+        }
+        for (const p of s0Val) {
+            ctx.fillStyle = '#10b981'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(x2px(p.x), y2px(p.y), 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+    }
+
+    // Train points
+    for (const p of s0Train) {
+        ctx.fillStyle = '#0284c7'; ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(x2px(p.x), y2px(p.y), 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Legend pills
+    drawBadge(ctx, `Blue: Train (N=${s0Train.length})`, 145, 16, '#e0f2fe', '#0369a1', '#7dd3fc');
+    drawBadge(ctx, `Green: Val (N=${s0Val.length})`, 298, 16, '#d1fae5', '#047857', '#6ee7b7');
+    drawBadge(ctx, `Navy: Bagged RF (leaf=${minLeaf})`, 480, 16, '#e2e8f0', '#0f3460', '#94a3b8');
+}
+
+// ============================================================================
+// STEP 1: Grid vs Random Search (Bergstra-Bengio) & Log Scale
+// ============================================================================
+let s1Seed = 101;
+let s1Mode = 'low_eff';
+
+function setS1Mode(mode) {
+    s1Mode = mode;
+    document.getElementById('s1ModeLow').className = mode === 'low_eff'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white'
+        : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    document.getElementById('s1ModeCpl').className = mode === 'coupled'
+        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white'
+        : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    document.getElementById('s1Weight').value = mode === 'low_eff' ? 92 : 56;
+    updateStage1();
+}
+
+function resampleS1() {
+    s1Seed += 17;
+    updateStage1();
+}
+
+function s1Obj(x1, x2, w1) {
+    // Peak at x1 = 0.505, x2 = 0.58 (falls cleanly between 4x4 grid lines 0.375 and 0.625!)
+    const f1 = Math.exp(-((x1 - 0.505) ** 2) / 0.0045) * 0.90 + 0.10 * Math.exp(-((x1 - 0.20) ** 2) / 0.04);
+    const f2 = Math.exp(-((x2 - 0.58) ** 2) / 0.055);
+    const raw = w1 * f1 + (1 - w1) * f2 + (s1Mode === 'coupled' ? 0.18 * Math.exp(-(((x1 - 0.505) + (x2 - 0.58)) ** 2) / 0.020) : 0);
+    const peak = w1 * (0.90 + 0.10 * Math.exp(-((0.505 - 0.20) ** 2) / 0.04)) + (1 - w1) * 1.0 + (s1Mode === 'coupled' ? 0.18 : 0);
+    return Math.min(1.0, raw / peak);
+}
+
+function updateStage1() {
+    const m = parseInt(document.getElementById('s1GridM').value, 10);
+    const wPct = parseInt(document.getElementById('s1Weight').value, 10);
+    const w1 = wPct / 100;
+    const N = m * m;
+    document.getElementById('s1BudgetVal').textContent = `${m} × ${m} = ${N} 次`;
+    document.getElementById('s1WeightVal').textContent = `${wPct} %`;
+
+    // Generate Grid points
+    const gridPts = [];
+    for (let i = 0; i < m; i++) {
+        const x1 = (i + 0.5) / m;
+        for (let j = 0; j < m; j++) {
+            const x2 = (j + 0.5) / m;
+            gridPts.push({ x1, x2, v: s1Obj(x1, x2, w1) });
+        }
+    }
+    // Generate Random points
+    const rng = mulberry32(s1Seed + N * 13);
+    const randPts = [];
+    for (let k = 0; k < N; k++) {
+        const x1 = 0.04 + rng() * 0.92;
+        const x2 = 0.04 + rng() * 0.92;
+        randPts.push({ x1, x2, v: s1Obj(x1, x2, w1) });
+    }
+
+    const bestG = gridPts.reduce((a, b) => (b.v > a.v ? b : a));
+    const bestR = randPts.reduce((a, b) => (b.v > a.v ? b : a));
+
+    document.getElementById('s1GridBest').textContent = bestG.v.toFixed(3);
+    document.getElementById('s1RandBest').textContent = bestR.v.toFixed(3);
+    document.getElementById('s1GridUniq').textContent = `θ₁ 僅測 ${m} 個不同值`;
+    document.getElementById('s1RandUniq').textContent = `θ₁ 測得 ${N} 個不同值！`;
+
+    const verdict = document.getElementById('s1Verdict');
+    if (bestR.v >= bestG.v) {
+        verdict.className = 'text-xs p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-medium leading-relaxed';
+        verdict.innerHTML = `🏆 <strong>Random Search 勝出 (+${((bestR.v - bestG.v) * 100).toFixed(1)}%)！</strong>在相同 ${N} 次預算下，對主導超參數 θ₁ 的覆蓋解析度高達 Grid 的 <strong>${m} 倍</strong>，成功命中網格點間隙中的高峰！`;
+    } else {
+        verdict.className = 'text-xs p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-medium leading-relaxed';
+        verdict.innerHTML = `📌 本次抽樣 Grid 剛好踩中峰值附近（${bestG.v.toFixed(3)} vs ${bestR.v.toFixed(3)}），但點擊「重新隨機抽樣」多次試驗可見 Random Search 在高有效維度比下平均更勝一籌！`;
+    }
+
+    // Draw side-by-side 2D terrain + top 1D marginal projection
+    const cvs = document.getElementById('canvasS1');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const panels = [
+        { title: `Grid Search (${m}×${m} = ${N} Trials)`, x0: 44, w: 356, pts: gridPts, best: bestG, color: '#e11d48' },
+        { title: `Random Search (${N} Trials)`, x0: 454, w: 356, pts: randPts, best: bestR, color: '#059669' }
+    ];
+    const topY = 34, topH = 82, mapY = 132, mapH = 266;
+
+    panels.forEach(p => {
+        // Title
+        ctx.fillStyle = '#0f3460'; ctx.font = 'bold 14px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(p.title, p.x0 + p.w / 2, 20);
+
+        // Top 1D marginal curve box
+        ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+        ctx.fillRect(p.x0, topY, p.w, topH);
+        ctx.strokeRect(p.x0, topY, p.w, topH);
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i <= 100; i++) {
+            const x1 = i / 100;
+            const val = s1Obj(x1, 0.58, w1);
+            const px = p.x0 + x1 * p.w;
+            const py = topY + topH - 6 - val * (topH - 14);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // 2D heatmap grid (36x28 blocks)
+        const nx = 36, ny = 28;
+        const bw = p.w / nx, bh = mapH / ny;
+        for (let ix = 0; ix < nx; ix++) {
+            for (let iy = 0; iy < ny; iy++) {
+                const v = s1Obj((ix + 0.5) / nx, 1 - (iy + 0.5) / ny, w1);
+                const r = Math.round(240 - v * 210);
+                const g = Math.round(246 - v * 120 + v * v * 45);
+                const b = Math.round(252 - v * 90);
+                ctx.fillStyle = `rgb(${r},${g},${b})`;
+                ctx.fillRect(p.x0 + ix * bw, mapY + iy * bh, bw + 0.5, bh + 0.5);
+            }
+        }
+        ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 1.6;
+        ctx.strokeRect(p.x0, mapY, p.w, mapH);
+
+        // True peak star
+        const tx = p.x0 + 0.505 * p.w, ty = mapY + (1 - 0.58) * mapH;
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(tx, ty, 8, 0, Math.PI * 2); ctx.stroke();
+
+        // Projection lines & points
+        p.pts.forEach(pt => {
+            const px = p.x0 + pt.x1 * p.w;
+            const py = mapY + (1 - pt.x2) * mapH;
+            const pyTop = topY + topH - 6 - s1Obj(pt.x1, 0.58, w1) * (topH - 14);
+            ctx.strokeStyle = p.color + '40'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(px, pyTop); ctx.lineTo(px, mapY); ctx.stroke();
+
+            ctx.fillStyle = p.color; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            ctx.beginPath(); ctx.arc(px, pyTop, 3.6, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Best highlight ring
+        const bx = p.x0 + p.best.x1 * p.w, by = mapY + (1 - p.best.x2) * mapH;
+        ctx.fillStyle = '#f59e0b'; ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        drawBadge(ctx, `Best = ${p.best.v.toFixed(3)}`, p.x0 + p.w - 64, mapY + 18, '#ffffff', '#0f3460', p.color);
+
+        // Axis labels
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('關鍵超參數 θ₁（重要維度）', p.x0 + p.w / 2, mapY + mapH + 22);
+    });
+
+    ctx.save(); ctx.translate(16, mapY + mapH / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = '#475569'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('次要超參數 θ₂', 0, 0); ctx.restore();
+
+    // Draw Log vs Linear Scale mini-canvas
+    const sc = document.getElementById('canvasS1Scale');
+    const sctx = sc.getContext('2d');
+    const sw = sc.width, sh = sc.height;
+    sctx.clearRect(0, 0, sw, sh);
+    const sx = val => 26 + ((Math.log10(val) - (-3)) / 5) * (sw - 52);
+
+    // Axis ticks in log space
+    sctx.fillStyle = '#475569'; sctx.font = '10px "JetBrains Mono", monospace'; sctx.textAlign = 'center';
+    [0.001, 0.01, 0.1, 1, 10, 100].forEach(v => {
+        const px = sx(v);
+        sctx.strokeStyle = '#e2e8f0'; sctx.beginPath(); sctx.moveTo(px, 14); sctx.lineTo(px, 92); sctx.stroke();
+        sctx.fillText(String(v), px, 105);
+    });
+
+    // Linear scale points plotted on log axis
+    sctx.strokeStyle = '#cbd5e1'; sctx.lineWidth = 2;
+    sctx.beginPath(); sctx.moveTo(26, 36); sctx.lineTo(sw - 26, 36); sctx.stroke();
+    sctx.fillStyle = '#be123c'; sctx.font = 'bold 10.5px "Noto Sans TC", sans-serif'; sctx.textAlign = 'left';
+    sctx.fillText('線性 linspace（全擠右側！）', 26, 23);
+    [0.001, 20.001, 40.001, 60.001, 80.001, 100].forEach(v => {
+        sctx.fillStyle = '#e11d48'; sctx.beginPath(); sctx.arc(sx(v), 36, 5, 0, Math.PI * 2); sctx.fill();
+    });
+
+    // Log scale points
+    sctx.strokeStyle = '#cbd5e1'; sctx.lineWidth = 2;
+    sctx.beginPath(); sctx.moveTo(26, 76); sctx.lineTo(sw - 26, 76); sctx.stroke();
+    sctx.fillStyle = '#047857'; sctx.font = 'bold 10.5px "Noto Sans TC", sans-serif'; sctx.textAlign = 'left';
+    sctx.fillText('對數 logspace（跨數量級均勻覆蓋）', 26, 63);
+    [0.001, 0.01, 0.1, 1, 10, 100].forEach(v => {
+        sctx.fillStyle = '#059669'; sctx.beginPath(); sctx.arc(sx(v), 76, 5, 0, Math.PI * 2); sctx.fill();
+    });
+}
+
+// ============================================================================
+// STEP 2: Real 1D Gaussian Process + EI / UCB Stepper
+// ============================================================================
+let s2Acq = 'EI';
+let s2Obs = [];
+let s2Timer = null;
+
+function s2BlackBox(x) {
+    // Hidden non-convex objective on [0, 1], global peak near x = 0.775 (~0.925), local peak near 0.24 (~0.71)
+    return 0.42 + 0.30 * Math.exp(-((x - 0.24) ** 2) / 0.012)
+                + 0.505 * Math.exp(-((x - 0.775) ** 2) / 0.014)
+                - 0.08 * Math.sin(7 * x);
+}
+
+function normPdf(z) { return Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI); }
+function normCdf(z) {
+    // Abramowitz & Stegun approximation
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const d = 0.3989423 * Math.exp(-z * z / 2);
+    const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+    return z >= 0 ? 1 - p : p;
+}
+
+// Cholesky decomposition & solve for small SPD matrix
+function cholesky(A) {
+    const n = A.length;
+    const L = Array.from({ length: n }, () => new Array(n).fill(0));
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j <= i; j++) {
+            let sum = 0;
+            for (let k = 0; k < j; k++) sum += L[i][k] * L[j][k];
+            if (i === j) L[i][j] = Math.sqrt(Math.max(1e-10, A[i][i] - sum));
+            else L[i][j] = (A[i][j] - sum) / L[j][j];
+        }
+    }
+    return L;
+}
+function solveCholesky(L, b) {
+    const n = L.length;
+    const y = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+        let s = b[i];
+        for (let k = 0; k < i; k++) s -= L[i][k] * y[k];
+        y[i] = s / L[i][i];
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+        let s = y[i];
+        for (let k = i + 1; k < n; k++) s -= L[k][i] * x[k];
+        x[i] = s / L[i][i];
+    }
+    return x;
+}
+
+function fitGP1D(obs) {
+    const n = obs.length;
+    const ell = 0.14, sf2 = 0.12, sn2 = 1e-4;
+    const kernel = (a, b) => sf2 * Math.exp(-0.5 * ((a - b) / ell) ** 2);
+    const K = Array.from({ length: n }, (_, i) =>
+        Array.from({ length: n }, (_, j) => kernel(obs[i].x, obs[j].x) + (i === j ? sn2 : 0))
+    );
+    const L = cholesky(K);
+    const meanY = 0.55;
+    const yCentered = obs.map(o => o.y - meanY);
+    const alpha = solveCholesky(L, yCentered);
+
+    return (xq) => {
+        const kv = obs.map(o => kernel(o.x, xq));
+        let mu = meanY;
+        for (let i = 0; i < n; i++) mu += kv[i] * alpha[i];
+        // Solve L v = kv
+        const v = new Array(n).fill(0);
+        for (let i = 0; i < n; i++) {
+            let s = kv[i];
+            for (let k = 0; k < i; k++) s -= L[i][k] * v[k];
+            v[i] = s / L[i][i];
+        }
+        let vDot = 0;
+        for (let i = 0; i < n; i++) vDot += v[i] * v[i];
+        const varQ = Math.max(1e-7, sf2 - vDot);
+        return { mu, std: Math.sqrt(varQ) };
+    };
+}
+
+function setS2Acq(kind) {
+    s2Acq = kind;
+    document.getElementById('s2AcqEI').className = kind === 'EI'
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white'
+        : 'py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    document.getElementById('s2AcqUCB').className = kind === 'UCB'
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white'
+        : 'py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border border-slate-300';
+    updateStage2();
+}
+
+function s2Reset() {
+    if (s2Timer) { clearInterval(s2Timer); s2Timer = null; document.getElementById('s2PlayBtn').textContent = '▶️ 自動演繹'; }
+    s2Obs = [0.12, 0.28, 0.48].map(x => ({ x, y: s2BlackBox(x) }));
+    updateStage2();
+}
+
+function s2ComputeNext() {
+    const kappa = parseFloat(document.getElementById('s2Kappa').value);
+    const gp = fitGP1D(s2Obs);
+    const bestF = Math.max(...s2Obs.map(o => o.y));
+    const xs = [], mus = [], stds = [], acqs = [];
+    let maxAcq = -Infinity, nextIdx = 0;
+    const M = 200;
+    for (let i = 0; i <= M; i++) {
+        const x = i / M;
+        const { mu, std } = gp(x);
+        let a;
+        if (s2Acq === 'UCB') {
+            a = mu + kappa * std;
+        } else {
+            const xi = 0.008 * kappa;
+            const imp = mu - bestF - xi;
+            const z = imp / Math.max(std, 1e-6);
+            a = imp * normCdf(z) + std * normPdf(z);
+        }
+        xs.push(x); mus.push(mu); stds.push(std); acqs.push(a);
+        if (a > maxAcq) { maxAcq = a; nextIdx = i; }
+    }
+    return { xs, mus, stds, acqs, bestF, nextIdx, maxAcq, kappa };
+}
+
+function s2Step() {
+    if (s2Obs.length >= 15) {
+        if (s2Timer) s2TogglePlay();
+        return;
+    }
+    const res = s2ComputeNext();
+    const nx = res.xs[res.nextIdx];
+    s2Obs.push({ x: nx, y: s2BlackBox(nx) });
+    updateStage2();
+}
+
+function s2TogglePlay() {
+    const btn = document.getElementById('s2PlayBtn');
+    if (s2Timer) {
+        clearInterval(s2Timer); s2Timer = null; btn.textContent = '▶️ 自動演繹';
+    } else {
+        if (s2Obs.length >= 15) s2Reset();
+        btn.textContent = '⏸️ 暫停演繹';
+        s2Timer = setInterval(() => {
+            if (s2Obs.length >= 15) { s2TogglePlay(); return; }
+            s2Step();
+        }, 850);
+    }
+}
+
+function updateStage2() {
+    const res = s2ComputeNext();
+    const nx = res.xs[res.nextIdx];
+    const nMu = res.mus[res.nextIdx];
+    const nStd = res.stds[res.nextIdx];
+
+    document.getElementById('s2KappaVal').textContent = s2Acq === 'UCB' ? `κ = ${res.kappa.toFixed(1)}` : `ξ = ${(0.008 * res.kappa).toFixed(3)}`;
+    document.getElementById('s2StepBadge').textContent = `Iteration ${s2Obs.length} / 15`;
+    document.getElementById('s2BestF').textContent = res.bestF.toFixed(3);
+    document.getElementById('s2NextX').textContent = nx.toFixed(3);
+
+    if (s2Acq === 'UCB') {
+        document.getElementById('s2FormulaDetail').innerHTML =
+            `UCB(${nx.toFixed(3)}) = μ(${nMu.toFixed(3)}) + ${res.kappa.toFixed(1)} × σ(${nStd.toFixed(3)}) = <strong>${res.maxAcq.toFixed(3)}</strong>`;
+    } else {
+        document.getElementById('s2FormulaDetail').innerHTML =
+            `EI(${nx.toFixed(3)}) ｜ μ=${nMu.toFixed(3)}, σ=${nStd.toFixed(3)}, f*=${res.bestF.toFixed(3)} → EI = <strong>${res.maxAcq.toFixed(4)}</strong>`;
+    }
+    const modeMsg = nStd > 0.12
+        ? `🔍 <strong>目前偏向「探索 (Exploration)」</strong>：位置 θ=${nx.toFixed(2)} 不確定度 σ=${nStd.toFixed(3)} 極大，演算法主動開拓未知區域！`
+        : `🎯 <strong>目前偏向「利用 (Exploitation)」</strong>：位置 θ=${nx.toFixed(2)} 預測均值 μ=${nMu.toFixed(3)} 甚高，正針對高分峰進行精細鎖定！`;
+    document.getElementById('s2ModeDesc').innerHTML = modeMsg;
+
+    // Top Canvas: GP posterior
+    const cTop = document.getElementById('canvasS2Top');
+    const ctx = cTop.getContext('2d');
+    const W = cTop.width, H = cTop.height;
+    const pad = { l: 54, r: 22, t: 26, b: 26 };
+    const x2px = x => pad.l + x * (W - pad.l - pad.r);
+    const y2px = y => H - pad.b - ((y - 0.15) / 1.0) * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let y = 0.2; y <= 1.05; y += 0.2) {
+        const py = y2px(y);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+        ctx.fillStyle = '#475569'; ctx.font = '11px Inter, sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(y.toFixed(1), pad.l - 8, py + 4);
+    }
+    // 95% CI shaded band
+    ctx.fillStyle = 'rgba(54, 134, 201, 0.20)';
+    ctx.beginPath();
+    for (let i = 0; i < res.xs.length; i++) {
+        const px = x2px(res.xs[i]), py = y2px(res.mus[i] + 1.96 * res.stds[i]);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    for (let i = res.xs.length - 1; i >= 0; i--) {
+        ctx.lineTo(x2px(res.xs[i]), y2px(res.mus[i] - 1.96 * res.stds[i]));
+    }
+    ctx.closePath(); ctx.fill();
+
+    // True hidden function
+    if (document.getElementById('s2ShowTrue').checked) {
+        ctx.save(); ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        res.xs.forEach((x, i) => {
+            const px = x2px(x), py = y2px(s2BlackBox(x));
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke(); ctx.restore();
+    }
+
+    // GP Posterior Mean
+    ctx.strokeStyle = '#0f3460'; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    res.xs.forEach((x, i) => {
+        const px = x2px(x), py = y2px(res.mus[i]);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    // Vertical guide to next sample
+    ctx.save(); ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(x2px(nx), pad.t); ctx.lineTo(x2px(nx), H - pad.b); ctx.stroke(); ctx.restore();
+
+    // Observed points
+    s2Obs.forEach((o, i) => {
+        const isBest = Math.abs(o.y - res.bestF) < 1e-9;
+        ctx.fillStyle = isBest ? '#10b981' : '#0f3460';
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x2px(o.x), y2px(o.y), isBest ? 6.5 : 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    drawBadge(ctx, 'GP 均值 μ(θ) ± 95% 信賴區間', 156, 15, '#e0f2fe', '#0f3460', '#7dd3fc');
+    drawBadge(ctx, `Next θ = ${nx.toFixed(3)}`, x2px(nx), 15, '#ffedd5', '#c2410c', '#fb923c');
+
+    // Bottom Canvas: Acquisition function
+    const cBot = document.getElementById('canvasS2Bot');
+    const bctx = cBot.getContext('2d');
+    const bw = cBot.width, bh = cBot.height;
+    const bpad = { l: 54, r: 22, t: 16, b: 42 };
+    const minA = Math.min(...res.acqs), maxA = Math.max(...res.acqs);
+    const spanA = Math.max(1e-6, maxA - minA);
+    const ay2px = a => bh - bpad.b - ((a - minA) / spanA) * (bh - bpad.t - bpad.b);
+
+    bctx.clearRect(0, 0, bw, bh);
+    bctx.fillStyle = 'rgba(234, 88, 12, 0.20)';
+    bctx.strokeStyle = '#ea580c'; bctx.lineWidth = 2.4;
+    bctx.beginPath();
+    bctx.moveTo(x2px(0), bh - bpad.b);
+    res.xs.forEach((x, i) => bctx.lineTo(x2px(x), ay2px(res.acqs[i])));
+    bctx.lineTo(x2px(1), bh - bpad.b);
+    bctx.closePath(); bctx.fill();
+    bctx.beginPath();
+    res.xs.forEach((x, i) => {
+        const px = x2px(x), py = ay2px(res.acqs[i]);
+        if (i === 0) bctx.moveTo(px, py); else bctx.lineTo(px, py);
+    });
+    bctx.stroke();
+
+    bctx.fillStyle = '#dc2626'; bctx.strokeStyle = '#ffffff'; bctx.lineWidth = 2;
+    bctx.beginPath(); bctx.arc(x2px(nx), ay2px(res.maxAcq), 6, 0, Math.PI * 2); bctx.fill(); bctx.stroke();
+
+    bctx.fillStyle = '#475569'; bctx.font = 'bold 11.5px "Noto Sans TC", sans-serif'; bctx.textAlign = 'center';
+    bctx.fillText(`獲取函數 ${s2Acq}(θ) — 紅點為 argmax 下一步自動採樣位置`, (bpad.l + bw - bpad.r) / 2, bh - 7);
+    for (let x = 0; x <= 1.001; x += 0.2) {
+        bctx.fillStyle = '#64748b'; bctx.font = '10.5px Inter, sans-serif';
+        bctx.fillText(x.toFixed(1), x2px(x), bh - bpad.b + 14);
+    }
+}
+
+// ============================================================================
+// STEP 3: Real GridSearch v1 & v2 Interactive Heatmap Probe
+// ============================================================================
+let s3Scenario = 'v1';
+let s3Selected = null;
+let s3CellsGeo = [];
+
+function setS3Scenario(sc) {
+    s3Scenario = sc;
+    document.getElementById('s3BtnV1').className = sc === 'v1'
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#0F3460] text-white shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+    document.getElementById('s3BtnV2').className = sc === 'v2'
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 text-white shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-300';
+
+    const rows = sc === 'v1' ? REAL_DATA.g1 : REAL_DATA.g2;
+    const ns = [...new Set(rows.map(r => r.n))].sort((a, b) => a - b);
+    const ds = sc === 'v1' ? ['20', '30', 'None'] : ['5', '10', '15', '20'];
+
+    const nSel = document.getElementById('s3NSel');
+    nSel.innerHTML = ns.map(v => `<option value="${v}">${v}</option>`).join('');
+    nSel.value = sc === 'v1' ? '250' : '100';
+
+    const dSel = document.getElementById('s3DSel');
+    dSel.innerHTML = ds.map(v => `<option value="${v}">${v}</option>`).join('');
+    dSel.value = sc === 'v1' ? 'None' : '15';
+
+    s3Selected = null;
+    updateStage3();
+}
+
+function updateStage3() {
+    const rows = s3Scenario === 'v1' ? REAL_DATA.g1 : REAL_DATA.g2;
+    const meta = s3Scenario === 'v1' ? REAL_DATA.meta.v1 : REAL_DATA.meta.v2;
+    const nVal = parseInt(document.getElementById('s3NSel').value, 10);
+    const dVal = document.getElementById('s3DSel').value;
+    document.getElementById('s3NVal').textContent = String(nVal);
+    document.getElementById('s3DVal').textContent = dVal;
+
+    const slice = rows.filter(r => r.n === nVal && r.d === dVal);
+    const leaves = [...new Set(slice.map(r => r.l))].sort((a, b) => a - b);
+    const splits = [...new Set(slice.map(r => r.s))].sort((a, b) => a - b);
+
+    if (!s3Selected || !slice.find(r => r.l === s3Selected.l && r.s === s3Selected.s)) {
+        s3Selected = slice.reduce((a, b) => (b.cv > a.cv ? b : a));
+    }
+
+    // Update detail card
+    const c = s3Selected;
+    document.getElementById('s3RankBadge').textContent = `Rank #${c.rk} / ${rows.length}`;
+    document.getElementById('s3CellParams').textContent =
+        `n_estimators=${c.n}, max_depth=${c.d}, min_samples_split=${c.s}, min_samples_leaf=${c.l}`;
+    document.getElementById('s3CellCv').textContent = c.cv.toFixed(4);
+    document.getElementById('s3CellGap').textContent = `${c.tr.toFixed(4)} / ${(c.tr - c.cv).toFixed(4)}`;
+
+    const eqNote = document.getElementById('s3EquivNote');
+    if (s3Scenario === 'v1') {
+        eqNote.innerHTML = c.l === 2 && (c.s === 2 || c.s === 3)
+            ? `💡 <strong>數學等價性命中！</strong>當 <code>leaf=2</code> 時分裂至少需 2×2=4 筆樣本，因此 <code>split=2</code> 與 <code>split=3</code> 產生完全相同的樹與 CV R² (${c.cv.toFixed(4)})！`
+            : `📊 大樣本全網格 CV R² 跨度僅 <strong>0.0021</strong> (0.8710–0.8731)，點選 <code>leaf=2</code> 列可觀察最佳峰與 <code>split=2/3</code> 等價現象。`;
+    } else {
+        eqNote.innerHTML = c.l >= 15
+            ? `⚠️ <strong>過度正則化欠擬合警戒！</strong><code>leaf=15</code> 佔 300 筆訓練集 5%，樹過於粗糙導致 CV R² 暴跌至 <strong>${c.cv.toFixed(4)}</strong>！`
+            : (c.l === 5 && (c.s === 5 || c.s === 10)
+                ? `🏆 <strong>小樣本正則化甜區！</strong><code>leaf=5</code> 濾除高雜訊達最高 CV R² = <strong>${c.cv.toFixed(4)}</strong>，且因 2×5=10 使 <code>split=5</code> 與 <code>10</code> 完全等價！`
+                : `🧪 小樣本全網格 CV R² 落差達 <strong>+18.1%</strong> (0.4118–0.4862)，試點擊 <code>leaf=5</code> 與 <code>leaf=15</code> 體會天壤之別！`);
+    }
+
+    // Draw interactive heatmap canvas
+    const cvs = document.getElementById('canvasS3Heat');
+    const ctx = cvs.getContext('2d');
+    const W = cvs.width, H = cvs.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const pad = { l: 105, r: 100, t: 46, b: 50 };
+    const gw = W - pad.l - pad.r, gh = H - pad.t - pad.b;
+    const cw = gw / splits.length, ch = gh / leaves.length;
+    const vmin = meta.cv_r2_min, vmax = meta.cv_r2_max;
+
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 14px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    const scLabel = s3Scenario === 'v1' ? '實作一大樣本反應器 (N=5,000)' : '實作二小樣本高噪聲催化劑 (N=500)';
+    ctx.fillText(`${scLabel} — 5-Fold CV R² 熱力圖 (n=${nVal}, max_depth=${dVal}) ｜ 點擊任意格檢視`, pad.l + gw / 2, 24);
+
+    s3CellsGeo = [];
+    leaves.forEach((lf, ri) => {
+        splits.forEach((sp, ci) => {
+            const rec = slice.find(r => r.l === lf && r.s === sp);
+            if (!rec) return;
+            const norm = Math.max(0, Math.min(1, (rec.cv - vmin) / Math.max(1e-6, vmax - vmin)));
+            const x = pad.l + ci * cw, y = pad.t + ri * ch;
+            s3CellsGeo.push({ x, y, w: cw, h: ch, rec });
+
+            // Color map: v1 blue-navy, v2 red-yellow-green
+            let fill;
+            if (s3Scenario === 'v1') {
+                const r = Math.round(238 - norm * 215);
+                const g = Math.round(244 - norm * 165);
+                const b = Math.round(252 - norm * 110);
+                fill = `rgb(${r},${g},${b})`;
+            } else {
+                const r = norm < 0.5 ? 225 : Math.round(225 - (norm - 0.5) * 2 * 195);
+                const g = norm < 0.5 ? Math.round(75 + norm * 2 * 145) : Math.round(220 - (norm - 0.5) * 2 * 70);
+                const b = Math.round(70 + (1 - Math.abs(norm - 0.5) * 2) * 45);
+                fill = `rgb(${r},${g},${b})`;
+            }
+            ctx.fillStyle = fill;
+            ctx.fillRect(x, y, cw, ch);
+
+            const isSel = rec.l === c.l && rec.s === c.s;
+            ctx.strokeStyle = isSel ? '#f59e0b' : '#ffffff';
+            ctx.lineWidth = isSel ? 4 : 2;
+            ctx.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
+
+            const darkBg = (s3Scenario === 'v1' && norm > 0.55) || (s3Scenario === 'v2' && (norm < 0.25 || norm > 0.82));
+            ctx.fillStyle = darkBg ? '#ffffff' : '#0f172a';
+            ctx.font = 'bold 15px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(rec.cv.toFixed(4), x + cw / 2, y + ch / 2 - 8);
+            ctx.font = '11px "JetBrains Mono", monospace';
+            ctx.fillText(`Rank #${rec.rk}`, x + cw / 2, y + ch / 2 + 12);
+        });
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 13px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText(`leaf = ${lf}`, pad.l - 12, pad.t + ri * ch + ch / 2);
+    });
+
+    splits.forEach((sp, ci) => {
+        ctx.fillStyle = '#334155'; ctx.font = 'bold 13px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(`split = ${sp}`, pad.l + ci * cw + cw / 2, pad.t + gh + 10);
+    });
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+    ctx.fillText('min_samples_split', pad.l + gw / 2, H - 16);
+
+    // Colorbar
+    const cbX = W - 66, cbW = 18;
+    for (let k = 0; k < gh; k++) {
+        const norm = 1 - k / gh;
+        let fill;
+        if (s3Scenario === 'v1') {
+            fill = `rgb(${Math.round(238 - norm * 215)},${Math.round(244 - norm * 165)},${Math.round(252 - norm * 110)})`;
+        } else {
+            const r = norm < 0.5 ? 225 : Math.round(225 - (norm - 0.5) * 2 * 195);
+            const g = norm < 0.5 ? Math.round(75 + norm * 2 * 145) : Math.round(220 - (norm - 0.5) * 2 * 70);
+            const b = Math.round(70 + (1 - Math.abs(norm - 0.5) * 2) * 45);
+            fill = `rgb(${r},${g},${b})`;
+        }
+        ctx.fillStyle = fill;
+        ctx.fillRect(cbX, pad.t + k, cbW, 1.5);
+    }
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1; ctx.strokeRect(cbX, pad.t, cbW, gh);
+    ctx.fillStyle = '#334155'; ctx.font = '11px "JetBrains Mono", monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(vmax.toFixed(4), cbX + 22, pad.t + 5);
+    ctx.fillText(((vmax + vmin) / 2).toFixed(4), cbX + 22, pad.t + gh / 2);
+    ctx.fillText(vmin.toFixed(4), cbX + 22, pad.t + gh - 5);
+
+    // Bottom Comparison Bar Chart (Baseline vs Optimized)
+    const bc = document.getElementById('canvasS3Bar');
+    const bctx = bc.getContext('2d');
+    const BW = bc.width, BH = bc.height;
+    bctx.clearRect(0, 0, BW, BH);
+
+    const groups = [
+        { lbl: 'Train R²', b: meta.baseline.train_r2, o: meta.optimized.train_r2 },
+        { lbl: 'Validation R²', b: meta.baseline.val_r2, o: meta.optimized.val_r2 },
+        { lbl: 'Test R² (無偏)', b: meta.baseline.test_r2, o: meta.optimized.test_r2 },
+        { lbl: 'Overfit Gap (愈低愈好)', b: meta.baseline.overfit_gap_r2, o: meta.optimized.overfit_gap_r2 }
+    ];
+    const gW = (BW - 80) / groups.length;
+    groups.forEach((g, idx) => {
+        const cx = 40 + idx * gW + gW / 2;
+        const barW = 44;
+        const baseY = BH - 28;
+        const maxH = BH - 56;
+        const hB = Math.max(4, g.b * maxH);
+        const hO = Math.max(4, g.o * maxH);
+
+        bctx.fillStyle = '#94a3b8';
+        bctx.fillRect(cx - barW - 4, baseY - hB, barW, hB);
+        bctx.fillStyle = idx === 3 ? '#ea580c' : '#059669';
+        bctx.fillRect(cx + 4, baseY - hO, barW, hO);
+
+        bctx.fillStyle = '#334155'; bctx.font = 'bold 11px "JetBrains Mono", monospace'; bctx.textAlign = 'center';
+        bctx.fillText(g.b.toFixed(4), cx - barW / 2 - 4, baseY - hB - 6);
+        bctx.fillStyle = idx === 3 ? '#c2410c' : '#047857';
+        bctx.fillText(g.o.toFixed(4), cx + barW / 2 + 4, baseY - hO - 6);
+
+        bctx.fillStyle = '#0f3460'; bctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
+        bctx.fillText(g.lbl, cx, BH - 10);
+    });
+    drawBadge(bctx, '灰：Baseline ｜ 綠/橘：Grid Optimized', BW - 145, 16, '#f1f5f9', '#0f3460', '#cbd5e1');
+}
+
+// ============================================================================
+// STEP 4: Optuna 100 Trials Replay + Distillation Tower Simulator
+// ============================================================================
+let s4Timer = null;
+
+function s4PlayReplay() {
+    const btn = document.getElementById('s4PlayBtn');
+    const slider = document.getElementById('s4TrialSlider');
+    if (s4Timer) {
+        clearInterval(s4Timer); s4Timer = null; btn.textContent = '▶️ 回放 100 Trials 收斂';
+    } else {
+        slider.value = 5;
+        updateStage4Replay();
+        btn.textContent = '⏸️ 暫停回放';
+        s4Timer = setInterval(() => {
+            let v = parseInt(slider.value, 10) + 3;
+            if (v >= 100) {
+                slider.value = 100;
+                updateStage4Replay();
+                s4PlayReplay();
+                return;
+            }
+            slider.value = v;
+            updateStage4Replay();
+        }, 120);
+    }
+}
+
+function updateStage4Replay() {
+    const k = parseInt(document.getElementById('s4TrialSlider').value, 10);
+    const sub = REAL_DATA.opt.slice(0, k);
+    const bestRec = sub.reduce((a, b) => (b.v > a.v ? b : a));
+    document.getElementById('s4TrialLbl').textContent =
+        `顯示前 ${k} / 100 Trials（目前最佳 Trial #${bestRec.t}, CV R² = ${bestRec.v.toFixed(4)}）`;
+
+    // 1. Optimization History Canvas
+    const cH = document.getElementById('canvasS4Hist');
+    const ctx = cH.getContext('2d');
+    const W = cH.width, H = cH.height;
+    const pad = { l: 54, r: 18, t: 30, b: 44 };
+    const x2px = t => pad.l + (t / 99) * (W - pad.l - pad.r);
+    const y2px = v => H - pad.b - ((v - 0.542) / 0.044) * (H - pad.t - pad.b);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    [0.545, 0.555, 0.565, 0.575, 0.582].forEach(v => {
+        const py = y2px(v);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+        ctx.fillStyle = '#475569'; ctx.font = '10.5px "JetBrains Mono", monospace'; ctx.textAlign = 'right';
+        ctx.fillText(v.toFixed(3), pad.l - 6, py + 3);
+    });
+    for (let t = 0; t <= 100; t += 20) {
+        ctx.fillStyle = '#475569'; ctx.font = '10.5px Inter, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(String(t), x2px(Math.min(99, t)), H - pad.b + 15);
+    }
+    ctx.fillStyle = '#0f3460'; ctx.font = 'bold 12px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Optuna TPE 收斂歷程（藍點：單次試驗 ｜ 紅線：累積最佳）', W / 2, 16);
+    ctx.fillText('Trial Number', (pad.l + W - pad.r) / 2, H - 6);
+
+    // Scatter trials
+    sub.forEach(r => {
+        ctx.fillStyle = r.t === bestRec.t ? '#ea580c' : 'rgba(59, 130, 246, 0.72)';
+        ctx.beginPath(); ctx.arc(x2px(r.t), y2px(r.v), r.t === bestRec.t ? 5.5 : 3.2, 0, Math.PI * 2); ctx.fill();
+    });
+    // Best curve
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    sub.forEach((r, i) => {
+        const px = x2px(r.t), py = y2px(r.b);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    // 2. Exploration vs Exploitation 2D Scatter (max_samples vs min_samples_leaf)
+    const cS = document.getElementById('canvasS4Scatter');
+    const sctx = cS.getContext('2d');
+    const SW = cS.width, SH = cS.height;
+    const spad = { l: 48, r: 18, t: 30, b: 44 };
+    const sx2px = ms => spad.l + ((ms - 0.58) / 0.44) * (SW - spad.l - spad.r);
+    const sy2px = lf => SH - spad.b - ((lf - 1.5) / 7.0) * (SH - spad.t - spad.b);
+
+    sctx.clearRect(0, 0, SW, SH);
+    // Sweet spot highlight box (leaf in [2, 4], max_samples in [0.60, 0.70])
+    sctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    sctx.strokeStyle = '#059669'; sctx.lineWidth = 1.4; sctx.setLineDash([4, 3]);
+    const bx1 = sx2px(0.60), bx2 = sx2px(0.70), by1 = sy2px(4.3), by2 = sy2px(1.7);
+    sctx.fillRect(bx1, by1, bx2 - bx1, by2 - by1);
+    sctx.strokeRect(bx1, by1, bx2 - bx1, by2 - by1);
+    sctx.setLineDash([]);
+
+    sctx.strokeStyle = '#e2e8f0'; sctx.lineWidth = 1;
+    [2, 4, 6, 8].forEach(lf => {
+        const py = sy2px(lf);
+        sctx.beginPath(); sctx.moveTo(spad.l, py); sctx.lineTo(SW - spad.r, py); sctx.stroke();
+        sctx.fillStyle = '#475569'; sctx.font = '10.5px "JetBrains Mono", monospace'; sctx.textAlign = 'right';
+        sctx.fillText(String(lf), spad.l - 6, py + 3);
+    });
+    [0.6, 0.7, 0.8, 0.9, 1.0].forEach(ms => {
+        sctx.fillStyle = '#475569'; sctx.font = '10.5px "JetBrains Mono", monospace'; sctx.textAlign = 'center';
+        sctx.fillText(ms.toFixed(1), sx2px(ms), SH - spad.b + 15);
+    });
+    sctx.fillStyle = '#0f3460'; sctx.font = 'bold 12px "Noto Sans TC", sans-serif'; sctx.textAlign = 'center';
+    sctx.fillText('TPE 採樣聚集圖：max_samples vs min_samples_leaf', SW / 2, 16);
+    sctx.fillText('max_samples (Bootstrap 比例)', (spad.l + SW - spad.r) / 2, SH - 6);
+
+    sub.forEach(r => {
+        const norm = Math.max(0, Math.min(1, (r.v - 0.55) / 0.032));
+        const px = sx2px(r.ms), py = sy2px(r.l);
+        sctx.fillStyle = r.t === bestRec.t ? '#ea580c' : `rgba(15, 52, 96, ${0.25 + 0.75 * norm})`;
+        sctx.strokeStyle = r.t === bestRec.t ? '#ffffff' : 'rgba(255,255,255,0.6)';
+        sctx.lineWidth = r.t === bestRec.t ? 2 : 0.8;
+        sctx.beginPath(); sctx.arc(px, py, r.t === bestRec.t ? 6.5 : 3.8, 0, Math.PI * 2); sctx.fill(); sctx.stroke();
+    });
+    drawBadge(sctx, 'TPE 密集高分區', sx2px(0.65), sy2px(4.7), '#d1fae5', '#065f46', '#34d399');
+
+    // 3. fANOVA Importance Bars (static verified from REAL_DATA.meta.bayes)
+    const impWrap = document.getElementById('s4ImpBars');
+    if (impWrap.children.length === 0) {
+        const imps = Object.entries(REAL_DATA.meta.bayes.optuna.param_importances);
+        impWrap.innerHTML = imps.map(([name, val], i) => {
+            const pct = (val * 100).toFixed(1);
+            const barColor = i === 0 ? 'bg-[#0F3460]' : (i < 3 ? 'bg-sky-600' : 'bg-slate-400');
+            return `<div>
+                <div class="flex justify-between font-mono-code text-[11px] mb-0.5">
+                    <span class="font-bold text-slate-700">${name}</span>
+                    <span class="font-bold text-slate-900">${pct}%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="${barColor} h-full rounded-full" style="width:${Math.max(3, val * 100 / 0.55)}%"></div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+}
+
+function setS4TowerPreset(kind) {
+    if (kind === 'optimal') {
+        document.getElementById('tRef').value = 4.20;
+        document.getElementById('tTop').value = 65.0;
+        document.getElementById('tBot').value = 122.0;
+        document.getElementById('tFlow').value = 100;
+        document.getElementById('tComp').value = 0.65;
+    } else {
+        document.getElementById('tRef').value = 5.75;
+        document.getElementById('tTop').value = 54.0;
+        document.getElementById('tBot').value = 148.0;
+        document.getElementById('tFlow').value = 162;
+        document.getElementById('tComp').value = 0.76;
+    }
+    updateTowerSim();
+}
+
+function updateTowerSim() {
+    const reflux = parseFloat(document.getElementById('tRef').value);
+    const topT = parseFloat(document.getElementById('tTop').value);
+    const botT = parseFloat(document.getElementById('tBot').value);
+    const flow = parseFloat(document.getElementById('tFlow').value);
+    const comp = parseFloat(document.getElementById('tComp').value);
+
+    document.getElementById('tRefVal').textContent = reflux.toFixed(2);
+    document.getElementById('tTopVal').textContent = topT.toFixed(1) + ' °C';
+    document.getElementById('tBotVal').textContent = botT.toFixed(1) + ' °C';
+    document.getElementById('tFlowVal').textContent = flow.toFixed(0) + ' kg/h';
+    document.getElementById('tCompVal').textContent = comp.toFixed(2);
+
+    // Exact 8-effect distillation physics from Unit14_Hyperparameter_Tuning_Bayesian.ipynb
+    const refluxEff = 8 * Math.log(reflux) - 0.4 * reflux * reflux + 0.015 * reflux * reflux * reflux;
+    const tempDiff = botT - topT;
+    const tempEff = 0.30 * tempDiff - 0.0015 * (tempDiff - 50) ** 2 - 0.00002 * (tempDiff - 50) ** 3;
+    const flowEff = -0.005 * (flow - 100) ** 2 + 0.00008 * Math.abs(flow - 100) ** 3;
+    const compEff = 16 * comp + 4 * (comp - 0.5) ** 2;
+    const inter = 2.5 * reflux * comp * (1 + 0.5 * Math.sin(3 * comp));
+    const tempRef = -0.025 * topT * reflux + 0.0001 * topT * reflux * comp;
+    const tempComp = 0.15 * (topT - 75) * (comp - 0.5);
+    const flowTemp = -0.0002 * (flow - 100) * (tempDiff - 50);
+
+    const rawPurity = 61 + refluxEff + tempEff + flowEff + compEff + inter + tempRef + tempComp + flowTemp;
+    const clippedPurity = Math.max(70.0, Math.min(99.0, rawPurity));
+
+    // Check design operating bounds (exact Notebook design ranges)
+    const violations = [];
+    if (reflux < 1.5 || reflux > 5.0) violations.push(`Reflux_Ratio=${reflux.toFixed(2)} 超出 [1.5, 5.0]`);
+    if (topT < 60 || topT > 90) violations.push(`Top_Temp=${topT.toFixed(1)}°C 超出 [60, 90]`);
+    if (botT < 100 || botT > 140) violations.push(`Bottom_Temp=${botT.toFixed(1)}°C 超出 [100, 140]`);
+    if (flow < 50 || flow > 150) violations.push(`Feed_Flow=${flow.toFixed(0)} 超出 [50, 150]`);
+    if (comp < 0.30 || comp > 0.70) violations.push(`Feed_Comp=${comp.toFixed(2)} 超出 [0.30, 0.70]`);
+
+    document.getElementById('s4PurityVal').textContent = clippedPurity.toFixed(1) + ' %';
+    const clipTag = rawPurity >= 99 ? '（已觸及 99% 共沸上限）' : (rawPurity <= 70 ? '（已觸及 70% 下限截斷）' : '');
+    document.getElementById('s4PuritySub').textContent =
+        `Optuna 模型 Test RMSE = ±4.26% ｜ 塔溫差 ΔT = ${tempDiff.toFixed(1)} °C ${clipTag}`;
+
+    const badge = document.getElementById('s4BoundBadge');
+    const card = document.getElementById('s4PredCard');
+    const alertBox = document.getElementById('s4AlertBox');
+
+    if (violations.length > 0) {
+        badge.textContent = `🚨 外推警報：${violations.length} 項變數越界！`;
+        badge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300';
+        card.className = 'lg:col-span-4 bg-rose-50/70 border-2 border-rose-500 rounded-xl p-4 text-center space-y-2';
+        document.getElementById('s4PurityVal').className = 'text-4xl font-black font-mono-code text-rose-700';
+        alertBox.classList.remove('hidden');
+        alertBox.innerHTML = `<strong>⚠️ 樹模型無法可靠外推！</strong>以下變數超出訓練設計域：${violations.join('；')}。實務應先回歸設計視窗或補採邊界實驗數據。`;
+    } else {
+        badge.textContent = '✅ 所有操作變數落於訓練設計域內';
+        badge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        card.className = 'lg:col-span-4 bg-white border-2 border-emerald-400 rounded-xl p-4 text-center space-y-2';
+        document.getElementById('s4PurityVal').className = 'text-4xl font-black font-mono-code text-emerald-700';
+        alertBox.classList.add('hidden');
+    }
+}
+
+// ============================================================================
+// STEP 5: 6-Question Interactive Quiz
+// ============================================================================
+const QUIZ_ITEMS = [
+    {
+        q: '1. 下列何者屬於「超參數 (Hyperparameter)」而非訓練學得的「模型參數」？',
+        opts: ['線性回歸的權重係數 w 與截距 b', '決策樹每個節點的切分閾值', 'SVR 的懲罰係數 C 與 RBF 核寬度 gamma', 'SVM 訓練後找出的支持向量與對偶係數'],
+        ans: 2,
+        exp: '超參數是在訓練開始前人為設定或搜索的配置（如 SVR 的 C、gamma、epsilon）；權重、分裂閾值與支持向量則是模型在 fit() 過程中從數據學得的模型參數。'
+    },
+    {
+        q: '2. 對跨越多個數量級的超參數（如正則化強度 alpha ∈ [0.001, 100]），應如何設計搜索刻度？',
+        opts: ['使用 np.linspace(0.001, 100, 6) 線性均分', '使用 np.logspace(-3, 2, 6) 或 log=True 對數刻度', '固定在 50 附近取密集等距點', '隨機選兩個極端端點即可'],
+        ans: 1,
+        exp: '線性刻度會把絕大多數採樣點擠在 [20, 100]，幾乎完全錯過 [0.001, 10] 的黃金區間；對數刻度能確保每個數量級都獲得均勻探索。'
+    },
+    {
+        q: '3. 在實作一大樣本反應器 (GridSearch v1) 中，為何 min_samples_leaf=2 時，min_samples_split=2 與 3 的 CV R² 完全相同（0.873117）？',
+        opts: ['因為 scikit-learn 忽略了 min_samples_split 參數', '因為隨機種子固定使每次結果強制相等', '因為欲分裂成兩個各至少 2 筆樣本的子節點，父節點至少須 4 筆樣本', '因為 Random Forest 預設樹數過多'],
+        ans: 2,
+        exp: '分裂後左右子葉節點皆須滿足 ≥ min_samples_leaf (=2)，故任何有效分裂的父節點至少需要 2×2 = 4 筆樣本，因此 split=2 與 split=3 在數學條件上完全等價！'
+    },
+    {
+        q: '4. 比較 GridSearch v1（大樣本 5,000 筆）與 v2（小樣本高噪聲 500 筆），最核心的工程啟示為何？',
+        opts: ['大樣本永遠比小樣本更需要大幅調參', '小樣本高噪聲極易過擬合，強化正則化調參能帶來超過百倍的相對改善（+11.66% vs +0.09%）', '將 min_samples_leaf 調得越大越好（如 15）', '調參時可直接挑訓練集 R² 最高的組合'],
+        ans: 1,
+        exp: '大樣本下 Random Forest 預設值已接近極限（僅 +0.09%）；小樣本高噪聲基準過擬合差距高達 0.4589，透過 min_samples_leaf=5 正則化一舉將 Val R² 提升 +11.66% 且過擬合差距削減 44.9%。'
+    },
+    {
+        q: '5. 在 Successive Halving 策略中，若採 factor=3、初始資源 1/27 經四輪淘汰（81 → 27 → 9 → 3 → 1），相較傳統 81 組全量評估的加速比約為？',
+        opts: ['約 250 倍', '約 6.2 倍（13.0 單位 vs 81.0 單位，節省約 84% 算力）', '完全沒有加速，僅提升準確度', '約 1.1 倍'],
+        ans: 1,
+        exp: '每一輪消耗量為 81×(1/27) + 27×(1/9) + 9×(1/3) + 3×1 + 1×1 = 3+3+3+3+1 = 13 單位，對比傳統 81 單位為 81/13 ≈ 6.2 倍加速，節省 84% 算力。'
+    },
+    {
+        q: '6. 在實作三蒸餾塔純度 Optuna 貝氏最佳化中，fANOVA 分析揭露影響力排名前三的超參數合計貢獻多少變異解釋力？',
+        opts: ['約 25%（7 個參數影響力均勻相等）', '約 50%（由 max_depth 與 n_estimators 主導）', '高達 90.1%（min_samples_leaf 52.4% + max_samples 20.6% + max_features 17.0%）', '無法由 Optuna 計算參數重要性'],
+        ans: 2,
+        exp: 'fANOVA 清楚印證了高維低有效維度定律：前三大正則化與抽樣超參數合計貢獻 90.1% 解釋力，而 max_depth 僅佔 2.2%，為第二輪降維精搜提供明確依據。'
+    }
+];
+
+let quizAnswers = new Array(QUIZ_ITEMS.length).fill(null);
+
+function renderQuiz() {
+    const wrap = document.getElementById('quizContainer');
+    wrap.innerHTML = QUIZ_ITEMS.map((item, qi) => {
+        const picked = quizAnswers[qi];
+        const optsHtml = item.opts.map((opt, oi) => {
+            let cls = 'bg-slate-50 hover:bg-sky-50 border-slate-200 text-slate-700';
+            if (picked !== null) {
+                if (oi === item.ans) cls = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-bold';
+                else if (oi === picked) cls = 'bg-rose-50 border-rose-500 text-rose-900 font-bold';
+                else cls = 'bg-slate-50 border-slate-200 text-slate-400';
+            }
+            return `<button onclick="answerQuiz(${qi}, ${oi})" class="w-full text-left px-3 py-2 rounded-lg border text-xs transition ${cls}">${String.fromCharCode(65 + oi)}. ${opt}</button>`;
+        }).join('');
+
+        const fb = picked !== null
+            ? `<div class="mt-2.5 p-2.5 rounded-lg text-xs leading-relaxed ${picked === item.ans ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' : 'bg-rose-50 border border-rose-200 text-rose-900'}"><strong>${picked === item.ans ? '✅ 答對了！' : '❌ 再想一下！'}</strong> ${item.exp}</div>`
+            : '';
+
+        return `<div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between">
+            <div>
+                <div class="text-sm font-extrabold text-slate-900 mb-2.5">${item.q}</div>
+                <div class="space-y-1.5">${optsHtml}</div>
+            </div>
+            ${fb}
+        </div>`;
+    }).join('');
+    const score = quizAnswers.filter((a, i) => a === QUIZ_ITEMS[i].ans).length;
+    document.getElementById('quizScore').textContent = String(score);
+}
+
+function answerQuiz(qi, oi) {
+    quizAnswers[qi] = oi;
+    renderQuiz();
+}
+
+function resetQuiz() {
+    quizAnswers = new Array(QUIZ_ITEMS.length).fill(null);
+    renderQuiz();
+}
+
+// ============================================================================
+// INIT & CANVAS INTERACTION LISTENERS
+// ============================================================================
+window.addEventListener('DOMContentLoaded', () => {
+    // Stage 0 canvas click to add data / outlier point
+    const c0 = document.getElementById('canvasS0');
+    c0.addEventListener('click', (e) => {
+        const rect = c0.getBoundingClientRect();
+        const px = (e.clientX - rect.left) * (c0.width / rect.width);
+        const py = (e.clientY - rect.top) * (c0.height / rect.height);
+        const pad = { l: 58, r: 24, t: 28, b: 44 };
+        if (px < pad.l || px > c0.width - pad.r || py < pad.t || py > c0.height - pad.b) return;
+        const x = 150 + ((px - pad.l) / (c0.width - pad.l - pad.r)) * 150;
+        let y = 35 + ((c0.height - pad.b - py) / (c0.height - pad.t - pad.b)) * 65;
+        if (s0ClickOutlier) {
+            const trueY = s0TrueCurve(x);
+            y = Math.max(36, Math.min(98, trueY + (y >= trueY ? 18 : -18)));
+        }
+        s0Train.push({ x, y });
+        updateStage0();
+    });
+
+    // Stage 3 heatmap click probe
+    const c3 = document.getElementById('canvasS3Heat');
+    c3.addEventListener('click', (e) => {
+        const rect = c3.getBoundingClientRect();
+        const px = (e.clientX - rect.left) * (c3.width / rect.width);
+        const py = (e.clientY - rect.top) * (c3.height / rect.height);
+        for (const cell of s3CellsGeo) {
+            if (px >= cell.x && px <= cell.x + cell.w && py >= cell.y && py <= cell.y + cell.h) {
+                s3Selected = cell.rec;
+                updateStage3();
+                break;
+            }
+        }
+    });
+
+    // Initialize all 6 stages cleanly
+    resetStage0();
+    updateStage1();
+    s2Reset();
+    setS3Scenario('v1');
+    updateStage4Replay();
+    updateTowerSim();
+    renderQuiz();
+
+    // Render KaTeX formulas
+    if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+        });
+    }
+});
+
+</script>
+</body>
+</html>

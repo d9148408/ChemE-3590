@@ -1,1 +1,1 @@
-Ia,Ib,Ic,Va,Vb,Vc,I_mean,V_mean,I_std,V_std,Power_indicator,I0,V0
+Ia,Ib,Ic,Va,Vb,Vc,I_rms,V_rms,I_std,V_std,Power_indicator,I0,V0
