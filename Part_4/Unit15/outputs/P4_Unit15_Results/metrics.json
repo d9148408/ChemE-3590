@@ -1,0 +1,158 @@
+{
+  "dataset": {
+    "n_samples": 2000,
+    "n_features": 10,
+    "n_signal_features": 6,
+    "n_noise_features": 4,
+    "noise_level": 0.5,
+    "split": {
+      "train": 1400,
+      "val": 300,
+      "test": 300
+    },
+    "y_stats": {
+      "mean": 3.309906201060985,
+      "median": 3.107673745224335,
+      "std": 5.345658111349177,
+      "min": -14.194834372363756,
+      "max": 27.53415813002531
+    },
+    "theoretical_ceiling": {
+      "rmse": 0.5004611744745945,
+      "r2": 0.9912352724092484
+    }
+  },
+  "architecture": {
+    "layers": [
+      10,
+      64,
+      32,
+      16,
+      1
+    ],
+    "dropout": [
+      0.1,
+      0.1,
+      0.0
+    ],
+    "total_params": 3329,
+    "epochs_ran": 182,
+    "best_epoch": 152,
+    "best_val_loss_scaled": 0.03415729105472565,
+    "best_val_mae_scaled": 0.1353609710931778,
+    "final_train_loss_scaled": 0.037421006709337234,
+    "final_val_loss_scaled": 0.038217466324567795,
+    "lr_drops": 4,
+    "final_lr": 6.25000029685907e-05
+  },
+  "metrics_original_scale": {
+    "linear_baseline_train": {
+      "MAE": 3.048225124450158,
+      "MSE": 16.653127782293,
+      "RMSE": 4.080824399835529,
+      "R2": 0.40192543706778205
+    },
+    "linear_baseline_test": {
+      "MAE": 2.970481275533491,
+      "MSE": 16.685208621351947,
+      "RMSE": 4.084753189771929,
+      "R2": 0.45528160231735515
+    },
+    "dnn_train": {
+      "MAE": 0.4586686408134805,
+      "MSE": 0.34459439719620616,
+      "RMSE": 0.5870216326475594,
+      "R2": 0.987624358247515
+    },
+    "dnn_val": {
+      "MAE": 0.7142721103109478,
+      "MSE": 0.9510950445999594,
+      "RMSE": 0.9752410187230434,
+      "R2": 0.9680673424953593
+    },
+    "dnn_test": {
+      "MAE": 0.7022534122064831,
+      "MSE": 0.9215977232908646,
+      "RMSE": 0.9599988142132596,
+      "R2": 0.9699127984233561
+    }
+  },
+  "residuals_test": {
+    "mean": 0.11629715411981659,
+    "std": 0.9545206795350374,
+    "skewness": 0.07411064514362817,
+    "within_2sigma_pct": 93.66666666666667
+  },
+  "permutation_importance": [
+    {
+      "Feature": "X3",
+      "Role": "X3 (Sine)",
+      "Is_Signal": true,
+      "Delta_RMSE_Mean": 3.8468177313864964,
+      "Delta_RMSE_Std": 0.09784247300305554
+    },
+    {
+      "Feature": "X2",
+      "Role": "X2 (Interaction)",
+      "Is_Signal": true,
+      "Delta_RMSE_Mean": 3.1512421139026845,
+      "Delta_RMSE_Std": 0.16525002231446934
+    },
+    {
+      "Feature": "X1",
+      "Role": "X1 (Interaction)",
+      "Is_Signal": true,
+      "Delta_RMSE_Mean": 3.105880212549917,
+      "Delta_RMSE_Std": 0.17713124699459235
+    },
+    {
+      "Feature": "X0",
+      "Role": "X0 (Quadratic)",
+      "Is_Signal": true,
+      "Delta_RMSE_Mean": 2.853556563154142,
+      "Delta_RMSE_Std": 0.11161110920849619
+    },
+    {
+      "Feature": "X4",
+      "Role": "X4 (Linear)",
+      "Is_Signal": true,
+      "Delta_RMSE_Mean": 1.2596592765651509,
+      "Delta_RMSE_Std": 0.06993734995589279
+    },
+    {
+      "Feature": "X5",
+      "Role": "X5 (Exp)",
+      "Is_Signal": true,
+      "Delta_RMSE_Mean": 0.3006288528711388,
+      "Delta_RMSE_Std": 0.035360091041031286
+    },
+    {
+      "Feature": "X9",
+      "Role": "X9 (Noise)",
+      "Is_Signal": false,
+      "Delta_RMSE_Mean": 0.019988690432826854,
+      "Delta_RMSE_Std": 0.01577405800877293
+    },
+    {
+      "Feature": "X6",
+      "Role": "X6 (Noise)",
+      "Is_Signal": false,
+      "Delta_RMSE_Mean": 0.006891500142416836,
+      "Delta_RMSE_Std": 0.011950343715847921
+    },
+    {
+      "Feature": "X8",
+      "Role": "X8 (Noise)",
+      "Is_Signal": false,
+      "Delta_RMSE_Mean": -0.000701238712778988,
+      "Delta_RMSE_Std": 0.010514698269461218
+    },
+    {
+      "Feature": "X7",
+      "Role": "X7 (Noise)",
+      "Is_Signal": false,
+      "Delta_RMSE_Mean": -0.0031281275306433358,
+      "Delta_RMSE_Std": 0.010243898908823275
+    }
+  ]
+}

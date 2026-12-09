@@ -20,10 +20,10 @@
 
 1.  **Thermal NOx（熱力型 NOx）**：
     *   這是高溫燃燒（通常 > 1300°C）中最主要的 NOx 來源。
-    *   根據 **Zeldovich mechanism**，氮氣（ $N_2$ ）在高溫下與氧原子（ $O$ ）反應生成 $NO$。
+    *   根據 **Zeldovich mechanism**，氮氣（ $\mathrm{N}_2$ ）在高溫下與氧原子（ $\mathrm{O}$ ）反應生成 $\mathrm{NO}$ 。
     *   反應速率對溫度高度敏感（指數關係），因此**燃燒溫度（Flame Temperature）**是關鍵控制變因。
 2.  **Prompt NOx（快速型 NOx）**：
-    *   發生在燃燒初期，碳氫燃料碎片（CH radicals）與 $N_2$ 反應。
+    *   發生在燃燒初期，碳氫燃料碎片（CH radicals）與 $\mathrm{N}_2$ 反應。
     *   在富燃（fuel-rich）區域較為顯著。
 3.  **Fuel NOx（燃料型 NOx）**：
     *   來自燃料本身含有的氮化合物（在天然氣中通常極少，但在燃煤或重油中常見）。
@@ -37,8 +37,8 @@
 
 資料檔案位於本課程資料夾：
 
-- 訓練資料：`Part_4/data/fuel_gas/train.csv`（含目標 `NOX`）
-- 測試資料：`Part_4/data/fuel_gas/test.csv`（不含 `NOX`，用於推論示範）
+- 訓練資料：`Part_4/Unit15/data/fuel_gas/train.csv`（含目標 `NOX`）
+- 測試資料：`Part_4/Unit15/data/fuel_gas/test.csv`（不含 `NOX`，用於推論示範）
 
 訓練資料共有 11 欄，其中 10 欄為特徵（X），1 欄為目標（y=NOX）：
 
@@ -69,14 +69,14 @@
 
 ---
 
-### 2.1 範例執行結果：資料維度與缺失值檢查（Notebook 輸出）
+### 2.2 範例執行結果：資料維度與缺失值檢查（Notebook 輸出）
 
-本次範例使用的資料檔案位於 `Part_4/data/fuel_gas/`，並在 Notebook 內完成以下快速檢查：
+本次範例使用的資料檔案位於 `Part_4/Unit15/data/fuel_gas/`，並在 Notebook 內完成以下快速檢查：
 
 - `train.csv` 維度：`(5187, 11)`（10 個特徵 + 1 個目標 `NOX`）
 - `test.csv` 維度：`(2224, 10)`（10 個特徵，供推論示範）
-- 缺失值（missing values）：所有欄位皆為 `0`（此版本資料無缺失）
-- 目標 `NOX`（訓練集）摘要：平均約 `67.66`，最小 `27.77`，最大 `119.32`（數值用來建立尺度直覺）
+- 缺失值（missing values）：`train.csv` 與 `test.csv` 所有欄位皆為 `0`（此版本資料無缺失）
+- 目標 `NOX`（訓練集）摘要：平均 `67.66`、標準差 `10.77`、最小 `27.77`、最大 `119.32`（數值用來建立尺度直覺）
 
 ---
 
@@ -91,7 +91,7 @@ $$
 = \frac{\sum_{i=1}^{n}(x_i-\bar{x})(y_i-\bar{y})}{\sqrt{\sum_{i=1}^{n}(x_i-\bar{x})^2}\sqrt{\sum_{i=1}^{n}(y_i-\bar{y})^2}}
 $$
 
-其中 $\rho \in [-1,1]$；越接近 $1$ 表示正相關越強，越接近 $-1$ 表示負相關越強。
+其中 $\rho \in [-1,1]$ ；越接近 $1$ 表示正相關越強，越接近 $-1$ 表示負相關越強。
 
 ### 3.1 範例執行結果：`NOX` 與特徵相關性（Notebook 輸出）
 
@@ -156,7 +156,7 @@ $$
 x' = \frac{x - \mu_{\text{train}}}{\sigma_{\text{train}}}
 $$
 
-強調：$\mu_{\text{train}}, \sigma_{\text{train}}$ 必須只由訓練集估計（避免資料洩漏）。
+強調： $\mu_{\mathrm{train}}, \sigma_{\mathrm{train}}$ 必須只由訓練集估計（避免資料洩漏）。
 
 ### 4.3 基線模型（強烈建議）
 
@@ -175,7 +175,7 @@ $$
 \min_{\mathbf{w}, b}\ \frac{1}{n}\sum_{i=1}^{n}\left(y_i-(\mathbf{w}^\top \mathbf{x}_i + b)\right)^2 + \lambda \|\mathbf{w}\|_2^2
 $$
 
-其中 $\lambda$（或實作中的 `alpha`）越大，正則化越強，模型越保守。
+其中 $\lambda$ （或實作中的 `alpha`）越大，正則化越強，模型越保守。
 
 ### 5.1 範例執行結果：Ridge baseline（Notebook 輸出）
 
@@ -183,7 +183,7 @@ $$
 
 - MAE：`3.622`
 - RMSE：`5.620`
-- $R^2$：`0.714`
+- $R^2$ ：`0.714`
 
 這組數字提供一個重要參考：若 DNN 只能達到相近表現，則可能表示資料本身更適合線性/低複雜度模型，或需要更好的特徵工程。
 
@@ -232,7 +232,7 @@ $$
 \mathrm{RMSE}=\sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat{y}_i)^2}
 $$
 
-**$R^2$（決定係數）**
+**$R^2$ （決定係數）**
 
 $$
 R^2 = 1-\frac{\sum_{i=1}^{n}(y_i-\hat{y}_i)^2}{\sum_{i=1}^{n}(y_i-\bar{y})^2}
@@ -254,7 +254,7 @@ $$
 \theta \leftarrow \theta - \eta \cdot \frac{\hat{m}_t}{\sqrt{\hat{v}_t}+\epsilon}
 $$
 
-（本範例的 Notebook 當偵測到環境有 TensorFlow/Keras 時會自動切換使用，並啟用更進階的優化器設定。）
+（本範例的 Notebook 使用 TensorFlow / Keras 實作 `128 -> 64 -> 32 -> 1` 全連接架構，共 11,777 個可訓練參數，並搭配 `Adam`（初始學習率 $10^{-3}$ ）、`EarlyStopping` 與 `ReduceLROnPlateau` 協助穩定收斂。）
 
 #### 數學補充：優化演算法 Adam
 Adam (Adaptive Moment Estimation) 是目前最常用的優化器，結合了動量（Momentum）與 RMSProp 的概念。參數 $\theta_t$ 的更新公式如下：
@@ -262,13 +262,10 @@ Adam (Adaptive Moment Estimation) 是目前最常用的優化器，結合了動�
 1.  **計算梯度**： $g_t = \nabla_\theta \mathcal{L}(\theta_{t-1})$
 2.  **更新一階矩（Momentum）**： $m_t = \beta_1 m_{t-1} + (1-\beta_1) g_t$
 3.  **更新二階矩（RMSProp）**： $v_t = \beta_2 v_{t-1} + (1-\beta_2) g_t^2$
-4.  **偏差校正（Bias Correction）**：
-    $\hat{m}_t = m_t / (1-\beta_1^t)$
-    $\hat{v}_t = v_t / (1-\beta_2^t)$
-5.  **參數更新**：
-    $\theta_t = \theta_{t-1} - \eta \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon}$
+4.  **偏差校正（Bias Correction）**： $\hat{m}_t = m_t / (1-\beta_1^t)$ 、 $\hat{v}_t = v_t / (1-\beta_2^t)$
+5.  **參數更新**： $\theta_t = \theta_{t-1} - \eta \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon}$
 
-其中，$\eta$ 為學習率（Learning Rate），$\beta_1, \beta_2$ 為衰減係數（通常設為 0.9, 0.999）。Adam 能針對每個參數自適應調整學習步長，特別適合高維度、非凸的損失曲面。
+其中， $\eta$ 為學習率（Learning Rate）， $\beta_1, \beta_2$ 為衰減係數（通常設為 0.9, 0.999）。Adam 能針對每個參數自適應調整學習步長，特別適合高維度、非凸的損失曲面。
 
 ### 6.4 範例執行結果：訓練曲線（Notebook 輸出）
 
@@ -277,7 +274,7 @@ Adam (Adaptive Moment Estimation) 是目前最常用的優化器，結合了動�
 - 若 `train loss` 持續下降，但 `valid loss` 開始上升：常見過擬合跡象
 - 若兩者都下降且趨於平坦：模型收斂且泛化較佳
 
-本次範例在目前環境以 `sklearn-mlp` 執行，early stopping 停在約 `132` 個 epoch，最佳 validation MSE 約 `15.23`（可視為 validation RMSE 約 $\sqrt{15.23}\approx 3.90$ ，僅用來建立尺度直覺）。
+本次範例以 `tensorflow/keras`（固定隨機種子 `SEED = 42`）執行，共訓練 `153` 個 epoch 後觸發 `EarlyStopping`（`patience=30`），並自動還原至第 `123` 個 epoch 的最佳權重；最佳 validation MSE 約 `13.07`（對應 validation RMSE 約 $\sqrt{13.07} \approx 3.62$ ）。下圖左為線性尺度（Linear Scale），右為對數尺度（Log Scale），可清楚觀察第 20 個 epoch 之後 `train` 與 `valid` loss 的微幅收斂與平穩趨勢，未出現明顯過擬合。
 
 ![Training curves](outputs/P4_Unit15_Example_FuelGasEmission/figs/loss_curve.png)
 
@@ -287,18 +284,18 @@ Adam (Adaptive Moment Estimation) 是目前最常用的優化器，結合了動�
 
 ### 7.1 範例執行結果：DNN vs Ridge（Notebook 輸出）
 
-本次 Notebook 執行環境的 backend 為 `sklearn-mlp`，資料切分筆數為：train `3630` / valid `778` / test `779`。測試集結果如下（同一切分與標準化）：
+本次 Notebook 執行環境的 backend 為 `tensorflow/keras`，資料切分筆數為：train `3630` / valid `778` / test `779`。測試集結果如下（同一切分與標準化）：
 
 | 模型 | MAE | RMSE | $R^2$ |
 |---|---:|---:|---:|
 | Ridge baseline | 3.622 | 5.620 | 0.714 |
-| DNN（MLP） | 2.454 | 3.560 | 0.885 |
+| DNN（MLP） | 2.187 | 3.470 | 0.891 |
 
 解讀：
 
 - MAE 與 RMSE 明顯下降：平均誤差降低，且大誤差也減少（RMSE 對大誤差更敏感）。
-- $R^2$ 從約 0.71 提升到約 0.89：代表模型對 `NOX` 變異的解釋能力顯著提升。
-- 以比例來看：MAE 約降低 `32%`（`1 - 2.454/3.622`），RMSE 約降低 `37%`（`1 - 3.560/5.620`），顯示非線性 DNN 對此資料集確實帶來可觀增益。
+- $R^2$ 從 `0.714` 提升到 `0.891`：代表模型對 `NOX` 變異的解釋能力顯著提升。
+- 以比例來看：MAE 約降低 `40%`（ `1 - 2.187/3.622 ≈ 39.6%` ），RMSE 約降低 `38%`（ `1 - 3.470/5.620 ≈ 38.3%` ），顯示非線性 DNN 對此資料集確實帶來可觀增益。
 
 這證明了 **NOx 排放機制本質上是非線性的**（如 Zeldovich 機制的指數溫度依賴性），因此線性模型（Ridge）會遭遇較大的 Model Bias，而 DNN 透過多層 ReLU 成功捕捉了這些特徵。
 
@@ -327,7 +324,7 @@ $$
 
 **2) Bias-Variance 觀點**
 - Ridge：bias 較高、variance 較低，對小資料更穩健，且較不容易出現劇烈過擬合。
-- DNN：variance 較高，需要搭配 validation、early stopping、正則化（L2/Dropout 等）控制過擬合；本案例的 early stopping（約 132 epoch）就是用來避免訓練過久導致泛化變差。
+- DNN：variance 較高，需要搭配 validation、early stopping、正則化（L2/Dropout 等）控制過擬合；本案例的 early stopping（於第 153 epoch 觸發，並還原第 123 epoch 最佳權重）就是用來避免訓練過久導致泛化變差。
 
 **3) 誤差型態（Error profile）**
 - Ridge：若殘差圖呈現明顯曲線或分段結構，常暗示「線性假設不足」或「需要特徵交互」。
@@ -339,13 +336,13 @@ $$
 
 **5) 工程成本**
 - Ridge：訓練/部署快、更新簡單，適合做第一版可用系統或作為保底模型（fallback）。
-- DNN：需要更多調參與訓練監控，但在此案例中換得較明顯的 RMSE/$R^2$ 改善，適合追求更高精度的情境。
+- DNN：需要更多調參與訓練監控，但在此案例中換得較明顯的 RMSE / $R^2$ 改善，適合追求更高精度的情境。
 
 ### 7.2 Parity plot：預測值是否貼近理想對角線？
 
 Parity plot（`y_true` vs `y_pred`）是一種工程上非常直觀的診斷圖：
 
-- 點越貼近紅色對角線 $y=\hat{y}$，代表預測越準
+- 點越貼近紅色對角線 $y=\hat{y}$ ，代表預測越準
 - 若呈現系統性偏移（整體偏高/偏低），可能表示校正不足或特徵不足
 
 ![Parity plot](outputs/P4_Unit15_Example_FuelGasEmission/figs/parity_plot.png)
@@ -375,25 +372,25 @@ $$
 
 ## 8. 推論（Inference）與交付物（Artifacts）
 
-Notebook 會對 `Part_4/data/fuel_gas/test.csv` 產生 `NOX` 預測並輸出到：
+Notebook 會對 `Part_4/Unit15/data/fuel_gas/test.csv` 產生 `NOX` 預測並輸出到：
 
-- 預測檔：`Part_4/outputs/P4_Unit15_Example_FuelGasEmission/nox_predictions_test.csv`
-- 指標檔：`Part_4/outputs/P4_Unit15_Example_FuelGasEmission/metrics.json`
-- 圖片：`Part_4/outputs/P4_Unit15_Example_FuelGasEmission/figs/*.png`
-- 模型/Scaler：`Part_4/outputs/P4_Unit15_Example_FuelGasEmission/models/`
+- 預測檔：`Part_4/Unit15/outputs/P4_Unit15_Example_FuelGasEmission/nox_predictions_test.csv`
+- 指標檔：`Part_4/Unit15/outputs/P4_Unit15_Example_FuelGasEmission/metrics.json`
+- 圖片：`Part_4/Unit15/outputs/P4_Unit15_Example_FuelGasEmission/figs/*.png`
+- 模型/Scaler：`Part_4/Unit15/outputs/P4_Unit15_Example_FuelGasEmission/models/`
 
 ### 8.1 範例執行結果：`test.csv` 前幾筆預測（Notebook 輸出）
 
-以下展示輸出檔的前 6 筆（僅示範格式，實際以檔案為準）：
+以下展示輸出檔的前 6 筆（ `test.csv` 共 2,224 筆，預測值平均 `67.58`、標準差 `10.10`、範圍 `48.02 ~ 121.35`，與訓練集 `NOX` 平均 `67.66`、標準差 `10.77` 高度接近）：
 
 | row | NOX（pred） |
 |---:|---:|
-| 1 | 52.9326 |
-| 2 | 71.1856 |
-| 3 | 69.2194 |
-| 4 | 81.8403 |
-| 5 | 76.8035 |
-| 6 | 59.8365 |
+| 1 | 52.3829 |
+| 2 | 71.0208 |
+| 3 | 65.2413 |
+| 4 | 81.2629 |
+| 5 | 78.1650 |
+| 6 | 60.1965 |
 
 ### 8.2 範例執行結果：`test.csv` 預測分佈視覺化（Notebook 輸出）
 
@@ -463,7 +460,7 @@ $$
 
 常見效果：加速收斂、改善梯度傳遞、提升訓練穩定性。
 
-（若你在環境中有 TensorFlow/Keras，本案例 Notebook 會自動切換到 Keras 版本並可加入 BN/Dropout；若無 TensorFlow，則以 sklearn 的 MLPRegressor 完成 DNN/MLP 訓練，概念一致但不包含 BN/Dropout 層。）
+（本案例 Notebook 使用 TensorFlow / Keras 實作，並於模型定義程式碼中保留 `BatchNormalization` 與 `Dropout` 的註解範例，學生可取消註解並比較加入正則化前後的泛化效果。）
 
 ### 9.2 你應該觀察什麼？
 
@@ -483,18 +480,18 @@ $$
 
 請搭配本附錄的程式碼範例執行：
 
-- `Part_4/Unit15_Appendix_FuelGasEmission.ipynb`
+- `Part_4/Unit15/Unit15_Example_FuelGasEmission.ipynb`
 
 Notebook 內容包含：資料讀取、基線模型、DNN 建模、訓練、評估（含圖片）、推論與模型保存。
 
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
 - 課程單元：Unit15 範例：燃氣渦輪排放預測
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-12-09
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

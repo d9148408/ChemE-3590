@@ -1,9 +1,9 @@
-# Unit15_Example_distillation | Distillation Column: DNN predicts ethanol molar concentration
+# Unit15_Example_Distillation | Distillation Column: DNN predicts ethanol molar concentration
 
 本附錄提供一個蒸餾塔（distillation column）的工業資料案例，示範如何用 **DNN (MLP) 回歸**建立軟測器（soft sensor），由塔內溫度分佈與流量等可量測訊號，預測產品端 **ethanol molar concentration**（資料欄位：`Ethanol concentration`）。
 
-資料來源: 
-Kaggle Quality Prediction in a Mining Process
+資料來源：
+Kaggle Distillation Column Dataset
 https://www.kaggle.com/datasets/jorgecote/distillation-column/
 
 Cote-Ballesteros, J. E., Grisales Palacios, V. H., & Rodriguez-Castellanos, J. E. (2022). A Hybrid Approach Variable Selection Algorithm Based on Mutual Information for Data-Driven Industrial Soft-Sensor Applications. Ciencia E Ingenieria Neogranadina, 32(1), 59–70. https://doi.org/10.18359/rcin.5644
@@ -32,7 +32,7 @@ $$
 
 #### 1.1.2 相對揮發度
 
-相對揮發度（relative volatility）$\alpha_{ij}$ 定義為：
+相對揮發度（relative volatility） $\alpha_{ij}$ 定義為：
 
 $$
 \alpha_{ij} = \frac{y_i/x_i}{y_j/x_j} = \frac{P_i^{sat}}{P_j^{sat}}
@@ -56,16 +56,18 @@ McCabe-Thiele 方法是蒸餾塔設計的經典圖解法，基於以下假設：
 操作線方程：
 
 精餾段（rectifying section）：
+
 $$
 y_{n+1} = \frac{R}{R+1}x_n + \frac{x_D}{R+1}
 $$
 
 提餾段（stripping section）：
+
 $$
 y_m = \frac{L'}{V'}x_{m-1} - \frac{B x_B}{V'}
 $$
 
-其中 $R$ 為回流比（reflux ratio），$x_D$ 和 $x_B$ 分別為塔頂和塔底產品組成。
+其中 $R$ 為回流比（reflux ratio）， $x_D$ 和 $x_B$ 分別為塔頂和塔底產品組成。
 
 ### 1.2 軟測器（Soft Sensor）的重要性
 
@@ -158,9 +160,10 @@ df = pd.read_csv(DATA_PATH, sep=';', converters={'L': parse_sci, 'V': parse_sci}
 ![Target distribution](outputs/P4_Unit15_Example_Distillation/figs/target_hist.png)
 
 **統計特性**：
-- 最小值：0.538
-- 最大值：0.892
-- 分佈特徵：資料呈現相對均勻的分佈，無明顯偏態
+- 平均值（Mean）：0.7922
+- 中位數（Median）：0.8175（標準差 0.0764）
+- 範圍：0.5382 ~ 0.8918
+- 分佈特徵：資料呈現明顯**左偏分佈**，且在穩態高純度操作點（約 0.84 ~ 0.86）具有顯著尖峰（Mean < Median）
 
 > [!NOTE]
 > 乙醇濃度範圍的物理意義
@@ -186,9 +189,9 @@ $$
 - $\rho \in [-1, 1]$
 
 **解釋**：
-- $\rho = 1$：完全正相關
-- $\rho = -1$：完全負相關  
-- $\rho = 0$：無線性相關
+- $\rho = 1$ ：完全正相關
+- $\rho = -1$ ：完全負相關  
+- $\rho = 0$ ：無線性相關
 
 > [!WARNING]
 > 相關性的限制
@@ -211,8 +214,8 @@ $$
 | | `T3` | -0.886 | 溫度越高，輕組分越少 |
 | **正相關（流量/分配）** | `B` | 0.321 | 塔底流量影響物料平衡 |
 | | `F` | 0.272 | 進料量影響整體操作 |
-| **弱相關** | `L` / `V` | ≈ -0.009 | 內部流量變化小 |
-| **無變化** | `Pressure` | NaN | 恆定於 1.01 bar |
+| **弱相關** | `L` / `V` | ≈ -0.009 | 原始欄位含極端大值，須經截斷處理 |
+| **無變化** | `Pressure` | NaN（已自相關圖排除） | 恆定於 1.01 bar（常壓操作，標準差為 0） |
 
 #### 3.2.3 熱力學解釋
 
@@ -286,23 +289,22 @@ X_train, X_valid, y_train, y_valid = train_test_split(
 
 #### 4.2.2 Clipping 策略
 
-**方法**：基於訓練集統計量設定上限
+**方法**：僅基於訓練集低於 $10^6$ 的正常操作樣本計算合理上限，再套用至三資料集
 
 ```python
-# 只用訓練集計算上限
-cap_L = np.percentile(X_train['L'], 99.5)
-cap_V = np.percentile(X_train['V'], 99.5)
-
-# 套用到所有資料集
-for df in [X_train, X_valid, X_test]:
-    df['L'] = np.clip(df['L'], None, cap_L)
-    df['V'] = np.clip(df['V'], None, cap_V)
+# 只用訓練集計算合理上限 (低於 1e6 之最大值)
+for c in ['L', 'V']:
+    idx = col_to_idx[c]
+    train_vals = X_train[:, idx]
+    below = train_vals[train_vals < 1e6]
+    cap = float(below.max()) if below.size else float(np.quantile(train_vals, 0.99))
+    for arr in (X_train, X_valid, X_test):
+        arr[:, idx] = np.clip(arr[:, idx], a_min=None, a_max=cap)
 ```
 
 **執行結果**：
-- `L` 上限 = 22,500 Kg mol/hour
-- `V` 上限 = 22,650 Kg mol/hour
-- 約 5.9% (258/4408) 的樣本被 clipping
+- `L` 上限 = 22,500.0 Kg mol/hour（訓練集偵測到 178 筆 $\ge 10^6$ 極端值）
+- `V` 上限 = 22,650.0 Kg mol/hour（訓練集偵測到 178 筆 $\ge 10^6$ 極端值）
 
 > [!TIP]
 > Clipping 的目的
@@ -327,6 +329,7 @@ $$
 - $\sigma_{\text{train}}$ 為訓練集標準差
 
 **重要原則**：
+
 $$
 \mu_{\text{train}}, \sigma_{\text{train}} \text{ 必須只由訓練集估計}
 $$
@@ -370,6 +373,7 @@ X_test_s = scaler_X.transform(X_test)
 Ridge 回歸是線性回歸加上 L2 正則化：
 
 **目標函數**：
+
 $$
 \min_{\mathbf{w}, b}\ \frac{1}{n}\sum_{i=1}^{n}\left(y_i-(\mathbf{w}^\top \mathbf{x}_i + b)\right)^2 + \lambda \|\mathbf{w}\|_2^2
 $$
@@ -377,11 +381,11 @@ $$
 其中：
 - 第一項：均方誤差（MSE）
 - 第二項：L2 正則化項
-- $\lambda$：正則化強度
+- $\lambda$ ：正則化強度
 
 **閉式解**（closed-form solution）：
 
-定義設計矩陣 $\mathbf{X} \in \mathbb{R}^{n \times d}$，則：
+定義設計矩陣 $\mathbf{X} \in \mathbb{R}^{n \times d}$ ，則：
 
 $$
 \mathbf{w}^* = (\mathbf{X}^\top\mathbf{X} + \lambda\mathbf{I})^{-1}\mathbf{X}^\top\mathbf{y}
@@ -417,10 +421,10 @@ $$
 $$
 
 其中：
-- $\mathbf{h}^{(l)}$：第 $l$ 層的激活值（activation）
-- $\mathbf{W}^{(l)}, \mathbf{b}^{(l)}$：第 $l$ 層的權重和偏置
-- $\phi(\cdot)$：激活函數（activation function）
-- $L$：總層數
+- $\mathbf{h}^{(l)}$ ：第 $l$ 層的激活值（activation）
+- $\mathbf{W}^{(l)}, \mathbf{b}^{(l)}$ ：第 $l$ 層的權重和偏置
+- $\phi(\cdot)$ ：激活函數（activation function）
+- $L$ ：總層數
 
 #### 5.2.2 激活函數
 
@@ -439,19 +443,27 @@ $$
 - 引入稀疏性（sparsity）
 
 **輸出層**：線性激活（恆等函數）
+
 $$
 \hat{y} = z^{(L)} \quad \text{(for regression)}
 $$
 
 #### 5.2.3 損失函數
 
-**均方誤差（Mean Squared Error, MSE）**：
+本實作採用 **Huber Loss**（結合小誤差區間之平滑 MSE 與大誤差區間之穩健 MAE，特別適合含偶發異常尖峰之工業製程數據）：
+
+$$
+\mathcal{L}_\delta(y, \hat{y}) = \begin{cases} \frac{1}{2}(y - \hat{y})^2 & \text{if } |y - \hat{y}| \le \delta \\ \delta |y - \hat{y}| - \frac{1}{2}\delta^2 & \text{otherwise} \end{cases}
+$$
+
+作為對照，標準**均方誤差（Mean Squared Error, MSE）**為：
 
 $$
 \mathcal{L}(\mathbf{w}) = \frac{1}{n}\sum_{i=1}^{n}(y_i-\hat{y}_i)^2
 $$
 
 **梯度**：
+
 $$
 \frac{\partial \mathcal{L}}{\partial \hat{y}_i} = -\frac{2}{n}(y_i - \hat{y}_i)
 $$
@@ -461,16 +473,19 @@ $$
 反向傳播基於鏈式法則（chain rule）計算梯度：
 
 **輸出層梯度**：
+
 $$
 \delta^{(L)} = \frac{\partial \mathcal{L}}{\partial \mathbf{z}^{(L)}} = \frac{\partial \mathcal{L}}{\partial \hat{y}} \cdot \frac{\partial \hat{y}}{\partial \mathbf{z}^{(L)}}
 $$
 
 **隱藏層梯度**（遞迴計算）：
+
 $$
 \delta^{(l)} = \left((\mathbf{W}^{(l+1)})^\top \delta^{(l+1)}\right) \odot \phi'(\mathbf{z}^{(l)})
 $$
 
 **權重梯度**：
+
 $$
 \frac{\partial \mathcal{L}}{\partial \mathbf{W}^{(l)}} = \delta^{(l)} (\mathbf{h}^{(l-1)})^\top
 $$
@@ -494,10 +509,10 @@ $$
 $$
 
 **超參數**：
-- $\beta_1 = 0.9$（一階動量）
-- $\beta_2 = 0.999$（二階動量）
-- $\eta$：學習率（learning rate）
-- $\epsilon = 10^{-8}$（數值穩定項）
+- $\beta_1 = 0.9$ （一階動量）
+- $\beta_2 = 0.999$ （二階動量）
+- $\eta$ ：學習率（learning rate）
+- $\epsilon = 10^{-8}$ （數值穩定項）
 
 #### 5.2.6 學習率調度（Learning Rate Scheduling）
 
@@ -538,6 +553,7 @@ else:
 **Dropout**（若使用）：
 
 訓練時隨機丟棄神經元：
+
 $$
 \mathbf{h}_{\text{dropout}} = \mathbf{h} \odot \mathbf{m}, \quad m_i \sim \text{Bernoulli}(p)
 $$
@@ -573,9 +589,9 @@ R^2=1-\frac{\sum_{i=1}^{n}(y_i-\hat{y}_i)^2}{\sum_{i=1}^{n}(y_i-\bar{y})^2} = 1 
 $$
 
 **解釋**：
-- $R^2 = 1$：完美預測
-- $R^2 = 0$：預測等同於均值
-- $R^2 < 0$：預測比均值還差
+- $R^2 = 1$ ：完美預測
+- $R^2 = 0$ ：預測等同於均值
+- $R^2 < 0$ ：預測比均值還差
 
 **物理意義**：模型解釋的變異比例
 
@@ -600,48 +616,45 @@ $$
 
 ![Loss curve](outputs/P4_Unit15_Example_Distillation/figs/loss_curve.png)
 
-**訓練詳情**（sklearn-mlp backend）：
-- 總 epoch 數：116（early stopping）
-- 最終驗證損失：`val_loss ≈ 5e-6`
-- 最終驗證 MAE：`val_mae ≈ 0.002`
-- 學習率最終值：`1e-6`（經過多次 ReduceLROnPlateau）
+**訓練詳情**（TensorFlow / Keras 2.10.1 GPU，`128 → 64 → 32 → 1`，共 13,057 參數，Huber Loss）：
+- 訓練輪數：500 / 500 輪（最佳驗證損失出現於 **Epoch 496**，並由 `EarlyStopping(restore_best_weights=True)` 自動還原最佳權重）
+- 最佳驗證 Huber Loss：`2.8482e-06`（對數座標清楚呈現中後期平穩下降）
+- 最佳驗證 MAE：`0.001503` mol/mol
+- 最終學習率：`1.00e-06`（經 `ReduceLROnPlateau` 自動階梯衰減）
 
 **觀察**：
-- ✓ Train 和 Valid loss 同步下降
-- ✓ 無明顯過擬合跡象
-- ✓ 收斂穩定
+- ✓ 訓練與驗證 Huber Loss 及 MAE 在對數尺度下同步平穩收斂
+- ✓ 驗證曲線始終緊隨訓練曲線，無過擬合發散跡象
+- ✓ 收斂高度穩定
 
 ### 6.2 性能比較：Ridge vs DNN
 
 #### 6.2.1 量化結果
 
 **執行環境**：
-- Backend: `sklearn-mlp`
-- 資料切分：Train 3085 / Valid 661 / Test 662
+- Backend: `tensorflow/keras`（TensorFlow 2.10.1 + NVIDIA RTX 4090，固定 `SEED = 42`）
+- 資料切分：Train 3,085 / Valid 661 / Test 662
 
 **Test Set 性能**：
 
-| 模型 | MAE | RMSE | R² | 改善幅度 |
-|-----|-----|------|----|----|
-| **Ridge** | 0.004795 | 0.007037 | 0.9922 | - |
-| **DNN (MLP)** | 0.001942 | 0.003374 | 0.9982 | ↓ 59.5% MAE |
+| 模型 | MAE (mol/mol) | RMSE (mol/mol) | $R^2$ | 改善幅度 |
+| :--- | :---: | :---: | :---: | :---: |
+| **Ridge Baseline** | 0.004795 | 0.007037 | 0.9922 | — |
+| **DNN (MLP, Huber Loss)** | **0.001767** | **0.005661** | **0.9949** | **MAE ↓ 63.1% / RMSE ↓ 19.6%** |
 
 **改善百分比**：
-- MAE：$(0.004795 - 0.001942) / 0.004795 \times 100\% = 59.5\%$
-- RMSE：$(0.007037 - 0.003374) / 0.007037 \times 100\% = 52.0\%$
-- R²：從 0.9922 提升至 0.9982
+- MAE： $(0.004795 - 0.001767) / 0.004795 \times 100\% = 63.1\%$
+- RMSE： $(0.007037 - 0.005661) / 0.007037 \times 100\% = 19.6\%$
+- $R^2$ ：由 0.9922 提升至 0.9949
 
 #### 6.2.2 深度分析
 
 **Ridge 的表現**：
-- $R^2 = 0.9922$ 已經很高
-- 表示線性關係能解釋 99.22% 的變異
-- 證明溫度與組成存在強線性相關
+- $R^2 = 0.9922$ 已經相當高，表示線性組合能解釋 99.22% 的變異，反映塔板溫度與乙醇組成間存在強烈的近似線性關係。
 
-**DNN 的優勢**：
-- 進一步降低誤差約 50-60%
-- 捕捉到非線性和交互作用
-- 在高精度要求場景下優勢明顯
+**DNN 的優勢與誤差結構洞察**：
+- 平均絕對誤差 **MAE 大幅降低 63.1%**（達 `0.001767` mol/mol，約 0.18% 莫耳濃度誤差），證明 DNN 成功捕捉非線性汽液平衡與流量耦合效應；
+- RMSE 降幅（19.6%）相對小於 MAE，係因測試集中存在 2 筆高純度區域離群樣本（殘差約 +0.086 與 +0.101），平方項會放大少數異常點權重，這也同時印證訓練時採用 **Huber Loss** 使絕大多數工況點維持極高穩健精度的價值。
 
 **實務建議**：
 
@@ -713,6 +726,7 @@ Parity plot 用於視覺化預測品質：
 #### 7.2.1 理論
 
 殘差定義：
+
 $$
 r_i = y_i - \hat{y}_i
 $$
@@ -729,9 +743,8 @@ $$
 ![Residual plot](outputs/P4_Unit15_Example_Distillation/figs/residual_plot.png)
 
 **觀察**：
-- ✓ 殘差隨機分佈
-- ✓ 無明顯結構
-- ✓ 變異數相對穩定
+- ✓ 絕大多數測試樣本殘差緊密隨機分佈於零線與 $\pm 2\sigma$ （ $-0.0110 \sim +0.0116$ ）區間內，均值僅 `+0.00027`（無系統性偏差）、標準差 `0.00566`
+- ✓ 僅於高濃度區間（約 0.78–0.80 預測處）觀測到 2 筆顯著正殘差離群點，建議於產線部署時結合輸入異常偵測機制加以標記
 
 ### 7.3 預測分佈比較
 
@@ -751,21 +764,18 @@ $$
 - ✓ 峰值位置一致
 - ✓ 尾部行為相似
 
-### 7.4 特徵關係散點圖
+### 7.4 關鍵物理特徵趨勢檢核（Sanity Check）
 
 #### 7.4.1 執行結果
 
-![test: y_pred vs Pressure/T14](outputs/P4_Unit15_Example_Distillation/figs/test_pred_scatter.png)
+![Physical Sanity Check: T1 and B vs Ethanol Concentration](outputs/P4_Unit15_Example_Distillation/figs/test_pred_scatter.png)
 
-**分析**：
-- **Pressure vs 預測值**：
-  - Pressure 恆定於 1.01 bar（無變化）
-  - 預測值仍有變化 → 由其他特徵驅動
-  
-- **T14 vs 預測值**：
-  - 呈現負相關趨勢（符合理論）
-  - 塔底溫度↑ → 乙醇濃度↓
-  - 散點分佈合理
+**物理趨勢分析**（因原 `Pressure` 欄位恆定於 1.01 bar 無變化，改以最具熱力學代表性之塔頂溫度 `T1` 與塔底流量 `B` 同步對照真實值與預測值）：
+- **塔頂溫度 `T1` vs. 乙醇濃度（ $r = -0.9810$ ）**：
+  - 預測點（藍點）與真實測試點（灰點）幾乎完全重合，呈現平滑單調遞減之汽液平衡（VLE）曲線；
+  - 當塔頂溫度由 $350.8\,\mathrm{K}$ 升至 $352.3\,\mathrm{K}$ ，乙醇莫耳分率由約 $0.89$ 單調下降至 $0.54$ ，高度吻合熱力學沸點規律。
+- **塔底流量 `B` vs. 乙醇濃度（ $r = +0.3205$ ）**：
+  - 預測分佈在各操作流量階梯（ $B \approx 90 \sim 450$ ）皆精準追蹤真實測試值區間，展現對多變數物料平衡之捕捉能力。
 
 ---
 
@@ -773,13 +783,13 @@ $$
 
 ### 8.1 主要成果
 
-1. **成功建立軟測器**：
-   - 使用 DNN 達成 R² = 0.9982
-   - MAE = 0.001942（約 0.2% 濃度誤差）
+1. **成功建立蒸餾塔軟測器**：
+   - 使用 3 層漏斗型 Keras DNN（`128 → 64 → 32 → 1`，Huber Loss）達成測試集 **$R^2 = 0.9949$**、**RMSE = 0.005661**；
+   - **MAE = 0.001767**（約 0.18% 莫耳濃度平均誤差），並通過冷啟動重載驗證（最大誤差 `0.00e+00`）。
 
 2. **模型比較**：
-   - Ridge 已有良好表現（R² = 0.9922）
-   - DNN 進一步提升 50-60% 精度
+   - Ridge 線性基準已有良好表現（ $R^2 = 0.9922$ ，MAE = 0.004795）；
+   - DNN 進一步將 MAE 大幅降低 **63.1%**、RMSE 降低 **19.6%**。
 
 3. **特徵重要性**：
    - 溫度剖面（T1-T3）為最重要特徵
@@ -828,14 +838,14 @@ $$
 
 ### 9.1 對應程式碼
 
-**Notebook**：`Part_4/Unit15_Example_distillation.ipynb`
+**Notebook**：`Part_4/Unit15/Unit15_Example_Distillation.ipynb`
 
 ### 9.2 輸出檔案
 
-**自動產生於**：`Part_4/outputs/P4_Unit15_Example_Distillation/`
+**自動產生於**：`Part_4/Unit15/outputs/P4_Unit15_Example_Distillation/`
 
 - **指標檔**：`metrics.json`
-- **圖片**：`figs/*.png`
+- **圖片**：`figs/*.png`（共 7 張全英文高清診斷圖）
   - `target_hist.png`
   - `corr_bar.png`
   - `loss_curve.png`
@@ -843,17 +853,16 @@ $$
   - `residual_plot.png`
   - `test_true_vs_pred_dist.png`
   - `test_pred_scatter.png`
-- **模型**：`models/` (scaler, Ridge, DNN)
+- **模型與縮放器**：`models/ethanol_dnn/`（TF 2.10 SavedModel 格式；TF 2.12+ 為 `ethanol_dnn.keras`）與 `models/scaler.joblib`
 
 ### 9.3 執行建議
 
 > [!NOTE]
 > 執行環境
 > 
-> - 建議從 `Part_4` 目錄執行
-> - Python 3.7+
-> - 依賴套件：numpy, pandas, scikit-learn, matplotlib, seaborn
-> - 選配：tensorflow/keras（若要用 Keras backend）
+> - 建議從 `Part_4/Unit15` 目錄執行（本課程驗證環境：PY310 Conda、TensorFlow 2.10.1 + GPU）
+> - Python 3.10+
+> - 依賴套件：numpy, scipy, pandas, scikit-learn, matplotlib, seaborn, tensorflow/keras, joblib
 
 ---
 
@@ -870,11 +879,11 @@ $$
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
-- 課程單元：Unit15 - 蒸餾塔軟測器建置實例
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
+- 課程單元：Unit 15 - 蒸餾塔軟測器建置實例
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-12-08
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。

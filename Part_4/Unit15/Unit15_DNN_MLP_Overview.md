@@ -62,7 +62,8 @@
 
 **深度神經網路(Deep Neural Network, DNN)** 是指具有**多個隱藏層**的神經網路。當隱藏層數量增加時，網路能夠學習更複雜、更抽象的特徵表示。
 
-https://playground.tensorflow.org/
+> [!TIP]
+> **互動視覺化體驗**：建議前往 [TensorFlow Playground](https://playground.tensorflow.org/) 即時調整隱藏層數、神經元寬度與激活函數，直觀觀察神經網路決策邊界的變化。
 
 ### 1.2 歷史發展
 
@@ -189,7 +190,7 @@ $$
 **適用場景**:
 - 預測連續數值的回歸問題
 - 對大誤差敏感,因為誤差被平方放大
-- 適合目標變數分布較為均勻的情況
+- 適合目標變數分佈較為均勻的情況
 
 **優點**: 數學性質良好,可微分,梯度計算簡單  
 **缺點**: 對異常值非常敏感
@@ -211,10 +212,7 @@ $$
 3. **Huber Loss**:
 
 $$
-L_{\delta}(y, \hat{y}) = \begin{cases}
-\frac{1}{2}(y - \hat{y})^2 & \text{if } |y - \hat{y}| \leq \delta \\
-\delta |y - \hat{y}| - \frac{1}{2}\delta^2 & \text{otherwise}
-\end{cases}
+L_{\delta}(y, \hat{y}) = \begin{cases} \frac{1}{2}(y - \hat{y})^2 & \text{if } |y - \hat{y}| \leq \delta \\ \delta |y - \hat{y}| - \frac{1}{2}\delta^2 & \text{otherwise} \end{cases}
 $$
 
 **適用場景**:
@@ -274,7 +272,7 @@ $$
 - 標籤為整數格式(0, 1, 2, ..., C-1),而非one-hot編碼
 - 節省記憶體,適合類別數量很多的情況
 
-### 損失函數選擇指南
+#### 損失函數選擇指南
 
 | 問題類型 | 推薦損失函數 | 輸出層激活函數 |
 |---------|------------|---------------|
@@ -567,7 +565,7 @@ $$
 
 #### 2.1.5 Softmax
 
-**核心概念**: Softmax 將一組數值轉換為機率分布，常用於多類別分類的輸出層。
+**核心概念**: Softmax 將一組數值轉換為機率分佈，常用於多類別分類的輸出層。
 
 $$
 f(x_i) = \frac{e^{x_i}}{\sum_{j=1}^{C} e^{x_j}}, \quad i = 1, 2, \ldots, C
@@ -579,7 +577,7 @@ $$
 - 🎯 **競爭機制**: 最大的輸入會得到最大的機率
 
 **直覺理解**:
-假設有3個類別的原始分數：$[2.0, 1.0, 0.1]$
+假設有3個類別的原始分數： $[2.0, 1.0, 0.1]$
 
 經過 Softmax:
 ```
@@ -647,7 +645,7 @@ model.add(Dense(1, activation='linear'))
 | 隱藏層 | 一般情況 | **ReLU** | 計算快、效果好、首選 |
 | 隱藏層 | 避免dying ReLU | **Leaky ReLU** | 負區域有梯度，更穩健 |
 | 輸出層 | 二元分類 | **Sigmoid** | 輸出0~1機率 |
-| 輸出層 | 多類別分類 | **Softmax** | 輸出機率分布，總和為1 |
+| 輸出層 | 多類別分類 | **Softmax** | 輸出機率分佈，總和為1 |
 | 輸出層 | 回歸 | **Linear** | 輸出任意實數 |
 
 **詳細決策流程圖**:
@@ -749,7 +747,7 @@ model.add(Dense(1, activation='linear'))
 | Leaky ReLU | 隱藏層 | 解決 Dying ReLU |
 | Sigmoid | 二元分類輸出 | 輸出0~1機率 |
 | Tanh | RNN門控 | 零中心、-1~1 |
-| Softmax | 多類別輸出 | 機率分布、總和為1 |
+| Softmax | 多類別輸出 | 機率分佈、總和為1 |
 | Linear | 回歸輸出 | 任意實數 |
 
 > [!IMPORTANT]
@@ -810,12 +808,6 @@ $$
 - 如果下一層不減半 `Dense(128 → 128)`: $128 \times 128 = 16,384$ 個權重
 - 如果下一層變寬 `Dense(128 → 256)`: 參數量會暴增
 
-每一層的參數量計算公式如下：
-
-$$
-\text{參數量} = (\text{輸入節點數} \times \text{輸出節點數}) + \text{偏差項}
-$$
-
 **理論依據**：
 根據**奧卡姆剃刀 (Occam's Razor)** 原則，在效能相似的情況下，越簡單的模型（參數越少）越好。
 
@@ -858,7 +850,7 @@ $$
 
 **情況 1: 輸入特徵很少（< 20 個）**
 - 通常需要把第一層設得比輸入層大（例如 2 倍或更高）
-- **原因**: 假設您有兩個特徵 $x_1$ 和 $x_2$，模型可能需要學習它們的組合（如 $x_1 \times x_2$, $x_1^2$, $x_1+x_2$）
+- **原因**: 假設您有兩個特徵 $x_1$ 和 $x_2$ ，模型可能需要學習它們的組合（如 $x_1 \times x_2$ 、 $x_1^2$ 、 $x_1+x_2$ ）
 - 如果第一層太窄，模型就沒有足夠的空間去「展開」這些潛在的組合特徵
 
 **情況 2: 輸入特徵很多（> 1000 個）**
@@ -867,7 +859,7 @@ $$
 
 **常見的經驗公式 (Heuristics)**
 
-假設 $N_i$ 是輸入層節點數（特徵數），$N_o$ 是輸出層節點數，$N_h$ 是第一層隱藏層節點數。
+假設 $N_i$ 是輸入層節點數（特徵數）， $N_o$ 是輸出層節點數， $N_h$ 是第一層隱藏層節點數。
 
 **公式 A: 「2/3 規則」（最經典）**
 
@@ -930,7 +922,7 @@ $$
 **實例說明**
 
 假設您有 20 個輸入特徵，第一層設為 256 nodes：
-- 比例：$256 / 20 \approx 12.8$ 倍
+- 比例： $256 / 20 \approx 12.8$ 倍
 - 這在深度學習中是很常見的配置
 - 雖然遠大於「2倍規則」，但因為後面接了漏斗狀的收縮（256 → 128 → 64），且現代模型通常會搭配 Dropout 或 Batch Normalization 來防止過度擬合
 - 因此**「第一層寬一點」**通常是被允許且鼓勵的，因為它能確保不錯過任何微小的特徵關聯
@@ -1162,7 +1154,7 @@ DNN的優勢與限制 (4.3)
 **化工範例**:
 - 化學反應速率與溫度的關係（阿瑞尼士方程： $k = A e^{-E_a/RT}$ ）
 - 多組分精餾塔的分離效率
-- 聚合反應的分子量分布
+- 聚合反應的分子量分佈
 
 **為什麼DNN有效？**
 - 多層非線性激活函數可以逼近任意複雜的函數
@@ -1300,9 +1292,9 @@ model = Sequential([
 
 **案例A: 紅酒品質預測**
 - **輸入**: pH值、酸度、糖分、酒精濃度、硫酸鹽等11個理化指標
-- **輸出**: 品質評分 (0-10分)
-- **數據**: 1599筆紅酒樣本
-- **模型**: 5層DNN，準確率達85%
+- **輸出**: 品質評分 (0-10分，連續迴歸預測)
+- **數據**: 1,599筆紅酒樣本
+- **模型**: 多層漏斗型 DNN 迴歸模型，可捕捉理化性質與感官品質之非線性關聯（實作請參閱 `Unit15_Example_RedWine.ipynb`）
 
 **案例B: 聚合物性質預測**
 - **輸入**: 單體種類、配比、反應條件
@@ -1398,7 +1390,7 @@ model.compile(
 
 **蒸餾塔模擬**:
 - **輸入**: 進料組成、流量、回流比、塔板數、操作壓力
-- **輸出**: 塔頂/塔底組成、溫度分布、能耗
+- **輸出**: 塔頂/塔底組成、溫度分佈、能耗
 - **訓練**: 用嚴格模擬生成訓練數據
 - **部署**: 用於即時控制和優化
 
@@ -1423,12 +1415,12 @@ model = Sequential([
 
 #### 4.2.5 環境排放預測 🌍
 
-**應用場景**: 預測燃燒程序的污染物排放量
+**應用場景**: 預測燃燒程序的汙染物排放量
 
 **監管需求**:
 - 符合環保法規
 - 即時監控排放
-- 優化操作減少污染
+- 優化操作減少汙染
 
 **預測目標**:
 - **NOx** (氮氧化物)
@@ -1461,7 +1453,7 @@ model = Sequential([
 ```
 
 **環保效益**:
-- 🌱 減少污染物排放
+- 🌱 減少汙染物排放
 - 📊 符合法規要求
 - 💰 避免罰款
 - ⚡ 優化能源效率
@@ -1476,7 +1468,7 @@ model = Sequential([
 - 需要控制多個操作參數
 
 **輸入變數** (多達20+個):
-- 礦石性質 (粒度分布、礦物組成)
+- 礦石性質 (粒度分佈、礦物組成)
 - 浮選劑種類和用量
 - pH值
 - 空氣流量
@@ -1626,7 +1618,7 @@ model = Sequential([
 | 品質預測 | 原料→產品性質 | 端到端預測 |
 | 故障診斷 | 多感測器異常檢測 | 模式識別能力強 |
 | 過程模擬 | 快速替代嚴格模擬 | 預測速度快 |
-| 排放預測 | 燃燒→污染物 | 即時預測 |
+| 排放預測 | 燃燒→汙染物 | 即時預測 |
 | 浮選過程 | 多參數控制 | 整合多源數據 |
 
 > [!IMPORTANT]
@@ -1698,11 +1690,14 @@ Keras簡介與環境設置 (5.1)
 #### 5.1.2 環境安裝
 
 ```bash
-# 安裝TensorFlow (包含Keras)
+# 安裝 TensorFlow (包含 Keras)
 pip install tensorflow
 
-# 或安裝特定版本
-pip install tensorflow==2.15.0
+# 若於 Windows 原生 GPU 環境 (如本課程 PY310 Conda 環境)，使用最後支援 Windows 原生 GPU 之 2.10 系列
+pip install tensorflow==2.10.1
+
+# 若於 Google Colab 或 Linux GPU 環境，可直接安裝最新版本 (如 2.15+)
+# pip install tensorflow==2.15.0
 
 # 驗證安裝
 python -c "import tensorflow as tf; print(tf.__version__)"
@@ -1980,17 +1975,17 @@ model = Sequential([
 ])
 ```
 
-### ⚠️ 工業數據回歸任務中的BatchNormalization使用建議
+##### ⚠️ 工業數據回歸任務中的 BatchNormalization 使用建議
 
 **問題**: 如果輸入數據已經使用StandardScaler進行標準化,是否還需要BatchNormalization?
 
 **答案**: **視情況而定**
 
-#### 情況1: 淺層網路 (≤ 3-4層) + 已標準化數據
+**情況 1: 淺層網路 (≤ 3-4 層) + 已標準化數據**
 **建議**: **不需要BatchNormalization**
 
 **理由**:
-- 輸入數據已標準化,第一層的輸入分布已經良好
+- 輸入數據已標準化,第一層的輸入分佈已經良好
 - 淺層網路梯度傳播問題不明顯
 - 增加BatchNorm會增加計算成本和模型複雜度
 - 在小數據集上可能產生過擬合
@@ -2005,12 +2000,12 @@ model = Sequential([
 ])
 ```
 
-#### 情況2: 深層網路 (> 4層) + 已標準化數據
+**情況 2: 深層網路 (> 4 層) + 已標準化數據**
 **建議**: **建議使用BatchNormalization**
 
 **理由**:
-- 即使輸入標準化了,深層網路中間層的分布仍可能shift
-- BatchNorm在每一層都重新標準化,穩定各層分布
+- 即使輸入標準化了,深層網路中間層的分佈仍可能shift
+- BatchNorm在每一層都重新標準化,穩定各層分佈
 - 幫助梯度傳播,加速訓練
 
 ```python
@@ -2033,7 +2028,7 @@ model = Sequential([
 ])
 ```
 
-#### 情況3: 數據未標準化
+**情況 3: 數據未標準化**
 **建議**: **強烈建議使用StandardScaler + BatchNormalization**
 
 **理由**:
@@ -2041,13 +2036,13 @@ model = Sequential([
 - 再用BatchNorm穩定訓練過程
 - 兩者作用不同,可以互補
 
-### 最佳實踐建議
+**BatchNormalization 最佳實踐對照表**
 
 | 網路深度 | 數據是否標準化 | 是否使用BatchNorm | 說明 |
 |---------|--------------|-----------------|------|
 | 淺層(≤4層) | 是 | 可選 | 通常不需要,除非訓練不穩定 |
 | 淺層(≤4層) | 否 | 建議使用 | 先StandardScaler,可選BatchNorm |
-| 深層(>4層) | 是 | 建議使用 | 穩定各層分布,加速收斂 |
+| 深層(>4層) | 是 | 建議使用 | 穩定各層分佈,加速收斂 |
 | 深層(>4層) | 否 | 強烈建議 | StandardScaler + BatchNorm都需要 |
 
 **化工工業應用經驗**:
@@ -2086,10 +2081,10 @@ Activation('relu')
 
 | 初始化方法 | 說明 | 適用激活函數 |
 |-----------|------|--------------| 
-| `glorot_uniform` (Xavier Uniform) | 預設值，均勻分布 | Sigmoid, Tanh, Softmax |
-| `glorot_normal` (Xavier Normal) | 常態分布 | Sigmoid, Tanh, Softmax |
-| `he_uniform` | 均勻分布 | ReLU, Leaky ReLU |
-| `he_normal` | 常態分布 | ReLU, Leaky ReLU |
+| `glorot_uniform` (Xavier Uniform) | 預設值，均勻分佈 | Sigmoid, Tanh, Softmax |
+| `glorot_normal` (Xavier Normal) | 常態分佈 | Sigmoid, Tanh, Softmax |
+| `he_uniform` | 均勻分佈 | ReLU, Leaky ReLU |
+| `he_normal` | 常態分佈 | ReLU, Leaky ReLU |
 | `zeros` | 全部初始化為0 | 偏差項 |
 | `ones` | 全部初始化為1 | - |
 
@@ -2230,10 +2225,10 @@ optimizer = RMSprop(
 )
 ```
 
-#### 6.2.4 AdaGrad, Adadelta, Nadam 等
+#### 6.2.4 Adagrad, Adadelta, Nadam 等
 
 ```python
-from tensorflow.keras.optimizers import AdaGrad, Adadelta, Nadam
+from tensorflow.keras.optimizers import Adagrad, Adadelta, Nadam
 ```
 
 **優化器選擇建議**:
@@ -2527,18 +2522,18 @@ history = model.fit(
 - 設定較大值(如100-500)
 - 搭配EarlyStopping自動停止
 
-### 🔑 Batch Size, Iteration, Epoch 關係詳解
+#### 🔑 Batch Size, Iteration, Epoch 關係詳解
 
 初學者常常混淆這三個概念,以下用實例說明它們的關係。
 
-#### 基本概念
+**基本概念**
 
 假設我們有:
 - **訓練數據總量**: 1000筆
 - **batch_size**: 32
 - **epochs**: 10
 
-#### 計算關係
+**計算關係**
 
 **1. Iteration (迭代)**:
 - **定義**: 處理一個batch並進行一次參數更新
@@ -2553,7 +2548,7 @@ history = model.fit(
 - **計算**: Total updates = iterations × epochs
 - **本例**: 32 × 10 = **320次參數更新**
 
-#### 完整訓練流程圖
+**完整訓練流程圖**
 
 ```
 訓練數據: 1000筆
@@ -2579,7 +2574,7 @@ Epoch 10:
   └─ Iteration 32: 處理樣本 993-1000 → 更新權重 (第320次)
 ```
 
-#### 數學公式
+**數學公式**
 
 $$
 \text{Iterations per Epoch} = \left\lceil \frac{\text{Training Samples}}{\text{batch\_size}} \right\rceil
@@ -2589,16 +2584,16 @@ $$
 \text{Total Updates} = \text{Iterations per Epoch} \times \text{epochs}
 $$
 
-#### 不同batch_size的影響
+**不同 batch_size 的影響**
 
 | batch_size | Iterations/Epoch | 總更新次數 (10 epochs) | 特性 |
 |-----------|------------------|---------------------|------|
 | 8 | 125 | 1250 | 更新頻繁,梯度噪音大,泛化好 |
 | 32 | 32 | 320 | **平衡推薦** |
 | 128 | 8 | 80 | 更新少,訓練快,可能欠擬合 |
-| 1000 (全batch) | 1 | 10 | 每epoch只更新一次(不推薦) |
+| 1000 (全batch) | 1 | 10 | 每個 epoch 僅更新一次（不推薦） |
 
-#### 實用建議
+**實用建議**
 
 **選擇batch_size的考量**:
 1. **記憶體限制**: GPU記憶體不足時降低batch_size
@@ -2617,7 +2612,7 @@ Epoch 1/10
 - `32/32` 表示完成了32個iterations中的32個
 - 每個iteration處理32筆數據 (假設batch_size=32)
 
-#### 常見錯誤觀念
+**常見錯誤觀念**
 
 ❌ **誤解1**: "epochs越多越好"  
 ✅ **正確**: 過多epochs會過擬合,應搭配EarlyStopping
@@ -2734,7 +2729,7 @@ import datetime
 log_dir = "logs/fit/" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
 tensorboard_callback = TensorBoard(
     log_dir=log_dir,
-    histogram_freq=1,        # 記錄權重分布的頻率
+    histogram_freq=1,        # 記錄權重分佈的頻率
     write_graph=True,        # 記錄模型圖
     update_freq='epoch'      # 更新頻率
 )
@@ -2857,8 +2852,10 @@ print(f'Test MAE: {test_mae:.4f}')
 ### 9.2 詳細評估指標計算
 
 ```python
-# 進行預測
-y_pred = model.predict(X_test)
+# 進行預測 (使用 flatten() 轉為 1D 向量，避免後續與 y_test 相減發生 (N, N) 廣播錯誤)
+y_pred = model.predict(X_test).flatten()
+# 若訓練前曾對目標變數做 StandardScaler，評估前須先執行：
+# y_pred = y_scaler.inverse_transform(y_pred.reshape(-1, 1)).flatten()
 
 # 計算各種指標
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
@@ -2882,8 +2879,8 @@ print(f'R²:   {r2:.4f}')
 ### 10.1 model.predict() 方法
 
 ```python
-# 對測試集進行預測
-predictions = model.predict(X_test)
+# 對測試集進行預測 (轉為 1D 向量以與 y_test 對齊；若有對 y 標準化須先反標準化)
+predictions = model.predict(X_test).flatten()
 
 # 對單一樣本預測
 single_sample = X_test[0:1]  # 保持2D形狀
@@ -2895,21 +2892,21 @@ print(f'Actual: {y_test[0]:.4f}')
 ### 10.2 預測結果視覺化
 
 ```python
-# 回歸問題: 真實值 vs 預測值散點圖
+# 回歸問題: 真實值 vs 預測值散點圖 (注意 y_test 與 predictions 必須同為原始尺度!)
 plt.figure(figsize=(8, 8))
 plt.scatter(y_test, predictions, alpha=0.5)
 plt.plot([y_test.min(), y_test.max()], 
          [y_test.min(), y_test.max()], 
          'r--', lw=2, label='Perfect Prediction')
-plt.xlabel('Actual Values')
-plt.ylabel('Predicted Values')
+plt.xlabel('Actual Values (Original Scale)')
+plt.ylabel('Predicted Values (Original Scale)')
 plt.title('Actual vs Predicted')
 plt.legend()
 plt.grid(True)
 plt.show()
 
-# 殘差圖
-residuals = y_test - predictions
+# 殘差圖 (使用同為 1D 且原始尺度的陣列相減)
+residuals = np.ravel(y_test) - np.ravel(predictions)
 plt.figure(figsize=(10, 5))
 
 plt.subplot(1, 2, 1)
@@ -2939,21 +2936,24 @@ plt.show()
 
 Keras提供兩種主要的模型保存格式:**Keras格式 (.keras)** 和 **HDF5格式 (.h5)**。
 
-#### 11.1.1 Keras格式 (推薦,TensorFlow 2.x預設)
+#### 11.1.1 Keras 原生現代格式 (推薦：TF 2.12+ `.keras` 與 TF 2.10 SavedModel)
 
-**檔案格式**: `.keras` (單一檔案,實際上是zip壓縮檔)
+**檔案格式**:
+- **TensorFlow 2.12+ / Keras 3**：`.keras` 單一檔案（實際為 ZIP 壓縮結構）
+- **TensorFlow 2.10（如本課程本機 Windows GPU 環境）**：不指定副檔名之 **SavedModel** 目錄格式（`save_format='tf'`，不依賴舊版 `h5py`）
 
-**保存方式**:
+**跨版本自動相容保存方式**:
 ```python
-# 保存模型
-model.save('my_model.keras')
-
-# 或不指定副檔名(會自動使用.keras)
-model.save('my_model')
-
-# 載入模型
+import tensorflow as tf
 from tensorflow.keras.models import load_model
-loaded_model = load_model('my_model.keras')
+
+# 依 TensorFlow 版本自動選擇官方現代原生格式
+if int(tf.__version__.split('.')[1]) >= 12:
+    model.save('my_model.keras')
+    loaded_model = load_model('my_model.keras')
+else:
+    model.save('my_model', save_format='tf')
+    loaded_model = load_model('my_model')
 
 # 驗證載入的模型
 predictions = loaded_model.predict(X_test)
@@ -3009,7 +3009,7 @@ loaded_model = load_model('my_model.h5')
 - 大型模型(>2GB)可能有問題
 - Windows上長檔名可能有問題
 
-### h5 vs keras 格式詳細比較
+#### h5 vs keras 格式詳細比較
 
 | 特性 | Keras格式 (.keras) | HDF5格式 (.h5) |
 |------|-------------------|----------------|
@@ -3026,7 +3026,7 @@ loaded_model = load_model('my_model.h5')
 | **跨平台** | ✅ 優秀 | ⚠️ Windows長檔名問題 |
 | **檔案結構** | 可解壓查看 | 需專用工具 |
 
-### 選擇建議
+#### 格式選擇建議
 
 **使用 Keras格式 (.keras) 當**:
 - ✅ 新專案 (強烈推薦)
@@ -3085,7 +3085,7 @@ new_model = model_from_json(json_config)
 | 特性 | TensorFlow/Keras | sklearn MLP |
 |------|------------------|-------------|
 | **靈活性** | 極高，可自訂各種層與架構 | 有限，僅基本MLP |
-| **模型規模** | 支援大型深度網路 | 適合中小型網路 |
+| **模型規模** | 支援大型深度網路 | 適用於中小型網路 |
 | **GPU支援** | 原生支援 | 不支援 |
 | **訓練控制** | 精細控制(callbacks, 自訂訓練循環) | 基本控制 |
 | **部署** | 支援多種部署方案 | 有限 |
@@ -3145,32 +3145,158 @@ score = mlp_reg.score(X_test, y_test)  # R² score
 
 ---
 
-## 13. 最佳實踐與建議
+## 13. 實作演練與結果分析 (`Unit15_DNN_MLP_Overview.ipynb`)
 
-### 13.1 數據準備
+本節同步整理配套實作程式 `Unit15_DNN_MLP_Overview.ipynb` 於本機 PY310 GPU 環境（TensorFlow 2.10.1 + NVIDIA RTX 4090，固定隨機種子 `SEED = 42`）由頭至尾乾淨執行的完整量化結果、圖表與工程診斷解析，驗證前面 12 章理論在實際非線性多變數問題中的成效。
+
+### 13.1 實驗設計與非線性模擬系統
+
+為了檢驗 DNN 處理複雜非線性、多變數耦合交互作用及對抗無關雜訊干擾的能力，我們建立一組包含 2,000 筆樣本、10 個標準常態特徵（ $X_0, \ldots, X_9 \sim \mathcal{N}(0, 1)$ ）的模擬迴歸系統：
+
+$$
+y = 2 X_0^2 + 3 X_1 X_2 + 5 \sin(X_3) - 1.5 X_4 + \exp(0.5 X_5) + \epsilon, \quad \epsilon \sim \mathcal{N}(0, 0.5^2)
+$$
+
+- **訊號特徵（ $X_0 \sim X_5$ ，共 6 個）**：分別模擬化工程序中常見的二次操作偏離（ $2 X_0^2$ ）、雙變數耦合交互作用（ $3 X_1 X_2$ ）、週期非線性（ $5 \sin(X_3)$ ）、線性主效應（ $-1.5 X_4$ ）與類阿瑞尼士指數成長效應（ $\exp(0.5 X_5)$ ）。
+- **干擾雜訊特徵（ $X_6 \sim X_9$ ，共 4 個）**：與目標 $y$ 完全獨立的純雜訊感測器變數，用以考驗模型的特徵篩選與泛化能力。
+- **資料切分與防洩漏標準化**：依 **70% 訓練集（1,400 筆）/ 15% 驗證集（300 筆）/ 15% 測試集（300 筆）** 切分，僅在訓練集擬合 `X_scaler` 與 `y_scaler`，評估與部署時嚴格執行 `y_scaler.inverse_transform()` 還原回原始尺度。
+- **理論雜訊天花板（Oracle Ceiling）**：在不可消除觀測雜訊 $\sigma_\epsilon = 0.5$ 下，資料集的理論最佳誤差下限為 $\mathrm{RMSE}_{\min} = 0.5005$ 、理論決定係數上限為 $R^2_{\max} = 0.9912$ 。
+
+### 13.2 探索性數據分析 (EDA) 與視覺化
+
+![Target Variable Distribution](outputs/P4_Unit15_Results/figs/target_variable_distribution.png)
+
+目標變數 $y$ 整體範圍介於 $-14.1948$ 至 $+27.5342$ ，平均值為 $3.3099$ 、中位數為 $3.1077$ 、標準差為 $5.3457$ 。由於生成機制包含恆正的二次項 $2 X_0^2$ 與指數項 $\exp(0.5 X_5)$ ，直方圖與箱型圖皆呈現明顯的右偏特徵與較長的上尾分佈。
+
+![Feature-Target Relationship](outputs/P4_Unit15_Results/figs/feature_target_relationship.png)
+
+觀察前 6 個有效特徵與目標變數的二維散點圖與皮爾森相關係數 $r$ ，可看出傳統線性統計分析的典型盲區：
+1. **$X_0$ （二次項， $r = +0.001$ ）**：呈現鮮明的 U 型對稱拋物線，因正負兩側斜率互相抵銷，線性相關係數幾乎為零。
+2. **$X_1, X_2$ （乘積交互項， $r = -0.005$ 與 $+0.020$ ）**：在單變數邊際投影上幾乎呈現無方向性的雲團，單靠線性相關無法偵測其強烈交互效應。
+3. **$X_3$ （正弦項， $r = +0.579$ ）與 $X_4$ （線性項， $r = -0.252$ ）**：僅此兩項展現較顯著的單調趨勢，因此線性迴歸模型最多僅能捕捉約四成五的變異量。
+
+### 13.3 漏斗型 DNN 模型架構與訓練歷程
+
+依第 3 章架構原則與第 5.3.3 節建議，本實作建立 **3 層漏斗型架構（`10 → 64 → 32 → 16 → 1`）**，全隱藏層使用 `ReLU` 激活函數，輸出層採用線性輸出 (`Dense(1)`)。由於網路屬淺層結構且輸入已經過 `StandardScaler` 標準化，依規範省略 `BatchNormalization`；前兩層搭配適度 `Dropout(0.1)` 正則化（避免在中小型表格網路使用過重 Dropout 如 `0.3` 導致欠擬合）。
+
+| 層名稱 | 層類型 | 輸出形狀 | 激活函數 | 參數量計算公式 | 參數量 |
+| :--- | :--- | :---: | :---: | :--- | ---: |
+| `input_layer` | InputLayer | `(None, 10)` | — | — | 0 |
+| `hidden_layer_1` | Dense | `(None, 64)` | `relu` | $(10 + 1) \times 64$ | 704 |
+| `dropout_1` | Dropout (0.1) | `(None, 64)` | — | — | 0 |
+| `hidden_layer_2` | Dense | `(None, 32)` | `relu` | $(64 + 1) \times 32$ | 2,080 |
+| `dropout_2` | Dropout (0.1) | `(None, 32)` | — | — | 0 |
+| `hidden_layer_3` | Dense | `(None, 16)` | `relu` | $(32 + 1) \times 16$ | 528 |
+| `output_layer` | Dense | `(None, 1)` | `linear` | $(16 + 1) \times 1$ | 17 |
+| **總計** | — | — | — | **全為可訓練參數** | **3,329** |
+
+![Model Architecture](outputs/P4_Unit15_Results/figs/model_architecture.png)
+
+模型以 `Adam (lr = 0.001)` 與 `MSE` 損失函數編譯，設定最大 300 輪、`batch_size = 32`（每輪 44 次梯度更新），搭配 `EarlyStopping (patience = 30, restore_best_weights = True)`、`ModelCheckpoint`、`ReduceLROnPlateau (factor = 0.5, patience = 15, min_lr = 1e-6)` 與 `TensorBoard` 進行自動化訓練控制。
+
+![Training History](outputs/P4_Unit15_Results/figs/training_history.png)
+
+**訓練收斂解讀**：
+- 訓練於第 **182 輪** 觸發早停，並自動還原至驗證損失最低之 **Epoch 152** 權重（標準化尺度最佳 `val_loss = 0.0342`、最佳 `val_mae = 0.1354`）。
+- 訓練與驗證曲線在整個中後期緊密貼合（最終輪訓練損失 `0.0374` vs. 驗證損失 `0.0382`），既無過度擬合發散，亦無正則化過重引起的欠擬合落差。
+- `ReduceLROnPlateau` 共自動觸發 **4 次階梯式學習率衰減**（由 $1.0 \times 10^{-3}$ 逐步微調至 $6.25 \times 10^{-5}$ ），幫助權重平穩收斂至更深之局部極小值。
+
+### 13.4 原始尺度量化評估與線性基準對照
+
+將標準化預測反轉回原始物理尺度後（測試集標準化尺度為 `MSE = 0.0331`、`MAE = 0.1331`、`RMSE = 0.1819`），與同訓練集擬合之**多元線性迴歸基準模型（Linear Regression Baseline）**對照如下：
+
+| 評估指標（原始尺度） | Linear Baseline（測試集） | DNN（訓練集） | DNN（驗證集） | DNN（測試集） | 理論雜訊上限 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **MAE** | 2.9705 | 0.4587 | 0.7143 | **0.7023** | — |
+| **MSE** | 16.6852 | 0.3446 | 0.9511 | **0.9216** | 0.2505 |
+| **RMSE** | 4.0848 | 0.5870 | 0.9752 | **0.9600** | 0.5005 |
+| **$R^2$** | 0.4553 | 0.9876 | 0.9681 | **0.9699** | 0.9912 |
+
+![Model Metrics Comparison](outputs/P4_Unit15_Results/figs/model_metrics_comparison.png)
+
+**關鍵量化結論**：
+- 線性基準模型因無法捕捉二次、乘積交互與指數項，在測試集僅得 $R^2 = 0.4553$ （ $\mathrm{RMSE} = 4.0848$ ）。
+- 僅含 3,329 個參數的 3 層漏斗型 DNN 在測試集即達到 **$R^2 = 0.9699$** 與 **$\mathrm{RMSE} = 0.9600$**，相較線性基準將測試集 **RMSE 大幅降低 76.5%**、**$R^2$ 提升 +0.5146**，且驗證集（ $0.9681$ ）與測試集（ $0.9699$ ）高度一致，展現極佳的泛化穩定性。
+
+### 13.5 預測診斷、殘差分析與排列特徵重要性
+
+![Actual vs Predicted Parity Plot](outputs/P4_Unit15_Results/figs/actual_vs_predicted.png)
+
+1. **Parity Plot（原始尺度一致比對）**：測試集 300 筆樣本緊密環繞於 $y = x$ 完美預測紅虛線，絕大多數點落於 $\pm 2\,\mathrm{RMSE}$ （ $\pm 1.92$ ）參考帶內。僅在右上極端高值區（ $y > 15$ ，樣本密度稀疏）呈現輕微保守低估，反映有限樣本下外圍區域的平滑收縮特性。須特別注意：實務上繪製 Parity Plot 與殘差圖時，真實值與預測值必須同為**反標準化後的原始尺度**，切忌將標準化標籤與原尺度預測混用導致圖表嚴重失真。
+
+![Residuals Analysis](outputs/P4_Unit15_Results/figs/residuals_analysis.png)
+
+2. **殘差診斷（Residual Diagnostics）**：測試集殘差均值為 $+0.1163$ 、標準差為 $0.9545$ 、偏度為 $+0.0741$ ，有 **93.7%** 樣本落於 $\pm 2\sigma$ 區間內。左圖殘差隨預測值呈無明顯趨勢的水平帶狀分佈（無嚴重異質變異），右圖直方圖與 KDE 緊貼常態分佈曲線，顯示系統中的非線性結構已被網路有效提取。
+
+![Permutation Feature Importance](outputs/P4_Unit15_Results/figs/feature_importance.png)
+
+3. **排列特徵重要性（Permutation Importance，30 次重複置換）**：即使 DNN 屬於黑盒架構，透過置換測試集單一特徵量測 RMSE 增量（ $\Delta \mathrm{RMSE}$ ），仍可透明驗證模型確實抓對物理規律：
+
+| 排名 | 特徵與物理角色 | 是否為真實訊號 | $\Delta \mathrm{RMSE}$ 均值 | $\Delta \mathrm{RMSE}$ 標準差 |
+| :---: | :--- | :---: | :---: | :---: |
+| 1 | `X3`（正弦項 $+5\sin(X_3)$ ） | ✅ 是 | **+3.8468** | 0.0978 |
+| 2 | `X2`（乘積交互 $+3 X_1 X_2$ ） | ✅ 是 | **+3.1512** | 0.1653 |
+| 3 | `X1`（乘積交互 $+3 X_1 X_2$ ） | ✅ 是 | **+3.1059** | 0.1771 |
+| 4 | `X0`（二次項 $+2 X_0^2$ ） | ✅ 是 | **+2.8536** | 0.1116 |
+| 5 | `X4`（線性項 $-1.5 X_4$ ） | ✅ 是 | **+1.2597** | 0.0699 |
+| 6 | `X5`（指數項 $+\exp(0.5 X_5)$ ） | ✅ 是 | **+0.3006** | 0.0354 |
+| 7–10 | `X9` / `X6` / `X8` / `X7`（無關雜訊） | ❌ 否 | $-0.0031 \sim +0.0200$ | $0.0102 \sim 0.0158$ |
+
+原本在皮爾森相關係數幾乎為零的 $X_0$ 、 $X_1$ 、 $X_2$ 全數名列前四強，而 4 個純雜訊變數的 $\Delta \mathrm{RMSE}$ 全部趨近於零，有力證明漏斗型 DNN 具備自動交互特徵提取與雜訊抑制能力。
+
+### 13.6 模型持久化、冷啟動驗證與輸出產物總覽
+
+在端到端部署驗證中，由磁碟冷啟動重新載入儲存之模型與縮放器，直接輸入原始未縮放特徵 `X_test`，與原記憶體模型之測試集預測最大絕對差異為 **`0.00e+00`**（100% 數值一致）。前 5 筆測試樣本之端到端原始尺度推理對照如下：
+
+| 測試樣本索引 | 實際值 $y$ | DNN 預測值 $\hat{y}$ | 殘差（ $y - \hat{y}$ ） | 絕對誤差 $|y - \hat{y}|$ |
+| :---: | :---: | :---: | :---: | :---: |
+| 0 | 4.1490 | 4.0933 | +0.0557 | 0.0557 |
+| 1 | 14.2938 | 13.4085 | +0.8852 | 0.8852 |
+| 2 | 5.6334 | 6.4103 | -0.7770 | 0.7770 |
+| 3 | 0.8546 | 0.6512 | +0.2034 | 0.2034 |
+| 4 | 5.0837 | 3.8792 | +1.2046 | 1.2046 |
+
+**本單元輸出產物總覽（`outputs/P4_Unit15_Results/`）**：
+
+| 類別 | 檔案／目錄相對路徑 | 說明 |
+| :--- | :--- | :--- |
+| 數據與指標 | `outputs/P4_Unit15_Results/metrics.json` | 完整實驗設定、基準對照、殘差統計與特徵重要性 JSON |
+| 數據與指標 | `outputs/P4_Unit15_Results/metrics_summary.csv` | Linear Baseline 與 DNN 三資料集指標對照表 |
+| 數據與指標 | `outputs/P4_Unit15_Results/test_predictions.csv` | 300 筆測試集原始尺度預測值與殘差明細 |
+| 模型與縮放器 | `outputs/P4_Unit15_Results/models/dnn_model/` | 完整訓練模型（TF 2.10 SavedModel 格式；TF 2.12+ 為 `.keras`） |
+| 模型與縮放器 | `outputs/P4_Unit15_Results/models/X_scaler.joblib`、`y_scaler.joblib` | 輸入特徵與目標變數標準化縮放器 |
+| 模型與縮放器 | `outputs/P4_Unit15_Results/models/training_history.json` / `.pkl` | 完整 182 輪訓練損失、MAE 與學習率歷史 |
+| 模型與縮放器 | `outputs/P4_Unit15_Results/models/dnn_weights_export.json` | 3,329 個網路權重與縮放器輕量匯出檔（供互動教材即時推論） |
+| 視覺化圖表 | `outputs/P4_Unit15_Results/figs/*.png`（共 8 張） | EDA、架構圖、訓練歷程、效能對照、Parity Plot、殘差分析與特徵重要性 |
+
+---
+
+## 14. 最佳實踐與建議
+
+### 14.1 數據準備
 1. **特徵縮放**: 使用`StandardScaler`或`MinMaxScaler`標準化輸入特徵
 2. **數據分割**: 訓練集(70%) + 驗證集(15%) + 測試集(15%)
 3. **數據增強**: 對於小數據集，考慮數據增強技術
 
-### 13.2 模型設計
+### 14.2 模型設計
 1. **層數與寬度**: 從小模型開始，逐步增加複雜度
 2. **激活函數**: 隱藏層使用ReLU，輸出層根據問題選擇
-3. **正則化**: 使用Dropout (0.2-0.5) 和 L2正則化防止過擬合
-4. **BatchNormalization**: 加速訓練並提高穩定性
+3. **正則化**: 依模型與資料規模適度使用 Dropout（中小型表格迴歸建議從 0.1–0.2 起步，避免過度正則化導致欠擬合；較大或深層網路可調至 0.2–0.5）與 L2 正則化防止過擬合
+4. **BatchNormalization**: 深層網路（> 4 層）或輸入未標準化時建議使用以加速收斂並穩定訓練；淺層網路（≤ 3–4 層）且已標準化數據可省略以保持精簡
 
-### 13.3 訓練策略
+### 14.3 訓練策略
 1. **學習率**: Adam優化器從0.001開始
 2. **Batch Size**: 通常32-128之間
 3. **Early Stopping**: 設定patience=10-20
 4. **ModelCheckpoint**: 保存驗證集上最佳模型
 
-### 13.4 調試技巧
+### 14.4 調試技巧
 1. **過擬合**: 增加Dropout、L2正則化、減少模型複雜度、增加數據
 2. **欠擬合**: 增加模型容量、訓練更多輪、降低正則化
 3. **訓練不穩定**: 降低學習率、使用BatchNormalization、檢查數據縮放
 4. **梯度消失**: 使用ReLU、適當的權重初始化、BatchNormalization
 
-### 13.5 超參數調整
+### 14.5 超參數調整
 建議調整順序:
 1. 學習率 (最重要)
 2. 網路架構 (層數、神經元數)
@@ -3180,7 +3306,7 @@ score = mlp_reg.score(X_test, y_test)  # R² score
 
 ---
 
-## 14. 總結
+## 15. 總結
 
 本單元涵蓋了DNN/MLP的完整知識體系:
 
@@ -3189,18 +3315,19 @@ score = mlp_reg.score(X_test, y_test)  # R² score
 ✅ **架構設計**: 漏斗型架構、層數選擇、節點數決定的理論基礎  
 ✅ **TensorFlow/Keras**: 完整的模型建立、訓練、評估流程  
 ✅ **模型優化**: Callbacks、正則化、超參數調整技巧  
+✅ **實作驗證**: 非線性系統實測（ $R^2 = 0.9699$ ，RMSE 較線性基準降低 76.5%）、殘差診斷與排列特徵重要性驗證  
 ✅ **實務應用**: 化工領域應用案例與最佳實踐  
 
 ### 下一步學習
-- Unit15附錄案例: 實際化工問題應用
-  - 燃料氣體排放預測
-  - 蒸餾塔操作控制
-  - 紅酒品質預測
-  - 礦業浮選過程預測
+- Unit15 實戰應用範例：實際化工與製程問題演練
+  - 燃料氣體 $\mathrm{NO}_x$ 排放預測 (`Unit15_Example_FuelGasEmission.ipynb`)
+  - 蒸餾塔乙醇濃度軟感測建模 (`Unit15_Example_Distillation.ipynb`)
+  - 紅酒理化品質預測 (`Unit15_Example_RedWine.ipynb`)
+  - 礦業浮選矽石濃度預測 (`Unit15_Example_Mining.ipynb`)
 
 ---
 
-## 15. 參考資料
+## 16. 參考資料
 
 1. Goodfellow, I., Bengio, Y., & Courville, A. (2016). Deep Learning. MIT Press.
 2. TensorFlow官方文檔: https://www.tensorflow.org/
@@ -3208,7 +3335,7 @@ score = mlp_reg.score(X_test, y_test)  # R² score
 4. Géron, A. (2019). Hands-On Machine Learning with Scikit-Learn, Keras, and TensorFlow.
 5. Chollet, F. (2021). Deep Learning with Python (2nd Edition).
 
-## 16. 相關資源說明
+## 17. 相關資源說明
 
 本單元配套提供了以下 Jupyter Notebook 檔案，供讀者進行實作演練與自我挑戰：
 
@@ -3219,11 +3346,11 @@ score = mlp_reg.score(X_test, y_test)  # R² score
 ---
 
 **課程資訊**
-- 課程名稱：AI在化工上之應用
-- 課程單元：Unit15 DNN / MLP 概論
+- 課程名稱：AI在化工上之應用 (ChemE 3590)
+- 課程單元：Unit 15 深度神經網路 (DNN) 與多層感知機 (MLP) 概述
 - 課程製作：逢甲大學 化工系 智慧程序系統工程實驗室
 - 授課教師：莊曜禎 助理教授
-- 更新日期：2026-01-28
+- 更新日期：2026-12-08
 
 **課程授權 [CC BY-NC-SA 4.0]**
  - 本教材遵循 [創用CC 姓名標示-非商業性-相同方式分享 4.0 國際 (CC BY-NC-SA 4.0)](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh) 授權。
